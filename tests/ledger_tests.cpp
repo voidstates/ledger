@@ -1,6 +1,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -223,6 +224,38 @@ private slots:
         QCOMPARE(file.readAll(), QByteArray("broken data"));
     }
 
+    void budgetsUseOnlyExpensesFromTheSelectedMonth() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("ledger.json");
+        QVERIFY(write(path, R"({"version":1,"entries":[
+            {"id":"11111111-2222-3333-4444-555555555555","description":"Old entry","date":"2026-12-01","cents":-200}
+        ]})"));
+        Backend ledger(path);
+        QVERIFY(ledger.ready());
+        QCOMPARE(ledger.entries().first().toMap().value("category").toString(), QString());
+        QVERIFY(ledger.setBudget("2026-12", "Food", "100.00"));
+        QVERIFY(ledger.setBudget("2027-01", "Food", "50.00"));
+        QVERIFY(ledger.saveEntry({}, "Lunch", "2026-12-31", "123.45", false, "Food"));
+        QVERIFY(ledger.saveEntry({}, "Pay", "2026-12-15", "300", true, "Food"));
+        QVERIFY(ledger.saveEntry({}, "Lunch", "2027-01-01", "20", false, "Food"));
+        const auto december = ledger.budgetSummary("2026-12");
+        QCOMPARE(december.value("plannedCents").toInteger(), 10000);
+        QCOMPARE(december.value("spentCents").toInteger(), 12545);
+        QCOMPARE(december.value("remainingCents").toInteger(), -2545);
+        QCOMPARE(december.value("incomeCents").toInteger(), 30000);
+        QCOMPARE(december.value("categories").toArray().size(), 2);
+        QCOMPARE(ledger.budgetSummary("2027-01").value("remainingCents").toInteger(), 3000);
+        QVERIFY(!ledger.setBudget("2026-13", "Food", "200"));
+        QVERIFY(!ledger.setBudget("2026-12", "Food", "-3"));
+        QVERIFY(ledger.setBudget("2026-12", "Food", "0"));
+        QCOMPARE(ledger.budgetSummary("2026-12").value("plannedCents").toInteger(), 0);
+        QVERIFY(ledger.undo());
+        QCOMPARE(ledger.budgetSummary("2026-12"), december);
+        Backend reopened(path);
+        QCOMPARE(reopened.budgetSummary("2026-12"), december);
+        QCOMPARE(reopened.categories(), QStringList{"Food"});
+    }
+
     void headlessCommands() {
         QTemporaryDir dir;
         auto run = [&](const QStringList &arguments, int expectedCode) {
@@ -243,6 +276,13 @@ private slots:
         QCOMPARE(added.value("balanceCents").toInteger(), 2345);
         QCOMPARE(run({"list", "--json"}, 0), added);
         run({"add", "expense", "wrong", "2026-12-10", "Test", "--json"}, 1);
+        const auto food = run({"add", "expense", "12.34", "2026-12-10", "Lunch", "--category", "Food", "--json"}, 0);
+        const auto id = food.value("entries").toArray().first().toObject().value("id").toString();
+        run({"edit", id, "expense", "10", "2026-12-10", "Lunch", "--json"}, 0);
+        const auto budget = run({"budget", "2026-12", "Food", "25", "--json"}, 0);
+        QCOMPARE(budget.value("remainingCents").toInteger(), 1500);
+        QCOMPARE(budget.value("categories").toArray().size(), 1);
+        QCOMPARE(run({"budget", "2026-12", "--json"}, 0), budget);
     }
 
     void themeFallsBack() {
@@ -470,6 +510,11 @@ private slots:
         QTRY_VERIFY(amount->hasActiveFocus());
         for (const char key : QByteArray("125.50"))
             QTest::keyClick(window, key);
+        auto *category = item(window->contentItem(), "transactionCategoryInput");
+        QVERIFY(category);
+        category->forceActiveFocus();
+        for (const char key : QByteArray("Food"))
+            QTest::keyClick(window, key);
         QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
         QTRY_COMPARE(backend.expenses(), 12550);
         QCOMPARE(backend.entries().first().toMap().value("description").toString(), QString("Coffee"));
@@ -504,6 +549,20 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!confirm->property("visible").toBool());
         QVERIFY(window->isVisible());
+
+        QCOMPARE(backend.entries().first().toMap().value("category").toString(), QString("Food"));
+        QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier);
+        auto *budgetCategory = item(window->contentItem(), "budgetCategoryInput");
+        auto *budgetLimit = item(window->contentItem(), "budgetLimit");
+        QVERIFY(budgetCategory && budgetLimit && budgetLimit->isVisible());
+        budgetCategory->forceActiveFocus();
+        for (const char key : QByteArray("Food"))
+            QTest::keyClick(window, key);
+        budgetLimit->forceActiveFocus();
+        for (const char key : QByteArray("200"))
+            QTest::keyClick(window, key);
+        QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+        QTRY_COMPARE(backend.monthlyBudget().value("remainingCents").toLongLong(), 7450);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

@@ -12,9 +12,11 @@ namespace {
 constexpr auto Usage =
     "Usage: ledger [open]\n"
     "       ledger list [--json]\n"
-    "       ledger add <income|expense> <amount> <YYYY-MM-DD> <description> [--json]\n"
-    "       ledger edit <id> <income|expense> <amount> <YYYY-MM-DD> <description> [--json]\n"
+    "       ledger add <income|expense> <amount> <YYYY-MM-DD> <description> [--category <name>] [--json]\n"
+    "       ledger edit <id> <income|expense> <amount> <YYYY-MM-DD> <description> [--category <name>] [--json]\n"
     "       ledger remove <id> [--json]\n"
+    "       ledger budget <YYYY-MM> [--json]\n"
+    "       ledger budget <YYYY-MM> <category> <limit> [--json]\n"
     "       ledger skill install [--json]\n"
     "\nSupply amounts in LKR using a decimal point, without digit grouping.\n";
 
@@ -67,22 +69,36 @@ int runCommand(QStringList args) {
         return installSkill(json);
 
     const auto command = args.value(0);
-    const bool add = command == "add" && args.size() == 5;
-    const bool edit = command == "edit" && args.size() == 6;
+    const bool add = command == "add";
+    const bool edit = command == "edit";
+    const bool budget = command == "budget" && (args.size() == 2 || args.size() == 4);
     const bool remove = command == "remove" && args.size() == 2;
-    if (!add && !edit && !remove && args != QStringList{"list"})
+    if (!add && !edit && !remove && !budget && args != QStringList{"list"})
         return fail(Usage);
 
     QLocale::setDefault(QLocale::c());
     Backend backend(Backend::defaultPath());
     if (!backend.ready())
         return fail(backend.error());
+    if (budget) {
+        const auto month = args[1];
+        if (backend.budgetSummary(month).isEmpty())
+            return fail("Enter a valid month in YYYY-MM format.");
+        if (args.size() == 4 && !backend.setBudget(month, args[2], args[3]))
+            return fail(backend.error());
+        return print(backend.budgetSummary(month), json);
+    }
     if (add || edit) {
         const int type = edit ? 2 : 1;
+        const bool hasCategory = args.size() == type + 6 && args[type + 4] == "--category";
+        if (args.size() != type + 4 && !hasCategory)
+            return fail(Usage);
+        if (edit && args[1].isEmpty())
+            return fail("Provide the transaction ID to edit.");
         if (args[type] != "income" && args[type] != "expense")
             return fail("Choose income or expense.");
         if (!backend.saveEntry(edit ? args[1] : QString(), args[type + 3], args[type + 2], args[type + 1],
-                               args[type] == "income"))
+                               args[type] == "income", hasCategory ? args[type + 5] : QString(), edit && !hasCategory))
             return fail(backend.error());
     }
     if (remove && !backend.removeEntry(args[1]))
