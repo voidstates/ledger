@@ -5,182 +5,356 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1000
-    height: 690
-    minimumWidth: 820
-    minimumHeight: 642
+    width: 1280
+    height: 825
+    minimumWidth: 860
+    minimumHeight: 640
     visible: true
     title: "Ledger"
     color: theme.background
-
     Material.theme: theme.light ? Material.Light : Material.Dark
-    Material.accent: theme.accent
     Material.background: theme.background
     Material.foreground: theme.foreground
+    Material.accent: theme.accent
 
-    readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property var model: workspace.view
     readonly property color surface: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.045))
-    readonly property color line: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.20))
-    readonly property color muted: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.74))
-    readonly property bool modalOpen: help.visible || confirm.visible || deletion.visible
-    readonly property bool dirty: description.text !== originalDescription || amount.text !== originalAmount
-                                  || entryDate.text !== originalDate || income.checked !== originalIncome
-                                  || transactionCategory.text !== originalCategory
-    readonly property bool canChangeHistory: !dirty && !budgetBoard.dirty && !modalOpen
-    property int page: 0
-    property bool closeApproved: false
-    property string editingId: ""
-    property string originalDescription: ""
-    property string originalAmount: ""
-    property string originalDate: today()
-    property bool originalIncome: false
-    property string originalCategory: ""
+    readonly property color rail: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.075))
+    readonly property color line: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.21))
+    readonly property color muted: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.77))
+    readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property var pages: [
+        { key: "dashboard", title: qsTr("Dashboard"), mark: "▦", group: qsTr("Overview"), subtitle: qsTr("Balances, spending, and upcoming commitments.") },
+        { key: "planning", title: qsTr("Monthly Planning"), mark: "▤", subtitle: qsTr("Forecast commitments and track what remains to be paid.") },
+        { key: "transactions", title: qsTr("Transactions"), mark: "↕", subtitle: qsTr("Manage income, expenses, transfers, and refunds.") },
+        { key: "accounts", title: qsTr("Accounts & Wallets"), mark: "▣", subtitle: qsTr("Balances, assets, liabilities, and reconciliation.") },
+        { key: "recurring", title: qsTr("Recurring Expenses"), mark: "⟳", group: qsTr("Financial management"), subtitle: qsTr("Schedules that generate upcoming commitments.") },
+        { key: "budgets", title: qsTr("Budgets"), mark: "▥", subtitle: qsTr("Set category spending limits and see how much remains.") },
+        { key: "goals", title: qsTr("Savings Goals"), mark: "◎", subtitle: qsTr("Track progress and plan savings allocations.") },
+        { key: "loans", title: qsTr("Loans & Debts"), mark: "◈", subtitle: qsTr("Track principal, interest, and repayments.") },
+        { key: "bills", title: qsTr("Bills & Subscriptions"), mark: "▧", subtitle: qsTr("Review payment schedules, renewals, and trials.") },
+        { key: "reports", title: qsTr("Reports & Analytics"), mark: "↗", group: qsTr("Insights"), subtitle: qsTr("Compare financial performance across periods and accounts.") },
+        { key: "categories", title: qsTr("Categories & Tags"), mark: "◇", group: qsTr("Preferences"), subtitle: qsTr("Organize income, spending, and transaction tags.") },
+        { key: "settings", title: qsTr("Settings"), mark: "⚙", subtitle: qsTr("Local preferences, data import, and backups.") }
+    ]
+    property int currentPage: 0
+    property bool sidebarCollapsed: false
+    property bool expandCompactSidebar: false
+    readonly property bool compactSidebar: sidebarCollapsed || (width < 960 && !expandCompactSidebar)
+    readonly property bool splitDashboard: width >= 1040
+    readonly property string page: pages[currentPage].key
+    property var transactionSelection: ({})
+    property string transactionSearch: ""
+    property string transactionType: ""
+    property string transactionCategory: ""
+    property string transactionAccount: ""
+    property string transactionFrom: ""
+    property string transactionTo: ""
+    property string transactionSort: ""
+    property int transactionLimit: 100
+    property string reportKind: "Cash flow"
+    property string reportFrom: ""
+    property string reportTo: ""
+    property string reportCategory: ""
+    property string reportAccount: ""
+    property var reportResult: ({})
+    property bool reporting: false
+    property string feedback: ""
+    property var editorData: ({})
+    property var fieldValues: ({})
+    property bool dirty: false
+    property var newAttachments: []
+    property var forecastPreview: []
+    property bool allowClose: false
+    property var pendingAction: null
+    property var detailGroup: ({})
+    property var detailTitle: ""
+    readonly property bool textInputFocused: !!activeFocusItem && activeFocusItem.cursorPosition !== undefined
+    readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened
 
-    function today(): string {
-        const now = new Date()
-        return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0")
-                + "-" + String(now.getDate()).padStart(2, "0")
+    function selectPage(i) {
+        currentPage = i
+        scroller.ScrollBar.vertical.position = 0
+        if (page === "reports")
+            refreshReport()
     }
-
-    function money(cents: real, language: string): string {
-        return (cents / 100).toLocaleString(Qt.locale(language), "f", 2)
-    }
-
-    function displayDate(iso: string, language: string): string {
-        return new Date(iso + "T12:00:00").toLocaleDateString(Qt.locale(language), Locale.ShortFormat)
-    }
-
-    function resetForm() {
-        editingId = ""
-        originalDescription = ""
-        originalAmount = ""
-        originalDate = today()
-        originalIncome = false
-        originalCategory = ""
-        restoreForm()
-    }
-
-    function restoreForm() {
-        description.text = originalDescription
-        amount.text = originalAmount
-        transactionCategory.text = originalCategory
-        entryDate.text = originalDate
-        income.checked = originalIncome
-        expense.checked = !originalIncome
-        backend.clearValidation()
-    }
-
-    function editEntry(entry: var) {
-        editingId = entry.id
-        originalDescription = entry.description
-        originalAmount = (Math.abs(entry.cents) / 100).toFixed(2)
-        originalDate = entry.date
-        originalIncome = entry.cents > 0
-        originalCategory = entry.category
-        restoreForm()
-        description.forceActiveFocus()
-    }
-
-    function selectEntry(entry: var) {
-        if (editingId === entry.id)
+    function refreshReport() {
+        if (!workspace.ready || reporting)
             return
+        reporting = true
+        reportResult = workspace.report(reportKind, reportFrom, reportTo, reportCategory, reportAccount)
+        reporting = false
+    }
+    function success(text) {
+        feedback = text
+        feedbackTimer.restart()
+    }
+    function execute(name, data, note) {
+        const ok = workspace.perform(name, data || {})
+        if (ok)
+            success(note || qsTr("Saved."))
+        return ok
+    }
+    function confirmAction(title, message, callback) {
+        confirm.title = title
+        confirm.description = message
+        pendingAction = callback
+        confirm.open()
+    }
+    function openEditor(kind, id, preset) {
+        if (dirty && editDialog.opened) {
+            confirmAction(qsTr("Discard changes?"), qsTr("The unsaved changes will be lost."), () => {
+                dirty = false
+                openEditor(kind, id, preset)
+            })
+            return
+        }
+        const result = workspace.form(kind, id || "", preset || "")
+        if (result.redirect) {
+            openEditor(result.redirect, "", "")
+            return
+        }
+        if (result.group) {
+            detailGroup = result.group
+            detailTitle = result.title
+            details.open()
+            return
+        }
+        if (!result.fields) {
+            success(qsTr("This action is unavailable for the selected record."))
+            return
+        }
+        if (details.opened)
+            details.close()
+        const values = {}
+        result.fields.forEach(field => values[field.key] = field.value)
+        fieldValues = values
+        editorData = result
+        newAttachments = []
+        forecastPreview = editorData.action === "planUpdate" ? workspace.previewFunds(fieldValues) : []
+        dirty = false
+        editDialog.open()
+    }
+    function setField(key, value) {
+        const copy = Object.assign({}, fieldValues)
+        copy[key] = value
+        fieldValues = copy
+        if (editorData.action === "planUpdate")
+            forecastPreview = workspace.previewFunds(fieldValues)
+        dirty = true
+    }
+    function isVisible(spec) {
+        if (spec.type === "hidden")
+            return false
+        if (!spec.visibility)
+            return true
+        const parts = spec.visibility.split(":")
+        return parts[1].split("|").includes(fieldValues[parts[0]])
+    }
+    function saveEditor() {
+        const data = {}
+        for (const f of editorData.fields) {
+            if (isVisible(f) || f.type === "hidden")
+                data[f.key] = fieldValues[f.key]
+            if (f.required && isVisible(f) && !String(fieldValues[f.key]).trim()) {
+                success(qsTr("Complete all required fields."))
+                return
+            }
+        }
+        if (editorData.action === "transaction") {
+            data.attachments = (data.removeAttachments ? [] : data.originalAttachments || []).concat(newAttachments)
+            delete data.originalAttachments
+        }
+        if (execute(editorData.action, data)) {
+            dirty = false
+            editDialog.close()
+        }
+    }
+    function cancelEditor() {
         if (dirty) {
-            confirm.quitting = false
-            confirm.nextEntry = entry
-            confirm.open()
+            confirmAction(qsTr("Discard changes?"), qsTr("The unsaved changes will be lost."), () => {
+                dirty = false
+                editDialog.close()
+            })
         } else {
-            editEntry(entry)
+            editDialog.close()
         }
     }
-
-    function saveEntry() {
-        if (backend.saveEntry(editingId, description.text, entryDate.text, amount.text, income.checked, transactionCategory.text)) {
-            resetForm()
-            history.forceActiveFocus()
+    function action(op) {
+        const id = op.id || ""
+        const value = op.value || ""
+        switch (op.name) {
+        case "moreTransactions":
+            transactionLimit += 100
+            return
+        case "accountHistory":
+            transactionAccount = id
+            transactionSearch = ""
+            selectPage(2)
+            return
+        case "tagSearch":
+            transactionAccount = ""
+            transactionSearch = value
+            selectPage(2)
+            return
+        case "moveItem":
+            execute("planMove", { month: workspace.month, id: id, offset: value })
+            return
+        case "moveCategory":
+            execute("categoryMove", { id: id, offset: value })
+            return
+        case "scheduleLoan":
+            execute("scheduleLoan", { id: id }, qsTr("Repayment schedule saved."))
+            return
+        case "skip":
+            confirmAction(qsTr("Skip this occurrence?"), qsTr("Existing plans keep their saved commitments."), () => execute("skip", { id: id, date: value }))
+            return
+        default:
+            openEditor(op.name, id, value)
         }
     }
-
-    function updateHistory(redo: bool) {
-        if (redo ? backend.redo() : backend.undo()) {
-            resetForm()
-            budgetBoard.editCategory("", 0)
+    function filteredTransactions() {
+        const rows = model.transactions?.rows || []
+        const descriptors = new Map((model.transactionFilters || []).map(x => [x.id, x]))
+        const query = transactionSearch.toLocaleLowerCase().trim()
+        const visibleRows = rows.filter(r => {
+            const d = descriptors.get(r.id)
+            if (!d)
+                return false
+            return (!query || (r.cells.join(" ").toLocaleLowerCase() + " " + d.description).includes(query))
+                && (!transactionType || d.type === transactionType)
+                && (!transactionCategory || d.category === transactionCategory)
+                && (!transactionAccount || d.account === transactionAccount || d.to === transactionAccount)
+                && (!transactionFrom || d.date >= transactionFrom)
+                && (!transactionTo || d.date <= transactionTo)
+        })
+        if (transactionSort === "Oldest")
+            visibleRows.reverse()
+        if (transactionSort === "Amount")
+            visibleRows.sort((a,b) => descriptors.get(b.id).converted - descriptors.get(a.id).converted)
+        const ops = visibleRows.length > transactionLimit ? [{ label: qsTr("Show more"), name: "moreTransactions" }] : []
+        return Object.assign({}, model.transactions || {}, { rows: visibleRows.slice(0, transactionLimit), ops: ops })
+    }
+    function groups() {
+        switch (page) {
+        case "dashboard": return splitDashboard ? (model.dashboardGroups || []).slice(1) : model.dashboardGroups || []
+        case "planning": return model.hasPlan ? model.planGroups || [] : []
+        case "transactions": return [filteredTransactions(), model.history || {}]
+        case "reports": return reportResult.group ? [reportResult.group] : []
+        default: return model[page] || []
         }
+    }
+    function stats() {
+        switch (page) {
+        case "dashboard": return model.dashboard || []
+        case "planning": return model.hasPlan ? model.planStats || [] : []
+        case "accounts": return model.balances || []
+        case "reports": return reportResult.metrics || []
+        default: return []
+        }
+    }
+    function selectRecord(key, enabled) {
+        const selected = Object.assign({}, transactionSelection)
+        if (enabled)
+            selected[key] = true
+        else
+            delete selected[key]
+        transactionSelection = selected
     }
 
     onClosing: close => {
-        if ((dirty || budgetBoard.dirty) && !closeApproved) {
+        if (dirty && !allowClose) {
             close.accepted = false
-            confirm.quitting = true
-            confirm.open()
+            confirmAction(qsTr("Discard changes and close?"), qsTr("The unsaved changes will be lost."), () => {
+                allowClose = true
+                win.close()
+            })
         }
     }
-
-    Shortcut { sequence: "F1"; enabled: !confirm.visible; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Ctrl+?"; enabled: !confirm.visible; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+B"; enabled: !win.modalOpen; onActivated: win.page = 1 - win.page }
-    Shortcut {
-        sequence: "Ctrl+N"
-        enabled: !win.modalOpen
-        onActivated: {
-            win.page = 0
-            if (!win.dirty)
-                win.resetForm()
-            description.forceActiveFocus()
+    Connections {
+        target: workspace
+        function onChanged() {
+            if (win.page === "reports")
+                win.refreshReport()
+        }
+        function onFileCompleted(message) { win.success(message) }
+        function onAttachmentChosen(attachment) {
+            if (!editDialog.opened || win.editorData.action !== "transaction")
+                return
+            const existing = win.fieldValues.removeAttachments ? 0 : (win.fieldValues.originalAttachments || []).length
+            if (existing + win.newAttachments.length >= 5) {
+                win.success(qsTr("A transaction can have up to five attachments."))
+                return
+            }
+            win.newAttachments = win.newAttachments.concat([attachment])
+            win.dirty = true
         }
     }
-    Shortcut { sequence: "Ctrl+L"; enabled: !win.modalOpen; onActivated: { win.page = 0; history.forceActiveFocus() } }
-    Shortcut {
-        sequence: "Return"
-        enabled: !win.modalOpen && history.activeFocus && history.currentIndex >= 0
-        onActivated: win.selectEntry(backend.entries[history.currentIndex])
-    }
-    Shortcut { sequence: "Ctrl+D"; enabled: win.page === 0 && !!win.editingId && !win.modalOpen; onActivated: deletion.open() }
-    Shortcut { sequence: "Ctrl+S"; enabled: !win.modalOpen && (win.page === 0 ? save.enabled : budgetBoard.canSave)
-        onActivated: win.page === 0 ? win.saveEntry() : budgetBoard.saveLimit() }
+    Timer { id: feedbackTimer; interval: 4200; onTriggered: win.feedback = "" }
+    Shortcut { sequence: "Ctrl+N"; enabled: !win.inDialog; onActivated: win.openEditor("transaction", "", "") }
+    Shortcut { sequence: "Ctrl+I"; enabled: !win.inDialog && win.page === "planning" && !!win.model.canEdit; onActivated: win.openEditor("item", "", "Fixed") }
+    Shortcut { sequence: "Ctrl+B"; enabled: !win.inDialog; onActivated: win.selectPage(5) }
+    Shortcut { sequence: "Ctrl+P"; enabled: !win.inDialog; onActivated: win.selectPage(1) }
+    Shortcut { sequence: "Ctrl+S"; enabled: editDialog.opened && !confirm.opened; onActivated: win.saveEditor() }
     Shortcut {
         sequence: "Ctrl+Z"
-        enabled: backend.canUndo && win.canChangeHistory && !budgetBoard.editing
-                 && !description.activeFocus && !amount.activeFocus && !entryDate.activeFocus
-                 && !transactionCategory.editing
-        onActivated: win.updateHistory(false)
+        enabled: !win.inDialog && workspace.canUndo && !win.textInputFocused
+        onActivated: if (workspace.undo()) win.success(qsTr("Change undone."))
     }
     Shortcut {
         sequence: "Ctrl+Shift+Z"
-        enabled: backend.canRedo && win.canChangeHistory && !budgetBoard.editing
-                 && !description.activeFocus && !amount.activeFocus && !entryDate.activeFocus
-                 && !transactionCategory.editing
-        onActivated: win.updateHistory(true)
+        enabled: !win.inDialog && workspace.canRedo && !win.textInputFocused
+        onActivated: if (workspace.redo()) win.success(qsTr("Change redone."))
     }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
+    Shortcut { sequence: "F1"; enabled: !editDialog.opened && !confirm.opened; onActivated: help.opened ? help.close() : help.open() }
 
-    component LedgerButton: Button {
+    component PlainLabel: Label {
+        textFormat: Text.PlainText
+        color: theme.foreground
+    }
+    component ActionButton: Button {
         Material.roundedScale: theme.radius
     }
-
-    component PageButton: LedgerButton {
-        id: pageButton
-        required property int pageIndex
-        highlighted: win.page === pageIndex
-        onClicked: win.page = pageIndex
-        contentItem: LedgerLabel {
-            text: pageButton.text
-            color: pageButton.highlighted ? theme.accentForeground : theme.foreground
+    component PrimaryButton: ActionButton {
+        id: control
+        contentItem: PlainLabel {
+            text: control.text
+            font: control.font
+            color: control.enabled ? theme.accentForeground : win.muted
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
+            implicitHeight: 36
             radius: theme.radius
-            implicitHeight: 38
-            color: pageButton.highlighted ? theme.accent
-                   : pageButton.activeFocus || pageButton.hovered ? win.line : "transparent"
+            color: control.enabled ? (control.down || control.activeFocus ? Qt.tint(theme.accent, Qt.alpha(theme.background, 0.22)) : theme.accent) : win.line
         }
     }
-
-    component LedgerLabel: Label {
-        color: theme.foreground
-        textFormat: Text.PlainText
-        horizontalAlignment: Text.AlignLeft
+    component Surface: Rectangle {
+        color: win.surface
+        border.color: win.line
+        radius: theme.radius
+    }
+    component WindowDialog: Dialog {
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 18
+        Material.roundedScale: theme.radius
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.54) }
+        background: Rectangle {
+            color: theme.background
+            border.color: win.line
+            radius: theme.radius
+        }
+    }
+    component FilterSelect: ComboBox {
+        textRole: "label"
+        valueRole: "value"
+        Material.roundedScale: theme.radius
+        Layout.preferredWidth: 150
     }
 
     Item {
@@ -188,443 +362,773 @@ ApplicationWindow {
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
 
-        ColumnLayout {
+        RowLayout {
             anchors.fill: parent
-            anchors.margins: 24
-            spacing: 16
+            spacing: 0
 
-            RowLayout {
-                Layout.fillWidth: true
-                LedgerLabel {
-                    text: "Ledger"
-                    font.pixelSize: 30
-                    font.weight: Font.DemiBold
-                    Layout.fillWidth: true
+            Rectangle {
+                Layout.preferredWidth: win.compactSidebar ? 66 : 231
+                Layout.fillHeight: true
+                color: win.rail
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 11
+                    spacing: 8
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 52
+                        Rectangle {
+                            Layout.preferredWidth: 40
+                            Layout.preferredHeight: 40
+                            color: theme.accent
+                            radius: Math.min(8, theme.radius)
+                            PlainLabel {
+                                anchors.centerIn: parent
+                                text: "▥"
+                                color: theme.accentForeground
+                                font.pixelSize: 23
+                            }
+                        }
+                        ColumnLayout {
+                            visible: !win.compactSidebar
+                            spacing: 0
+                            PlainLabel { text: "Ledger"; font.pixelSize: 24; font.weight: Font.DemiBold }
+                            PlainLabel { text: qsTr("Personal finance"); color: win.muted; font.pixelSize: 12 }
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+                    ScrollView {
+                        id: navigation
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        contentWidth: availableWidth
+                        clip: true
+                        ColumnLayout {
+                            width: navigation.availableWidth
+                            spacing: 3
+                            Repeater {
+                                model: win.pages
+                                delegate: ColumnLayout {
+                                    id: navEntry
+                                    required property int index
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    PlainLabel {
+                                        visible: !!navEntry.modelData.group && !win.compactSidebar
+                                        topPadding: navEntry.index === 0 ? 5 : 12
+                                        bottomPadding: 4
+                                        leftPadding: 7
+                                        text: navEntry.modelData.group || ""
+                                        color: win.muted
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+                                    ItemDelegate {
+                                        id: navButton
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 36
+                                        highlighted: win.currentPage === navEntry.index
+                                        Accessible.name: navEntry.modelData.title
+                                        ToolTip.visible: win.compactSidebar && hovered
+                                        ToolTip.text: navEntry.modelData.title
+                                        Material.roundedScale: theme.radius
+                                        onClicked: win.selectPage(navEntry.index)
+                                        background: Rectangle {
+                                            radius: theme.radius
+                                            color: navButton.highlighted ? theme.accent
+                                                   : navButton.hovered || navButton.activeFocus ? win.line : "transparent"
+                                        }
+                                        contentItem: RowLayout {
+                                            spacing: 8
+                                            PlainLabel {
+                                                Layout.preferredWidth: 19
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: navEntry.modelData.mark
+                                                font.pixelSize: 17
+                                                color: navButton.highlighted ? theme.accentForeground : win.muted
+                                            }
+                                            PlainLabel {
+                                                visible: !win.compactSidebar
+                                                Layout.fillWidth: true
+                                                text: navEntry.modelData.title
+                                                elide: Text.ElideRight
+                                                color: navButton.highlighted ? theme.accentForeground : theme.foreground
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ActionButton {
+                        Layout.fillWidth: true
+                        text: win.compactSidebar ? "☰" : qsTr("Collapse sidebar")
+                        Accessible.name: qsTr("Toggle sidebar")
+                        onClicked: {
+                            if (win.width < 960) {
+                                win.expandCompactSidebar = win.compactSidebar
+                                win.sidebarCollapsed = false
+                            } else {
+                                win.sidebarCollapsed = !win.compactSidebar
+                            }
+                        }
+                    }
                 }
-                PageButton { text: qsTr("Transactions"); pageIndex: 0 }
-                PageButton { text: qsTr("Budget"); pageIndex: 1 }
-                LedgerButton { text: qsTr("Shortcuts"); onClicked: help.open() }
             }
+            Rectangle { Layout.fillHeight: true; Layout.preferredWidth: 1; color: win.line }
 
-            StackLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: win.page
+                Layout.margins: 18
+                spacing: 11
 
-                ColumnLayout {
-                    spacing: 16
+                RowLayout {
+                    Layout.fillWidth: true
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: win.model.name || qsTr("Local workspace")
+                        color: win.muted
+                        font.pixelSize: 13
+                        elide: Text.ElideRight
+                    }
+                    ActionButton {
+                        text: qsTr("Undo")
+                        enabled: workspace.canUndo
+                        onClicked: if (workspace.undo()) win.success(qsTr("Change undone."))
+                    }
+                    ActionButton {
+                        text: qsTr("Redo")
+                        enabled: workspace.canRedo
+                        onClicked: if (workspace.redo()) win.success(qsTr("Change redone."))
+                    }
+                    ActionButton {
+                        text: qsTr("Notifications")
+                        onClicked: win.openEditor("notifications", "", "")
+                    }
+                    ActionButton { text: qsTr("Shortcuts"); onClicked: help.open() }
+                    PrimaryButton {
+                        text: qsTr("Add transaction")
+                        enabled: workspace.ready
+                        onClicked: win.openEditor("transaction", "", "")
+                    }
+                }
 
+                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: win.line }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        PlainLabel {
+                            objectName: "pageHeading"
+                            Layout.fillWidth: true
+                            text: win.pages[win.currentPage].title
+                            font.pixelSize: 31
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        PlainLabel {
+                            Layout.fillWidth: true
+                            text: win.pages[win.currentPage].subtitle
+                            wrapMode: Text.WordWrap
+                            color: win.muted
+                        }
+                    }
                     RowLayout {
+                        visible: ["dashboard","planning","budgets","reports"].includes(win.page)
+                        ActionButton {
+                            text: win.rightToLeft ? "›" : "‹"
+                            Accessible.name: qsTr("Previous month")
+                            onClicked: workspace.shiftMonth(-1)
+                        }
+                        TextField {
+                            id: monthField
+                            objectName: "financeMonth"
+                            Layout.preferredWidth: 98
+                            text: workspace.month
+                            placeholderText: qsTr("Month")
+                            Accessible.name: qsTr("Financial month")
+                            Material.roundedScale: theme.radius
+                            onAccepted: {
+                                workspace.selectMonth(text)
+                                text = workspace.month
+                            }
+                            Connections {
+                                target: workspace
+                                function onChanged() { if (!monthField.activeFocus) monthField.text = workspace.month }
+                            }
+                        }
+                        ActionButton {
+                            text: win.rightToLeft ? "‹" : "›"
+                            Accessible.name: qsTr("Next month")
+                            onClicked: workspace.shiftMonth(1)
+                        }
+                    }
+                }
+                PlainLabel {
+                    Layout.fillWidth: true
+                    visible: !!workspace.error || !!win.feedback
+                    text: workspace.error || win.feedback
+                    color: workspace.error ? theme.colors.red || theme.foreground : win.muted
+                    wrapMode: Text.WordWrap
+                    Accessible.role: Accessible.AlertMessage
+                }
+
+                ScrollView {
+                    id: scroller
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: availableWidth
+                    clip: true
+                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+                    ColumnLayout {
+                        width: scroller.availableWidth
                         spacing: 12
+
+                        Surface {
+                            visible: !!win.model.demo
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 50
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Sample workspace")
+                                    font.weight: Font.DemiBold
+                                }
+                                ActionButton {
+                                    text: qsTr("Clear sample data")
+                                    onClicked: win.confirmAction(qsTr("Clear sample data?"), qsTr("This clears all records in the sample workspace."), () => win.execute("clearDemo", {}))
+                                }
+                            }
+                        }
+                        RowLayout {
+                            visible: win.page === "dashboard" && workspace.ready
+                            Layout.fillWidth: true
+                            PlainLabel { Layout.fillWidth: true; text: win.model.monthLabel || ""; color: win.muted }
+                            ActionButton {
+                                visible: !win.model.hasRecords
+                                text: qsTr("Load sample data")
+                                onClicked: win.execute("loadDemo", {})
+                            }
+                            ActionButton { text: qsTr("Open monthly plan"); onClicked: win.selectPage(1) }
+                        }
+                        RowLayout {
+                            visible: win.page === "planning" && workspace.ready
+                            Layout.fillWidth: true
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: (win.model.monthLabel || "") + (win.model.planStatus ? " · " + win.model.planStatus : "")
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            ActionButton {
+                                visible: !win.model.hasPlan && !!win.model.previous
+                                text: qsTr("Duplicate previous month")
+                                onClicked: win.execute("planCreate", { month: workspace.month, copy: true })
+                            }
+                            PrimaryButton {
+                                visible: !win.model.hasPlan
+                                text: qsTr("Create monthly plan")
+                                onClicked: win.execute("planCreate", { month: workspace.month })
+                            }
+                            ActionButton {
+                                visible: !!win.model.canEdit
+                                text: qsTr("Expected funds")
+                                onClicked: win.openEditor("funds", "", "")
+                            }
+                            ActionButton {
+                                visible: !!win.model.canEdit
+                                text: qsTr("Generate recurring")
+                                onClicked: win.execute("planGenerate", { month: workspace.month })
+                            }
+                            PrimaryButton {
+                                visible: !!win.model.hasPlan
+                                text: win.model.canEdit ? qsTr("Finalize plan") : qsTr("Revise plan")
+                                onClicked: win.execute("planStatus", { month: workspace.month, status: win.model.canEdit ? "Finalized" : "Draft" })
+                            }
+                        }
+
+                        FinanceCards {
+                            visible: metrics.length > 0
+                            Layout.fillWidth: true
+                            metrics: win.stats()
+                            surface: win.surface
+                            line: win.line
+                            muted: win.muted
+                        }
+                        FinanceCards {
+                            visible: win.page === "planning" && !!win.model.hasPlan
+                            Layout.fillWidth: true
+                            metrics: win.model.comparisons || []
+                            surface: win.surface
+                            line: win.line
+                            muted: win.muted
+                        }
+                        RowLayout {
+                            visible: win.page === "dashboard" || (win.page === "reports" && ["Cash flow","Spending trends","Monthly comparison"].includes(win.reportKind))
+                            Layout.fillWidth: true
+                            spacing: 10
+                            FinanceChart {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 2
+                                Layout.fillHeight: win.splitDashboard && win.page === "dashboard"
+                                points: win.page === "reports" ? win.reportResult.chart || [] : win.model.chart || []
+                                surface: win.surface
+                                line: win.line
+                                muted: win.muted
+                            }
+                            FinanceTable {
+                                visible: win.page === "dashboard" && win.splitDashboard && (win.model.dashboardGroups || []).length > 0
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.alignment: Qt.AlignTop
+                                group: (win.model.dashboardGroups || [])[0] || ({})
+                                firstWeight: 1.15
+                                surface: win.surface
+                                line: win.line
+                                muted: win.muted
+                                onOperated: operation => win.action(operation)
+                            }
+                        }
+
+                        Surface {
+                            visible: win.page === "planning" && !!win.model.hasPlan
+                            Layout.fillWidth: true
+                            implicitHeight: breakdownLayout.implicitHeight + 24
+                            ColumnLayout {
+                                id: breakdownLayout
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 3
+                                PlainLabel { text: qsTr("Commitment breakdown"); font.pixelSize: 17; font.weight: Font.DemiBold }
+                                Repeater {
+                                    model: win.model.breakdown || []
+                                    delegate: RowLayout {
+                                        id: breakdownRow
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        PlainLabel {
+                                            Layout.preferredWidth: 110
+                                            text: breakdownRow.modelData.label
+                                            color: win.muted
+                                        }
+                                        ProgressBar {
+                                            Layout.fillWidth: true
+                                            value: breakdownRow.modelData.ratio
+                                            Accessible.name: breakdownRow.modelData.label
+                                        }
+                                        PlainLabel {
+                                            Layout.preferredWidth: 144
+                                            horizontalAlignment: Text.AlignRight
+                                            text: breakdownRow.modelData.value
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        GridLayout {
+                            visible: win.page === "transactions"
+                            Layout.fillWidth: true
+                            columns: 4
+                            TextField {
+                                Layout.fillWidth: true
+                                placeholderText: qsTr("Search transactions")
+                                text: win.transactionSearch
+                                Material.roundedScale: theme.radius
+                                onTextEdited: win.transactionSearch = text
+                            }
+                            FilterSelect {
+                                Accessible.name: qsTr("Transaction type")
+                                model: [
+                                    {value:"",label:qsTr("All types")},{value:"Income",label:qsTr("Income")},{value:"Expense",label:qsTr("Expense")},
+                                    {value:"Transfer",label:qsTr("Transfer")},{value:"Refund",label:qsTr("Refund")},{value:"Adjustment",label:qsTr("Adjustment")},
+                                    {value:"Repayment",label:qsTr("Repayment")}
+                                ]
+                                currentIndex: Math.max(0, indexOfValue(win.transactionType))
+                                onActivated: win.transactionType = currentValue
+                            }
+                            FilterSelect {
+                                Accessible.name: qsTr("Filter by account")
+                                model: [{ value:"",label:qsTr("All accounts") }].concat((win.model.accountChoices || []).slice(1))
+                                currentIndex: Math.max(0, indexOfValue(win.transactionAccount))
+                                onActivated: win.transactionAccount = currentValue
+                            }
+                            FilterSelect {
+                                Accessible.name: qsTr("Filter by category")
+                                model: [{ value:"",label:qsTr("All categories") }].concat((win.model.categoryChoices || []).slice(1))
+                                currentIndex: Math.max(0, indexOfValue(win.transactionCategory))
+                                onActivated: win.transactionCategory = currentValue
+                            }
+                            TextField {
+                                placeholderText: qsTr("From (YYYY-MM-DD)")
+                                text: win.transactionFrom
+                                Material.roundedScale: theme.radius
+                                onTextEdited: win.transactionFrom = text
+                            }
+                            TextField {
+                                placeholderText: qsTr("To (YYYY-MM-DD)")
+                                text: win.transactionTo
+                                Material.roundedScale: theme.radius
+                                onTextEdited: win.transactionTo = text
+                            }
+                            FilterSelect {
+                                model: [{value:"",label:qsTr("Newest first")},{value:"Oldest",label:qsTr("Oldest first")},{value:"Amount",label:qsTr("Highest amount")}]
+                                currentIndex: Math.max(0, indexOfValue(win.transactionSort))
+                                onActivated: win.transactionSort = currentValue
+                            }
+                            ActionButton {
+                                text: qsTr("Delete selected")
+                                enabled: Object.keys(win.transactionSelection).length > 0
+                                onClicked: win.confirmAction(qsTr("Delete selected transactions?"), qsTr("The records will be removed from balances and reports."), () => {
+                                    if (win.execute("deleteTransactions", { ids: Object.keys(win.transactionSelection) }))
+                                        win.transactionSelection = {}
+                                })
+                            }
+                        }
+                        GridLayout {
+                            visible: win.page === "reports"
+                            Layout.fillWidth: true
+                            columns: 3
+                            ComboBox {
+                                Layout.fillWidth: true
+                                Accessible.name: qsTr("Report")
+                                model: win.model.reportKinds || []
+                                Material.roundedScale: theme.radius
+                                currentIndex: Math.max(0, (win.model.reportKinds || []).indexOf(win.reportKind))
+                                onActivated: { win.reportKind = currentText; win.refreshReport() }
+                            }
+                            TextField {
+                                Layout.fillWidth: true
+                                placeholderText: qsTr("From (YYYY-MM-DD)")
+                                text: win.reportFrom
+                                Material.roundedScale: theme.radius
+                                onTextEdited: win.reportFrom = text
+                            }
+                            TextField {
+                                Layout.fillWidth: true
+                                placeholderText: qsTr("To (YYYY-MM-DD)")
+                                text: win.reportTo
+                                Material.roundedScale: theme.radius
+                                onTextEdited: win.reportTo = text
+                            }
+                            FilterSelect {
+                                Layout.fillWidth: true
+                                Accessible.name: qsTr("Filter by category")
+                                model: [{ value:"",label:qsTr("All categories") }].concat((win.model.categoryChoices || []).slice(1))
+                                onActivated: win.reportCategory = currentValue
+                            }
+                            FilterSelect {
+                                Layout.fillWidth: true
+                                Accessible.name: qsTr("Filter by account")
+                                model: [{ value:"",label:qsTr("All accounts") }].concat((win.model.accountChoices || []).slice(1))
+                                onActivated: win.reportAccount = currentValue
+                            }
+                            RowLayout {
+                                ActionButton { text: qsTr("Apply filters"); onClicked: win.refreshReport() }
+                                ActionButton {
+                                    text: qsTr("Export report CSV")
+                                    onClicked: workspace.chooseFile("report", { kind: win.reportKind, from: win.reportFrom, to: win.reportTo, category: win.reportCategory, account: win.reportAccount })
+                                }
+                            }
+                        }
+
                         Repeater {
-                            model: [
-                                { title: qsTr("Balance"), cents: backend.income - backend.expenses },
-                                { title: qsTr("Income"), cents: backend.income },
-                                { title: qsTr("Expenses"), cents: backend.expenses }
-                            ]
-                            delegate: Rectangle {
-                                id: card
+                            model: win.groups()
+                            delegate: FinanceTable {
                                 required property int index
                                 required property var modelData
                                 Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                Layout.preferredHeight: 91
-                                color: win.surface
-                                radius: theme.radius
-                                border.color: card.index === 0 ? theme.accent : win.line
-
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 4
-                                    LedgerLabel {
-                                        text: card.modelData.title
-                                        color: win.muted
-                                        font.pixelSize: 13
-                                    }
-                                    LedgerLabel {
-                                        Layout.fillWidth: true
-                                        text: backend.ready
-                                              ? qsTr("%1 LKR").arg(win.money(card.modelData.cents, translator.language))
-                                              : "—"
-                                        elide: Text.ElideRight
-                                        font.pixelSize: 23
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
+                                group: modelData
+                                selectRows: win.page === "transactions" && index === 0
+                                selected: win.transactionSelection
+                                surface: win.surface
+                                line: win.line
+                                muted: win.muted
+                                onOperated: operation => win.action(operation)
+                                onToggled: (key, enabled) => win.selectRecord(key, enabled)
+                                onAmountEdited: (key, value) => win.execute("planInline", { month: workspace.month, id: key, expected: value })
                             }
                         }
-                    }
 
-                    RowLayout {
-                        Layout.fillHeight: true
-                        spacing: 16
-
-                        ColumnLayout {
-                            Layout.fillHeight: true
+                        Surface {
+                            visible: win.page === "settings"
                             Layout.fillWidth: true
-                            spacing: 8
-                            RowLayout {
-                                Layout.fillWidth: true
-                                LedgerLabel {
-                                    text: qsTr("Transactions")
-                                    font.pixelSize: 20
-                                    font.weight: Font.DemiBold
-                                    Layout.fillWidth: true
-                                }
-                                LedgerButton {
-                                    text: qsTr("Undo")
-                                    enabled: backend.canUndo && win.canChangeHistory
-                                    onClicked: win.updateHistory(false)
-                                }
-                                LedgerButton {
-                                    text: qsTr("Redo")
-                                    enabled: backend.canRedo && win.canChangeHistory
-                                    onClicked: win.updateHistory(true)
-                                }
-                            }
+                            implicitHeight: settingsBody.implicitHeight + 26
 
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                color: win.surface
-                                radius: theme.radius
-                                border.color: win.line
-
-                                ListView {
-                                    id: history
-                                    anchors.fill: parent
-                                    anchors.margins: 1
-                                    clip: true
-                                    model: backend.ready ? backend.entries : []
-                                    keyNavigationEnabled: true
-                                    activeFocusOnTab: true
-                                    ScrollBar.vertical: ScrollBar { }
-                                    delegate: ItemDelegate {
-                                        id: row
-                                        required property var modelData
-                                        width: ListView.view.width
-                                        height: 58
-                                        highlighted: win.editingId === modelData.id
-                                                     || (history.activeFocus && ListView.isCurrentItem)
-                                        Material.roundedScale: theme.radius
-                                        Accessible.name: modelData.description
-                                        onClicked: win.selectEntry(modelData)
-                                        contentItem: RowLayout {
-                                            spacing: 8
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 2
-                                                LedgerLabel {
-                                                    Layout.fillWidth: true
-                                                    text: row.modelData.description
-                                                    elide: Text.ElideRight
-                                                    font.weight: Font.Medium
-                                                }
-                                                LedgerLabel {
-                                                    Layout.fillWidth: true
-                                                    elide: Text.ElideRight
-                                                    text: qsTr("%1 · %2").arg(win.displayDate(row.modelData.date, translator.language))
-                                                             .arg(row.modelData.category || qsTr("Uncategorized"))
-                                                    color: win.muted
-                                                    font.pixelSize: 12
-                                                }
-                                            }
-                                            LedgerLabel {
-                                                text: row.modelData.cents > 0
-                                                      ? "+" + win.money(row.modelData.cents, translator.language)
-                                                      : win.money(row.modelData.cents, translator.language)
-                                                font.weight: Font.DemiBold
-                                            }
-                                        }
-                                        Rectangle {
-                                            anchors.bottom: parent.bottom
-                                            width: parent.width
-                                            height: 1
-                                            color: win.line
-                                        }
-                                    }
-                                }
-
-                                LedgerLabel {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 28
-                                    visible: history.count === 0 && backend.ready
-                                    text: qsTr("Your transactions will appear here.")
-                                    horizontalAlignment: Text.AlignHCenter
-                                    wrapMode: Text.WordWrap
-                                    color: win.muted
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillHeight: true
-                            Layout.preferredWidth: Math.max(300, Math.min(360, win.width * 0.36))
-                            color: win.surface
-                            border.color: win.line
-                            radius: theme.radius
-
-                            ScrollView {
-                                id: formScroll
+                            ColumnLayout {
+                                id: settingsBody
                                 anchors.fill: parent
-                                anchors.margins: 16
-                                contentWidth: availableWidth
-                                clip: true
-
-                                ColumnLayout {
-                                    width: formScroll.availableWidth
-                                    enabled: backend.ready
+                                anchors.margins: 13
+                                spacing: 8
+                                PlainLabel { text: qsTr("Local data"); font.pixelSize: 17; font.weight: Font.DemiBold }
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: qsTr("This workspace is stored on this computer under your Linux account.")
+                                    color: win.muted
+                                    wrapMode: Text.WordWrap
+                                }
+                                Flow {
+                                    Layout.fillWidth: true
                                     spacing: 8
-
-                                    LedgerLabel {
-                                        text: win.editingId ? qsTr("Edit transaction") : qsTr("New transaction")
-                                        font.pixelSize: 20
-                                        font.weight: Font.DemiBold
-                                        Layout.fillWidth: true
+                                    ActionButton { text: qsTr("Edit preferences"); onClicked: win.openEditor("settings", "", "") }
+                                    ActionButton { text: qsTr("Export transactions CSV"); onClicked: workspace.chooseFile("csvExport", {}) }
+                                    ActionButton { text: qsTr("Import transactions CSV"); onClicked: workspace.chooseFile("csvImport", {}) }
+                                    ActionButton { text: qsTr("Export workspace backup"); onClicked: workspace.chooseFile("backup", {}) }
+                                    ActionButton {
+                                        text: qsTr("Restore workspace backup")
+                                        onClicked: win.confirmAction(qsTr("Replace this workspace?"), qsTr("Restoring a backup replaces the current records and settings."), () => workspace.chooseFile("restore", {}))
                                     }
-
-                                    ButtonGroup { id: typeGroup }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        RadioButton {
-                                            id: expense
-                                            text: qsTr("Expense")
-                                            checked: true
-                                            ButtonGroup.group: typeGroup
-                                            Material.roundedScale: theme.radius
-                                        }
-                                        RadioButton {
-                                            id: income
-                                            text: qsTr("Income")
-                                            ButtonGroup.group: typeGroup
-                                            Material.roundedScale: theme.radius
-                                        }
-                                    }
-
-                                    TextField {
-                                        id: description
-                                        objectName: "description"
-                                        Layout.fillWidth: true
-                                        placeholderText: qsTr("Description")
-                                        maximumLength: 100
-                                        Material.roundedScale: theme.radius
-                                        placeholderTextColor: win.muted
-                                        Keys.onReturnPressed: amount.forceActiveFocus()
-                                    }
-                                    TextField {
-                                        id: amount
-                                        objectName: "amount"
-                                        Layout.fillWidth: true
-                                        placeholderText: qsTr("Amount (LKR)")
-                                        inputMethodHints: Qt.ImhFormattedNumbersOnly
-                                        maximumLength: 12
-                                        Material.roundedScale: theme.radius
-                                        placeholderTextColor: win.muted
-                                        Keys.onReturnPressed: entryDate.forceActiveFocus()
-                                    }
-                                    TextField {
-                                        id: entryDate
-                                        objectName: "entryDate"
-                                        Layout.fillWidth: true
-                                        placeholderText: qsTr("Date (YYYY-MM-DD)")
-                                        text: win.originalDate
-                                        maximumLength: 10
-                                        Material.roundedScale: theme.radius
-                                        placeholderTextColor: win.muted
-                                        Keys.onReturnPressed: if (save.enabled) win.saveEntry()
-                                    }
-
-                                    CategoryField {
-                                        id: transactionCategory
-                                        objectName: "transactionCategory"
-                                        Layout.fillWidth: true
-                                        placeholderText: qsTr("Category (optional)")
-                                        onAccepted: if (save.enabled) win.saveEntry()
-                                    }
-
-                                    LedgerButton {
-                                        id: save
-                                        objectName: "saveTransaction"
-                                        Layout.fillWidth: true
-                                        text: win.editingId ? qsTr("Save changes") : qsTr("Add transaction")
-                                        highlighted: true
-                                        enabled: backend.ready && win.dirty
-                                        onClicked: win.saveEntry()
-                                        background: Rectangle {
-                                            implicitHeight: 38
-                                            radius: theme.radius
-                                            color: !save.enabled ? win.line
-                                                   : save.down ? Qt.tint(theme.accent, Qt.alpha(theme.background, 0.24))
-                                                   : save.hovered ? Qt.tint(theme.accent, Qt.alpha(theme.background, 0.10))
-                                                   : theme.accent
-                                        }
-                                        contentItem: LedgerLabel {
-                                            text: save.text
-                                            font: save.font
-                                            color: save.enabled ? theme.accentForeground : win.muted
-                                            horizontalAlignment: Text.AlignHCenter
-                                            verticalAlignment: Text.AlignVCenter
-                                        }
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        visible: !!win.editingId
-                                        LedgerButton {
-                                            text: qsTr("Cancel edit")
-                                            Layout.fillWidth: true
-                                            onClicked: win.resetForm()
-                                        }
-                                        LedgerButton {
-                                            text: qsTr("Delete")
-                                            Layout.fillWidth: true
-                                            onClicked: deletion.open()
-                                        }
+                                    ActionButton { text: qsTr("Reload workspace"); onClicked: workspace.reload() }
+                                    ActionButton {
+                                        visible: !win.model.hasRecords
+                                        text: qsTr("Load sample data")
+                                        onClicked: win.execute("loadDemo", {})
                                     }
                                 }
                             }
                         }
                     }
                 }
-
-                BudgetBoard {
-                    id: budgetBoard
-                    surface: win.surface
-                    line: win.line
-                    muted: win.muted
-                    canChangeHistory: win.canChangeHistory
-                    rightToLeft: win.rightToLeft
-                    onUndoRequested: win.updateHistory(false)
-                    onRedoRequested: win.updateHistory(true)
-                }
-            }
-
-            RowLayout {
-                visible: error.text.length > 0
-                LedgerLabel {
-                    id: error
-                    Layout.fillWidth: true
-                    text: backend.error
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 13
-                }
-                LedgerButton {
-                    text: qsTr("Reload ledger")
-                    visible: backend.needsReload
-                    onClicked: backend.reload()
-                }
             }
         }
     }
 
-    component LedgerDialog: Dialog {
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(410, win.width - 32)
-        modal: true
-        focus: true
-        Material.roundedScale: theme.radius
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.52) }
-        background: Rectangle {
-            color: theme.background
-            radius: theme.radius
-            border.color: win.line
+    WindowDialog {
+        id: editDialog
+        objectName: "financeEditor"
+        width: Math.min(650, win.width - 36)
+        height: Math.min(695, win.height - 85)
+        title: win.editorData.title || ""
+        closePolicy: Popup.NoAutoClose
+        onOpened: {
+            const first = fieldRepeater.itemAt(win.editorData.fields.findIndex(field => win.isVisible(field)))
+            if (first)
+                first.focusControl()
         }
-    }
-
-    LedgerDialog {
-        id: help
-        objectName: "help"
-        title: qsTr("Keyboard shortcuts")
-        footer: DialogButtonBox {
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-            LedgerButton {
-                text: qsTr("Close")
-                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-            }
-        }
-        ColumnLayout {
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
+        contentItem: ColumnLayout {
             spacing: 8
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+            PlainLabel {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: win.editorData.detail || ""
+                wrapMode: Text.WordWrap
+                color: win.muted
+            }
+            FinanceCards {
+                visible: win.forecastPreview.length > 0
+                Layout.fillWidth: true
+                metrics: win.forecastPreview
+                surface: win.surface
+                line: win.line
+                muted: win.muted
+            }
+            ScrollView {
+                id: editorScroll
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                contentWidth: availableWidth
+                clip: true
+                GridLayout {
+                    width: editorScroll.availableWidth
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 9
+                    Repeater {
+                        id: fieldRepeater
+                        model: win.editorData.fields || []
+                        delegate: ColumnLayout {
+                            id: field
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.minimumWidth: 0
+                            Layout.columnSpan: modelData.type === "notes" || modelData.type === "check" ? 2 : 1
+                            visible: win.isVisible(modelData)
+                            spacing: 0
+                            function focusControl() {
+                                if (fieldInput.visible)
+                                    fieldInput.forceActiveFocus()
+                                else if (fieldChoice.visible)
+                                    fieldChoice.forceActiveFocus()
+                            }
+                            PlainLabel {
+                                visible: field.modelData.type !== "check"
+                                Layout.fillWidth: true
+                                text: field.modelData.label
+                                wrapMode: Text.WordWrap
+                                color: win.muted
+                                font.pixelSize: 12
+                            }
+                            TextField {
+                                id: fieldInput
+                                objectName: "financeField_" + field.modelData.key
+                                visible: !["check","selection","notes"].includes(field.modelData.type)
+                                Layout.fillWidth: true
+                                text: String(win.fieldValues[field.modelData.key] ?? "")
+                                Accessible.name: field.modelData.label
+                                inputMethodHints: ["amount","number"].includes(field.modelData.type) ? Qt.ImhFormattedNumbersOnly : Qt.ImhNone
+                                Material.roundedScale: theme.radius
+                                onTextEdited: win.setField(field.modelData.key, text)
+                            }
+                            ComboBox {
+                                id: fieldChoice
+                                objectName: "financeChoice_" + field.modelData.key
+                                visible: field.modelData.type === "selection"
+                                Layout.fillWidth: true
+                                Accessible.name: field.modelData.label
+                                model: field.modelData.options
+                                textRole: "label"
+                                valueRole: "value"
+                                currentIndex: Math.max(0, field.modelData.options.findIndex(choice => choice.value === String(win.fieldValues[field.modelData.key] ?? "")))
+                                Material.roundedScale: theme.radius
+                                onActivated: win.setField(field.modelData.key, currentValue)
+                            }
+                            CheckBox {
+                                visible: field.modelData.type === "check"
+                                Layout.fillWidth: true
+                                text: field.modelData.label
+                                checked: !!win.fieldValues[field.modelData.key]
+                                onToggled: win.setField(field.modelData.key, checked)
+                            }
+                            TextArea {
+                                visible: field.modelData.type === "notes"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 75
+                                text: String(win.fieldValues[field.modelData.key] ?? "")
+                                Accessible.name: field.modelData.label
+                                wrapMode: TextEdit.Wrap
+                                Material.roundedScale: theme.radius
+                                onTextChanged: if (activeFocus) win.setField(field.modelData.key, text)
+                            }
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: win.editorData.action === "transaction"
+                PlainLabel {
+                    Layout.fillWidth: true
+                    text: qsTr("Attachments: %1").arg((win.fieldValues.removeAttachments ? 0 : (win.fieldValues.originalAttachments || []).length) + win.newAttachments.length)
+                }
+                ActionButton {
+                    text: qsTr("Add attachment")
+                    onClicked: workspace.chooseFile("attachment", {})
+                }
+                ActionButton {
+                    id: attachmentButton
+                    visible: !!win.fieldValues.originalAttachments && win.fieldValues.originalAttachments.length > 0
+                    text: qsTr("Save attachment")
+                    onClicked: attachments.open()
+                    Menu {
+                        id: attachments
+                        y: attachmentButton.height
+                        Instantiator {
+                            model: win.fieldValues.originalAttachments || []
+                            delegate: MenuItem {
+                                required property int index
+                                required property var modelData
+                                text: modelData.name
+                                onTriggered: workspace.chooseFile("saveAttachment", { id:win.fieldValues.id, index:index, name:modelData.name })
+                            }
+                            onObjectAdded: (index, object) => attachments.insertItem(index, object)
+                            onObjectRemoved: (index, object) => attachments.removeItem(object)
+                        }
+                    }
+                }
+            }
+            PlainLabel {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: workspace.error || win.feedback
+                color: workspace.error ? theme.colors.red || theme.foreground : win.muted
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                ActionButton {
+                    visible: !!win.editorData.destructive
+                    text: qsTr("Delete")
+                    onClicked: {
+                        const removal = win.editorData.destructive
+                        win.confirmAction(qsTr("Delete this record?"), qsTr("This changes your local workspace."), () => {
+                            if (win.execute(removal.action, removal.data)) {
+                                win.dirty = false
+                                editDialog.close()
+                            }
+                        })
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                ActionButton { text: qsTr("Cancel"); onClicked: win.cancelEditor() }
+                PrimaryButton { text: win.editorData.label || qsTr("Save"); onClicked: win.saveEditor() }
+            }
+        }
+        Shortcut { sequence: "Escape"; enabled: editDialog.opened && !confirm.opened; onActivated: win.cancelEditor() }
+    }
 
+    WindowDialog {
+        id: confirm
+        property string description: ""
+        width: 430
+        closePolicy: Popup.CloseOnEscape
+        contentItem: ColumnLayout {
+            PlainLabel { Layout.fillWidth: true; text: confirm.description; wrapMode: Text.WordWrap }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { text: qsTr("Cancel"); onClicked: confirm.reject() }
+                PrimaryButton { text: qsTr("Confirm"); onClicked: confirm.accept() }
+            }
+        }
+        onAccepted: if (win.pendingAction) win.pendingAction()
+    }
+
+    WindowDialog {
+        id: details
+        title: win.detailTitle
+        width: Math.min(900, win.width - 30)
+        height: Math.min(610, win.height - 65)
+        contentItem: ScrollView {
+            id: detailScroll
+            contentWidth: availableWidth
+            FinanceTable {
+                width: detailScroll.availableWidth
+                group: win.detailGroup
+                line: win.line
+                surface: win.surface
+                muted: win.muted
+                onOperated: operation => win.action(operation)
+            }
+        }
+    }
+
+    WindowDialog {
+        id: help
+        title: qsTr("Keyboard shortcuts")
+        width: 360
+        contentItem: ColumnLayout {
             Repeater {
                 model: [
-                    { key: "Ctrl+N", action: qsTr("Focus the transaction form") },
-                    { key: "Ctrl+S", action: qsTr("Save transaction or category limit") },
-                    { key: "Ctrl+B", action: qsTr("Switch between transactions and budget") },
-                    { key: "Ctrl+L", action: qsTr("Focus transaction history") },
-                    { key: "↑ / ↓ / Enter", action: qsTr("Choose a transaction to edit") },
-                    { key: "Ctrl+D", action: qsTr("Delete selected transaction") },
-                    { key: "Ctrl+Z", action: qsTr("Undo a saved change") },
-                    { key: "Ctrl+Shift+Z", action: qsTr("Redo a saved change") },
-                    { key: "F1 / Ctrl+?", action: qsTr("Show keyboard shortcuts") },
-                    { key: "Ctrl+Q / Ctrl+W", action: qsTr("Close Ledger") }
+                    ["Ctrl+N",qsTr("Add transaction")],["Ctrl+P",qsTr("Open monthly plan")],["Ctrl+I",qsTr("Add a commitment")],["Ctrl+B",qsTr("Budgets")],
+                    ["Ctrl+S",qsTr("Save record")],["Ctrl+Z / Ctrl+Shift+Z",qsTr("Undo or redo a change")],["Ctrl+Q / Ctrl+W",qsTr("Close Ledger")],["F1",qsTr("Shortcuts")]
                 ]
                 delegate: RowLayout {
                     required property var modelData
-                    LedgerLabel {
-                        Layout.preferredWidth: 125
-                        text: modelData.key
-                        color: theme.accent
-                    }
-                    LedgerLabel {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: modelData.action
-                    }
+                    PlainLabel { Layout.preferredWidth: 120; text: modelData[0]; color: theme.accent }
+                    PlainLabel { Layout.fillWidth: true; text: modelData[1]; wrapMode: Text.WordWrap }
                 }
             }
+            ActionButton { text: qsTr("Close"); Layout.alignment: Qt.AlignRight; onClicked: help.close() }
         }
-    }
-
-    LedgerDialog {
-        id: confirm
-        objectName: "confirm"
-        property bool quitting: false
-        property var nextEntry: null
-        title: qsTr("Discard unsaved changes?")
-        closePolicy: Popup.CloseOnEscape
-        footer: DialogButtonBox {
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-            LedgerButton {
-                text: qsTr("Keep editing")
-                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-            }
-            LedgerButton {
-                text: qsTr("Discard")
-                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-            }
-        }
-        onAccepted: {
-            if (quitting) {
-                win.closeApproved = true
-                win.close()
-            } else {
-                win.editEntry(nextEntry)
-            }
-        }
-    }
-
-    LedgerDialog {
-        id: deletion
-        objectName: "deletion"
-        title: qsTr("Delete this transaction?")
-        closePolicy: Popup.CloseOnEscape
-        footer: DialogButtonBox {
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-            LedgerButton {
-                text: qsTr("Cancel")
-                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-            }
-            LedgerButton {
-                text: qsTr("Delete")
-                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-            }
-        }
-        onAccepted: if (backend.removeEntry(win.editingId)) win.resetForm()
     }
 }

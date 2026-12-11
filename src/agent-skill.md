@@ -1,14 +1,10 @@
 ---
 name: ledger
-description: Read and update the local Ledger personal finance app when the user asks to manage transactions.
+description: Read and manage the native local Ledger personal finance workspace at the user's request.
 ---
 
-Run `ledger list --json` to read balances and transactions. Amounts in JSON are integer LKR cents. Expense rows have negative cents.
+Run `ledger workspace --json` for financial records, or use `ledger workspace report "Cash flow" --json` for a report. The old `ledger list --json`, `ledger add`, `ledger edit`, `ledger remove`, and `ledger budget` commands share the desktop workspace. See `ledger --help` for argument order.
 
-- `ledger add income 2500.00 2026-12-10 "Freelance work" --json`
-- `ledger edit ID expense 750.50 2026-12-10 "Groceries" --category "Food" --json`
-- `ledger remove ID --json`
+Values in workspace JSON are integer minor units in the record currency. Consolidated reports use the configured base currency. Review written transactions against account movements and linked monthly commitments. Transfers, savings allocations, and repayment principal are handled separately from expenses.
 
-Run `ledger budget YYYY-MM --json` to see a month’s budget. Run `ledger budget YYYY-MM "Food" 15000 --json` to set a category limit. A limit of zero clears it.
-
-Use transaction IDs from the listing. Supply positive amounts with a decimal point. Report errors from stderr. Edit or remove entries only as requested by the user. Share transaction data only with the user's explicit authorization.
+Use `ledger backup <path>` to export a workspace and `ledger restore <path>` only when the user authorizes replacing the workspace. Treat transaction data and backups as private.

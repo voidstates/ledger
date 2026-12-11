@@ -15,6 +15,7 @@
 #include "cli.h"
 #include "theme.h"
 #include "translator.h"
+#include "workspace.h"
 
 int main(int argc, char *argv[]) {
     QStringList args;
@@ -23,13 +24,13 @@ int main(int argc, char *argv[]) {
     if (!args.isEmpty() && args != QStringList{"open"}) {
         QCoreApplication app(argc, argv);
         app.setApplicationName("ledger");
-        app.setApplicationVersion("0.2.0");
+        app.setApplicationVersion("1.0.0");
         return runCommand(args);
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("ledger");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("1.0.0");
 
     // Matches the window to ledger.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -45,14 +46,15 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
-    Backend backend(Backend::defaultPath());
-    QObject::connect(&translator, &Translator::changed, &backend, &Backend::errorChanged);
+    Workspace workspace(Workspace::defaultPath(), Backend::defaultPath());
+    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
+        QTimer::singleShot(0, &workspace, &Workspace::postSchedule);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
-    engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("workspace", &workspace);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

@@ -1,10 +1,12 @@
 #include "cli.h"
 #include "backend.h"
+#include "workspace.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QJsonParseError>
 #include <QTextStream>
 
 namespace {
@@ -17,6 +19,11 @@ constexpr auto Usage =
     "       ledger remove <id> [--json]\n"
     "       ledger budget <YYYY-MM> [--json]\n"
     "       ledger budget <YYYY-MM> <category> <limit> [--json]\n"
+    "       ledger workspace [--json]\n"
+    "       ledger workspace report <kind> [from to] [--json]\n"
+    "       ledger workspace action <action> <json-object> [--json]\n"
+    "       ledger backup <path> [--json]\n"
+    "       ledger restore <path> [--json]\n"
     "       ledger skill install [--json]\n"
     "\nSupply amounts in LKR using a decimal point, without digit grouping.\n";
 
@@ -69,25 +76,42 @@ int runCommand(QStringList args) {
         return installSkill(json);
 
     const auto command = args.value(0);
+    QLocale::setDefault(QLocale::c());
+    Workspace workspace(Workspace::defaultPath(), Backend::defaultPath());
+    if (!workspace.ready())
+        return fail(workspace.error());
+
+    if (command == "workspace") {
+        if (args.size() == 1)
+            return print(workspace.snapshot().toMap().isEmpty()
+                             ? QJsonObject() : QJsonObject::fromVariantMap(workspace.snapshot().toMap()), json);
+        if ((args.size() == 3 || args.size() == 5) && args[1] == "report") {
+            const auto report = workspace.report(args[2], args.value(3), args.value(4), {}, {});
+            return report.isEmpty() ? fail(workspace.error()) : print(QJsonObject::fromVariantMap(report), json);
+        }
+        if (args.size() == 4 && args[1] == "action") {
+            QJsonParseError error;
+            const auto document = QJsonDocument::fromJson(args[3].toUtf8(), &error);
+            if (error.error != QJsonParseError::NoError || !document.isObject())
+                return fail("Provide a valid JSON object.");
+            return workspace.perform(args[2], document.object().toVariantMap())
+                ? print({{"ok", true}}, json) : fail(workspace.error());
+        }
+        return fail(Usage);
+    }
+    if ((command == "backup" || command == "restore") && args.size() == 2) {
+        const bool ok = command == "backup" ? workspace.writeBackup(args[1]) : workspace.readBackup(args[1]);
+        return ok ? print({{"ok", true}}, json) : fail(workspace.error());
+    }
+    if (command == "budget" && (args.size() == 2 || args.size() == 4)) {
+        if (args[1].size() != 7 || !QDate::fromString(args[1] + "-01", Qt::ISODate).isValid())
+            return fail("Enter a valid month in YYYY-MM format.");
+        if (args.size() == 4 && !workspace.legacyAction(command, args.mid(1)))
+            return fail(workspace.error());
+        return print(QJsonObject::fromVariantMap(workspace.legacyBudget(args[1]).toMap()), json);
+    }
     const bool add = command == "add";
     const bool edit = command == "edit";
-    const bool budget = command == "budget" && (args.size() == 2 || args.size() == 4);
-    const bool remove = command == "remove" && args.size() == 2;
-    if (!add && !edit && !remove && !budget && args != QStringList{"list"})
-        return fail(Usage);
-
-    QLocale::setDefault(QLocale::c());
-    Backend backend(Backend::defaultPath());
-    if (!backend.ready())
-        return fail(backend.error());
-    if (budget) {
-        const auto month = args[1];
-        if (backend.budgetSummary(month).isEmpty())
-            return fail("Enter a valid month in YYYY-MM format.");
-        if (args.size() == 4 && !backend.setBudget(month, args[2], args[3]))
-            return fail(backend.error());
-        return print(backend.budgetSummary(month), json);
-    }
     if (add || edit) {
         const int type = edit ? 2 : 1;
         const bool hasCategory = args.size() == type + 6 && args[type + 4] == "--category";
@@ -97,11 +121,16 @@ int runCommand(QStringList args) {
             return fail("Provide the transaction ID to edit.");
         if (args[type] != "income" && args[type] != "expense")
             return fail("Choose income or expense.");
-        if (!backend.saveEntry(edit ? args[1] : QString(), args[type + 3], args[type + 2], args[type + 1],
-                               args[type] == "income", hasCategory ? args[type + 5] : QString(), edit && !hasCategory))
-            return fail(backend.error());
+        auto fields = args.mid(1, type + 3);
+        if (hasCategory)
+            fields.append(args[type + 5]);
+        if (!workspace.legacyAction(command, fields))
+            return fail(workspace.error());
+    } else if (command == "remove" && args.size() == 2) {
+        if (!workspace.legacyAction(command, args.mid(1)))
+            return fail(workspace.error());
+    } else if (args != QStringList{"list"}) {
+        return fail(Usage);
     }
-    if (remove && !backend.removeEntry(args[1]))
-        return fail(backend.error());
-    return print(backend.summary(), json);
+    return print(QJsonObject::fromVariantMap(workspace.legacySummary().toMap()), json);
 }

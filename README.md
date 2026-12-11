@@ -1,29 +1,31 @@
 # Ledger
 
-![Ledger showing sample income, expenses, and balance](share/screenshot.png)
+![Ledger showing a sample dashboard](share/screenshot.png)
 
-Ledger is a personal finance tracker for Omarchy. Record income and expenses in Sri Lankan rupees (LKR) and see the totals and balance across all recorded transactions. Select a transaction to edit or delete it. Undo and redo are available for saved changes during the current session.
+Ledger is a native Qt Quick app for Omarchy. It stores financial records locally and opens from **Super+Space → Ledger**.
 
-Enter a description, a positive amount, and a date in YYYY-MM-DD format. Choose **Income** or **Expense** to set how the entry affects the balance. Type a category or choose one you have used before. Select an older entry to categorize it. Entries are saved locally in `~/.local/share/ledger/ledger.json` by default. The file follows `XDG_DATA_HOME` when set.
+- **Monthly Planning** forecasts fixed, variable, and one-time commitments. Set expected funds, generate recurring occurrences, edit expected amounts inline, track linked payments, and finalize or revise the plan.
+- **Transactions** and **Accounts & Wallets** track actual money movements, recorded exchange rates, refunds, transfers, and balances. Transfers and principal repayments stay outside expense totals.
+- **Recurring Expenses**, **Bills & Subscriptions**, **Budgets**, **Savings Goals**, and **Loans & Debts** each have their own pages. Budgets are independent of monthly plans. The reports page can export CSV.
+- **Settings** provides data import, backup, and restore. Use **Load sample data** in an empty workspace to explore. Clearing a sample workspace removes the sample records and changes made while exploring.
 
-## Monthly budget
+## Existing Ledger data
 
-![Ledger showing a sample monthly budget](share/budget.png)
+The first use of the expanded workspace reads transactions and category budgets from the previous `ledger.json` file. On the first save, Ledger writes them to `workspace.json`. The previous file is kept intact. By default, both files are in `~/.local/share/ledger/`, or under `XDG_DATA_HOME` when configured. Older transactions share an **Imported ledger** account because the previous app did not track accounts.
 
-Open **Budget** and use the month arrows to choose a month. Enter a category and a limit, then click **Save limit**. Each month has its own limits. The table shows how much you planned, spent, and have left in each category. The totals include all expenses for that month, including uncategorized expenses and expenses in categories without a limit. Enter zero to clear a limit.
+Reminders are shown in Ledger. Explicitly configured automatic transactions are checked when Ledger opens. Reconciliation compares a statement balance with the recorded balance on that date. Set the base currency before entering records.
 
 ## Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+N | Focus the transaction form |
-| Ctrl+S | Save the transaction or category limit |
-| Ctrl+B | Switch between Transactions and Budget |
-| Ctrl+L | Focus transaction history |
-| Up / Down, Enter | Choose a transaction to edit |
-| Ctrl+D | Delete the selected transaction |
-| Ctrl+Z / Ctrl+Shift+Z | Undo or redo a saved change from outside the text fields |
-| F1 / Ctrl+? | Show shortcuts |
+| Ctrl+N | Add a transaction |
+| Ctrl+P | Open Monthly Planning |
+| Ctrl+I | Add a commitment while editing a monthly plan |
+| Ctrl+B | Open Budgets |
+| Ctrl+S | Save an open record editor |
+| Ctrl+Z / Ctrl+Shift+Z | Undo or redo a saved change outside text fields |
+| F1 | Show keyboard shortcuts |
 | Ctrl+Q / Ctrl+W | Close Ledger |
 
 ## Build and install
@@ -33,6 +35,8 @@ bin/test
 cmake --install build --prefix ~/.local
 ```
 
-Open **Ledger** from the Omarchy launcher with **Super+Space**.
+The native executable embeds the finance rules and QML. It uses the desktop portal for file selection. The calculations store monetary amounts in integer minor units, and cross-currency conversion is rounded in C++.
 
-Use `ledger --help` for headless commands. Run `ledger list --json` to read the ledger from a script. Use `ledger budget YYYY-MM --json` to view a month’s plan and spending. Amounts in JSON are whole LKR cents. Run `ledger skill install` to make the bundled command reference available to coding agents.
+Use `ledger --help` for headless commands. Existing `list`, `add`, `edit`, `remove`, and `budget` commands write to the same workspace as the desktop app. Use `ledger workspace --json` for the complete records, `ledger workspace report "Cash flow" --json` to read a report, and `ledger backup <path>` to save a local backup. `ledger restore <path>` replaces the active workspace.
+
+File chooser behavior is adapted from the [Omacut portal picker](https://github.com/omacom/omacut/blob/master/src/portalfilepicker.cpp).

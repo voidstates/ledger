@@ -1,6 +1,12 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file>Legacy.qml</file>
+        <file>FinanceCards.qml</file>
+        <file>FinanceChart.qml</file>
+        <file>FinanceTable.qml</file>
+        <file>finance.js</file>
+        <file>finance-view.js</file>
         <file>BudgetBoard.qml</file>
         <file>CategoryField.qml</file>
         <file alias="ledger.svg">../share/ledger.svg</file>

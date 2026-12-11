@@ -1,0 +1,569 @@
+const safeItem = n=>Number.isSafeInteger(n)&&Math.abs(n)<=1e13;
+const short = (s,n=2000)=>typeof s==='string'&&s.length<=n;
+const one = (rows,k)=>rows.some(x=>x.id===k);
+function validateWorkspace(s){
+  const fail=()=>{throw Error('The backup format or a financial record is invalid. Restore a Ledger version 1 export.');};
+  const chk=v=>{if(!v)fail();};
+  const arr=(v,n)=>{chk(Array.isArray(v)&&v.length<=n);return v;};
+  const records=(rows,n)=>{
+    const list=arr(rows,n);const ids=new Set();
+    for(const x of list){chk(x&&typeof x==='object'&&short(x.id,70)&&/^[\w-]+$/.test(x.id)&&!ids.has(x.id));ids.add(x.id);}
+    return list;
+  };
+  chk(s?.version===1&&s.settings&&currencies.includes(s.settings.currency)&&typeof s.demo==='boolean');
+  const sample=empty();
+  apply(sample,'settings',s.settings);
+  records(s.categories,500).forEach(x=>chk(short(x.name,100)&&['Income','Expense'].includes(x.type)&&(!x.parent||one(s.categories,x.parent))));
+  records(s.accounts,250).forEach(x=>chk(short(x.name,100)&&currencies.includes(x.currency)&&safeItem(x.opening)&&safeItem(x.rate)&&x.rate>0));
+  const tx=records(s.transactions,60000);
+  let consolidated=0;
+  const monthIds=new Set(), planIds=new Set();
+  arr(s.plans,240).forEach(p=>{
+    chk(validMonth(p.month)&&!monthIds.has(p.month)&&['Draft','Finalized'].includes(p.status)&&[p.salary,p.opening,p.additional].every(safeItem));
+    monthIds.add(p.month);
+    records(p.items,1000).forEach(x=>{
+      chk(!planIds.has(x.id)&&short(x.name,100)&&['Fixed','Variable','One-time','Savings'].includes(x.type)&&safeItem(x.expected)&&x.expected>=0&&(!x.due||validDate(x.due)));
+      if(x.account)chk(one(s.accounts,x.account)); if(x.category)chk(one(s.categories,x.category));
+      planIds.add(x.id);
+    });arr(p.excluded,1000);
+  });
+  const occurring=new Set();
+  tx.forEach(t=>{
+    chk(short(t.name,100)&&validDate(t.date)&&['Income','Expense','Transfer','Refund','Adjustment','Repayment'].includes(t.type)&&one(s.accounts,t.account)
+       &&(!t.to||one(s.accounts,t.to))&&t.currency===s.accounts.find(a=>a.id===t.account).currency&&[t.amount,t.received,t.rate,t.interest].every(safeItem)&&t.rate>0
+       &&(!t.plan||planIds.has(t.plan))&&(!t.category||one(s.categories,t.category))&&(!t.refundOf||tx.find(x=>x.id===t.refundOf)?.type==='Expense'));
+    consolidated+=Math.abs(transactionBase(s,t));
+    chk(Number.isSafeInteger(consolidated)&&consolidated<=8000000000000000);
+    if(t.occurrence){chk(!occurring.has(t.occurrence));occurring.add(t.occurrence);}
+    arr(t.tags,20).forEach(x=>chk(short(x,500)));
+    arr(t.attachments,5).forEach(x=>chk(short(x.name,100)&&short(x.data,270000)&&/^[a-z0-9+/=]+$/i.test(x.data)));
+  });
+  records(s.rules,500).forEach(x=>{
+    chk(short(x.name,100)&&validDate(x.start)&&(!x.end||validDate(x.end))&&safeItem(x.expected)&&x.expected>=0&&Number.isInteger(x.interval)&&x.interval>0
+      &&['Daily','Weekly','Biweekly','Monthly','Quarterly','Yearly','Custom'].includes(x.frequency)&&(!x.account||one(s.accounts,x.account))
+      &&(!x.auto||(x.expected>0&&validDate(x.autoFrom)&&['Income','Expense'].includes(x.postType)&&s.accounts.find(a=>a.id===x.account)?.currency===s.settings.currency)));
+    arr(x.skips,5000).forEach(d=>chk(validDate(d)));
+  });
+  records(s.budgets,1000).forEach(x=>chk(validMonth(x.month)&&one(s.categories,x.category)&&safeItem(x.limit)&&x.limit>0));
+  records(s.goals,250).forEach(x=>{
+    chk(short(x.name,100)&&safeItem(x.target)&&x.target>0&&safeItem(x.opening)&&(!x.due||validDate(x.due)));
+    records(x.contributions,5000).forEach(c=>chk(safeItem(c.amount)&&validDate(c.date)&&(!c.plan||planIds.has(c.plan))));
+  });
+  records(s.loans,250).forEach(x=>{
+    chk(short(x.name,100)&&safeItem(x.principal)&&x.principal>0&&safeItem(x.interest)&&safeItem(x.installment));
+    records(x.payments,5000).forEach(p=>chk(safeItem(p.principal)&&safeItem(p.interest)&&validDate(p.date)&&one(tx,p.transaction)));
+  });
+  arr(s.history,300);
+  return s;
+}
+
+const fmt = (s,n,c=s.settings.currency) => money(n,c,s.settings.locale);
+const rawFor = (s,n,c=s.settings.currency) => n===undefined?'':raw(n,c);
+function currentMonth(s) { return financialMonth(dayFor(s),s.settings.start); }
+const findCat = (s,n,t) => s.categories.find(c=>c.type===t&&c.name.toLowerCase()===n.toLowerCase());
+const categoryLabel = (s,k) => get(s.categories,k)?.name||'Uncategorized';
+const bankLabel = (s,k) => get(s.accounts,k)?.name||'No account';
+const option = (value,label=value) => ({value:String(value),label:String(label)});
+const choices = (names) => names.map(x=>option(x));
+const categoryOptions = (s,type='',keep='',blank='Uncategorized') => [option('',blank),...s.categories.filter(c=>(!c.archived||c.id===keep)&&(!type||c.type===type)).map(c=>option(c.id,(c.parent?categoryLabel(s,c.parent)+' / ':'')+c.name))];
+const accountOptions = (s,keep='',blank='No account') => [option('',blank),...s.accounts.filter(a=>!a.archived||a.id===keep).map(a=>option(a.id,a.name+' · '+a.currency))];
+const planOptions = (s,goal='') => [option('','No link'),...s.plans.flatMap(p=>p.items.filter(x=>!x.cancelled&&(goal?x.goal===goal:x.type!=='Savings')).map(x=>option(x.id,p.month+' · '+x.name)))];
+const categoryNameNative = s => String(s||'').trim().replace(/\s+/g,' ');
+function migrateLegacy(old){
+  must(old&&[1,2].includes(old.version)&&Array.isArray(old.entries),'The original Ledger file is invalid.');
+  const s=empty();
+  if(old.entries.length){
+    s.accounts.push({id:id(),name:'Imported ledger',type:'Cash',currency:'LKR',opening:0,opened:'',rate:1000000,color:'#078567',icon:'wallet',archived:false,reconciled:''});
+    const account=s.accounts[0].id;
+    for(const e of old.entries){
+      must(typeof e.id==='string'&&validDate(e.date)&&Number.isSafeInteger(e.cents)&&e.cents!==0,'The original Ledger contains an invalid transaction.');
+      const type=e.cents>0?'Income':'Expense', name=categoryNameNative(e.category);
+      const category=getOrCreateCategory(s,name,type);
+      const row=saveTransaction(s,{id:e.id,name:e.description,type,date:e.date,amount:raw(Math.abs(e.cents)),account,category},true);
+      row.description=e.description;
+    }
+  }
+  for(const [month,limits] of Object.entries(old.budgets||{})){
+    monthKey(month);
+    for(const [name,limit] of Object.entries(limits)){
+      must(Number.isSafeInteger(limit)&&limit>0,'The original Ledger contains an invalid budget.');
+      s.budgets.push({id:id(),month,category:getOrCreateCategory(s,name,'Expense'),limit,rollover:false});
+    }
+  }
+  return s;
+}
+
+function getOrCreateCategory(s,name,type){
+  if(!name)return '';
+  const existing=findCat(s,name,type);
+  if(existing)return existing.id;
+  apply(s,'category',{name,type,color:'#078567',icon:'tag'});
+  return s.categories.at(-1).id;
+}
+function mutateWorkspace(old,action,data){
+  const s=JSON.parse(JSON.stringify(old));
+  if(action==='restore') return validateWorkspace(data.state);
+  if(action==='pasteBackup') return validateWorkspace(JSON.parse(data.text));
+  if(action==='pasteCsv'){importCsv(s,data.text);return s;}
+  if(action==='postScheduled'){return postScheduled(s)?s:null;}
+  if(action==='categoryMove'||action==='planMove')data.offset=Number(data.offset);
+  if(action==='transaction'&&data.removeAttachments&&!data.attachments)data.attachments=[];
+  apply(s,action,data);
+  if(!['clearDemo','loadDemo'].includes(action)){
+    s.history.unshift({id:id(),action,at:new Date().toISOString(),name:String(data.name||data.month||'').slice(0,100)});
+    s.history=s.history.slice(0,300);
+  }
+  return s;
+}
+const row = (id,cells,actions=[]) => ({id,cells:cells.map(x=>String(x??'')),actions});
+const action = (label,name,id='',value='') => ({label,name,id,value});
+const group = (title,columns,rows,ops=[],note='') => ({title,columns,rows,ops,note});
+const metric = (label,value,detail='',tone='') => ({label,value,detail,tone});
+const transactionNames = ['Income','Expense','Transfer','Refund','Adjustment','Repayment'];
+function plannedRows(s,p,m){
+  if(!p)return [];
+  const result=planMetrics(s,p);
+  return expenseTypes.map(type=>{
+    const title={Fixed:'Fixed expenses',Variable:'Variable expenses','One-time':'One-time expenses',Savings:'Savings allocations'}[type];
+    const found=result.items.filter(x=>x.type===type);
+    return group(title,['Commitment','Due','Expected','Actual','Remaining','Status'],found.map((x,i)=>{
+      const history=type==='Variable'?expenseHistory(s,x,m):null;
+      const note=[categoryLabel(s,x.category),x.priority,x.paymentDate?'Last paid '+x.paymentDate:'',history?'Previous '+fmt(s,history.previous)+' · Avg '+fmt(s,history.average):''].filter(Boolean).join(' · ');
+      const ops=[];
+      if(p.status==='Draft'){
+        ops.push(action('Edit','item',x.id,type),action('Change amount','amount',x.id));
+        if(i>0)ops.push(action('Earlier','moveItem',x.id,'-1'));
+        if(i+1<found.length)ops.push(action('Later','moveItem',x.id,'1'));
+      }
+      if(!x.cancelled&&x.type!=='Savings')ops.push(action('Record payment','pay',x.id));
+      if(!x.cancelled&&x.type==='Savings')ops.push(action('Record contribution','allocation',x.id));
+      if(x.linked.length)ops.push(action('Linked payments','payments',x.id));
+      const data=row(x.id,[x.name+'\n'+note,x.due||'—',fmt(s,x.expected),fmt(s,x.actual),fmt(s,x.remaining),x.status],ops);
+      data.inline=p.status==='Draft'?rawFor(s,x.expected):'';
+      return data;
+    }),p.status==='Draft'?[action('Add','item','',type)]:[],fmt(s,result.groups[type].expected)+' planned · '+fmt(s,result.groups[type].actual)+' paid');
+  });
+}
+function transactionGroup(s,rows,title='Transactions',ops=[]){
+  return group(title,['Transaction','Date','Account','Category','Type','Amount','Planning'],rows.map(t=>row(t.id,
+    [t.name+(t.tags.length?'\n'+t.tags.join(' · '):''),t.date+(t.time?' '+t.time:''),bankLabel(s,t.account)+(t.to?' → '+bankLabel(s,t.to):''),
+    categoryLabel(s,t.category),t.type,fmt(s,t.amount,t.currency),t.plan||get(s.transactions,t.refundOf)?.plan?'Linked':['Expense','Refund'].includes(t.type)?'Unplanned':'—'],
+    [action('Edit','transaction',t.id),action('Schedule','scheduleTx',t.id)])),ops);
+}
+function occurrenceGroups(s,bills){
+  const filtered=s.rules.filter(r=>!bills||['Bill','Subscription'].includes(r.kind));
+  const accepted=new Set(filtered.map(r=>r.id));
+  const soon=upcoming(s,dayFor(s),60).filter(o=>accepted.has(o.rule.id));
+  const history=s.transactions.filter(t=>s.plans.some(p=>p.items.some(x=>x.id===t.plan&&accepted.has(x.rule))));
+  const rows=filtered.map(r=>{
+    const yearly=Math.round(r.expected*({Daily:365,Weekly:52,Biweekly:26,Monthly:12,Quarterly:4,Yearly:1,Custom:365/r.interval}[r.frequency]));
+    return row(r.id,[r.name+'\n'+categoryLabel(s,r.category),r.kind,r.frequency,fmt(s,r.expected),...(bills?[fmt(s,Math.round(yearly/12)),fmt(s,yearly)]:[]),
+      soon.find(o=>o.rule.id===r.id)?.date||'—',r.trial||'—',r.cancelled?'Cancelled':r.paused?'Paused':r.end&&r.end<dayFor(s)?'Ended':'Active'],
+      [action('Edit','rule',r.id),action('Payment history','rulePayments',r.id)]);
+  });
+  return [
+    group(bills?'Bills and subscriptions':'Schedules',['Name','Kind','Frequency','Per payment',...(bills?['Monthly','Annual']:[]),'Next date','Trial ends','Status'],rows,[action('Add schedule','rule','',bills?'Bill':'Commitment')]),
+    group('Upcoming occurrences',['Commitment','Date','Expected amount'],soon.slice(0,40).map(o=>row(o.rule.id,[o.rule.name,o.date,fmt(s,o.rule.expected)],[action('Skip occurrence','skip',o.rule.id,o.date)]))),
+    transactionGroup(s,history,'Payment history')
+  ];
+}
+function savingsProjection(s,g){
+  const remaining=Math.max(0,g.target-saved(g)), today=dayFor(s);
+  const due=g.due?Math.max(1,Number(g.due.slice(0,4))*12+Number(g.due.slice(5,7))-Number(today.slice(0,4))*12-Number(today.slice(5,7))+1):0;
+  const start=shiftMonth(currentMonth(s),-2)+'-01';
+  const average=g.contributions.filter(x=>x.date>=start&&x.date<=today).reduce((a,x)=>a+x.amount,0)/3;
+  return [fmt(s,remaining),due?fmt(s,Math.ceil(remaining/due)):'—',remaining===0?'Completed':average>0?shiftMonth(currentMonth(s),Math.ceil(remaining/average)):'—'];
+}
+const reportKinds=['Cash flow','Spending by category','Spending trends','Fixed vs. variable','Planned vs. actual','Monthly comparison','Yearly comparison','Savings trends','Net worth','Account balances','Recurring commitments','Unplanned spending','Subscriptions','Loan repayments'];
+function reportView(s,m,kind,from,to,category,account){
+  const start=from||monthBounds(shiftMonth(m,-5),s.settings.start)[0];
+  const end=to||addDays(monthBounds(m,s.settings.start)[1],-1);
+  must(validDate(start)&&validDate(end)&&start<=end,'Choose a valid report date range.');
+  const out=range(s,start,end,category,account);
+  const months=[];
+  for(let x=financialMonth(start,s.settings.start);x<=financialMonth(end,s.settings.start)&&months.length<120;x=shiftMonth(x,1)){
+    const bounds=monthBounds(x,s.settings.start);
+    months.push(Object.assign({month:x},range(s,bounds[0]>start?bounds[0]:start,addDays(bounds[1],-1)<end?addDays(bounds[1],-1):end,category,account)));
+  }
+  let result;
+  if(kind==='Spending by category'){
+    result=group(kind,['Category','Net spending'],Object.entries(out.groups).sort((a,b)=>b[1]-a[1]).map(([c,v])=>row(c,[categoryLabel(s,c),fmt(s,v)])));
+  }else if(kind==='Unplanned spending'){
+    result=transactionGroup(s,out.rows.filter(t=>actualAmount(s,t)&&!t.plan&&!get(s.transactions,t.refundOf)?.plan),kind);
+  }else if(kind==='Loan repayments'){
+    result=group(kind,['Loan','Original','Outstanding','Principal paid','Interest'],s.loans.map(l=>{
+      const payments=l.payments.filter(p=>p.date>=start&&p.date<=end);
+      return row(l.id,[l.name,fmt(s,l.principal),fmt(s,outstanding(l)),fmt(s,payments.reduce((a,p)=>a+p.principal,0)),fmt(s,payments.reduce((a,p)=>a+p.interest,0))]);
+    }));
+  }else if(kind==='Subscriptions'||kind==='Recurring commitments'){
+    result=group(kind,['Name','Frequency','Expected','Confirmed payments'],s.rules.filter(r=>(kind!=='Subscriptions'||r.kind==='Subscription')&&(!category||r.category===category)&&(!account||r.account===account)).map(r=>{
+      const ids=new Set(s.plans.flatMap(p=>p.items.filter(x=>x.rule===r.id).map(x=>x.id)));
+      return row(r.id,[r.name,r.frequency,fmt(s,r.expected),fmt(s,out.rows.filter(t=>ids.has(t.plan)||ids.has(get(s.transactions,t.refundOf)?.plan)).reduce((a,t)=>a+actualAmount(s,t),0))]);
+    }));
+  }else if(kind==='Net worth'||kind==='Account balances'){
+    const a=get(s.accounts,account);
+    result=group(kind,a?['Month','Account balance']:['Month','Assets','Liabilities','Net worth'],months.map(x=>{
+      const cutoff=[addDays(monthBounds(x.month,s.settings.start)[1],-1),end].sort()[0], w=worth(s,cutoff);
+      return row(x.month,[x.month,...(a?[fmt(s,accountBalance(s,a,cutoff),a.currency)]:[fmt(s,w.assets),fmt(s,w.liabilities),fmt(s,w.net)])]);
+    }));
+  }else if(kind==='Fixed vs. variable'||kind==='Planned vs. actual'){
+    result=group(kind,['Month','Fixed','Variable','One-time','Planned','Actual','Variance'],months.map(x=>{
+      const items=(planFor(s,x.month)?.items||[]).filter(i=>!i.cancelled&&i.type!=='Savings'&&(!category||i.category===category)&&(!account||i.account===account));
+      const value=t=>items.filter(i=>i.type===t).reduce((a,i)=>a+i.expected,0), plan=items.reduce((a,i)=>a+i.expected,0);
+      return row(x.month,[x.month,fmt(s,value('Fixed')),fmt(s,value('Variable')),fmt(s,value('One-time')),fmt(s,plan),fmt(s,x.expenses),fmt(s,x.expenses-plan)]);
+    }));
+  }else if(kind==='Savings trends'){
+    result=group(kind,['Month','Net savings','Goal contributions'],months.map(x=>row(x.month,[x.month,fmt(s,x.net),fmt(s,s.goals.flatMap(g=>g.contributions).filter(c=>c.date>=start&&c.date<=end&&financialMonth(c.date,s.settings.start)===x.month).reduce((a,c)=>a+c.amount,0))])));
+  }else if(kind==='Yearly comparison'){
+    const years=Object.create(null);
+    for(const m of months){const y=m.month.slice(0,4);const v=years[y]||[0,0,0];v[0]+=m.income;v[1]+=m.expenses;v[2]+=m.net;years[y]=v;}
+    result=group(kind,['Year','Income','Expenses','Net savings'],Object.entries(years).map(([y,v])=>row(y,[y,...v.map(n=>fmt(s,n))])));
+  }else{
+    result=group(kind,['Month','Income','Expenses','Net savings','Unplanned'],months.map(x=>row(x.month,[x.month,fmt(s,x.income),fmt(s,x.expenses),fmt(s,x.net),fmt(s,x.unplanned)])));
+  }
+  return {group:result,metrics:[metric('Income',fmt(s,out.income)),metric('Expenses',fmt(s,out.expenses)),metric('Net savings',fmt(s,out.net)),metric('Unplanned spending',fmt(s,out.unplanned))],
+    chart:months.slice(-12).map(x=>({label:x.month.slice(5),income:x.income,expenses:x.expenses,incomeText:fmt(s,x.income),expensesText:fmt(s,x.expenses)}))};
+}
+function workspaceView(s,m){
+  const p=planFor(s,m), summary=planMetrics(s,p), actual=monthTotals(s,m), w=worth(s,dayFor(s));
+  const prev=planFor(s,shiftMonth(m,-1));
+  const latest=[...actual.rows].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  const balances=[metric('Available balance',fmt(s,w.available)),metric('Assets',fmt(s,w.assets)),metric('Liabilities',fmt(s,w.liabilities)),metric('Net worth',fmt(s,w.net))];
+  const upcomingRows=summary.items.filter(x=>x.remaining>0&&x.due).sort((a,b)=>a.due.localeCompare(b.due)).map(x=>row(x.id,[x.name,x.due,fmt(s,x.remaining),x.status],
+    x.type==='Savings'?[action('Record contribution','allocation',x.id)]:[action('Record payment','pay',x.id)]));
+  const planStats=[
+    metric('Available funds',fmt(s,summary.available),'Opening balance and expected income'),
+    metric('Anticipated expenses',fmt(s,summary.expected),'Fixed, variable, and one-time'),
+    metric('Unpaid commitments',fmt(s,summary.commitments),'Active planned expenses'),
+    metric('Projected balance',fmt(s,summary.projected),'Before savings allocations',summary.projected<0?'negative':'positive')];
+  const comparisons=[
+    metric('Actual expenses',fmt(s,summary.actual)),metric('Unplanned expenses',fmt(s,summary.unplanned)),metric('Expense variance',fmt(s,summary.actual-summary.expected)),
+    metric('Expected income outstanding',fmt(s,summary.remainingIncome)),metric('Updated projected balance',fmt(s,summary.updated)),
+    metric('Planned savings',fmt(s,summary.allocations)),metric('Balance after savings',fmt(s,summary.afterSavings)),
+    ...(prev?[metric('Previous month planned',fmt(s,planMetrics(s,prev).expected))]:[])];
+  const budgetList=s.budgets.filter(x=>x.month===m);
+  const budgetRows=budgetList.map(b=>{
+    const x=budgetMetrics(s,b);
+    const r=row(b.id,[categoryLabel(s,b.category),fmt(s,b.limit),fmt(s,x.spent),fmt(s,x.remaining),fmt(s,x.carry),x.remaining<0?'Overspent':'On track'],[action('Edit','budget',b.id)]);
+    r.progress=Math.max(0,Math.min(1,x.spent/x.available));return r;
+  });
+  const recent=group('Upcoming payments',['Commitment','Due','Remaining','Status'],upcomingRows.slice(0,8));
+  const spendingRows=Object.entries(actual.groups).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([c,v])=>{
+    const r=row(c,[categoryLabel(s,c),fmt(s,v)]);
+    r.progress=actual.expenses>0?Math.min(1,Math.max(0,v/actual.expenses)):0;
+    return r;
+  });
+  const spending=group('Spending by category',['Category','Amount'],spendingRows);
+  const goals=s.goals.map(g=>{
+    const r=row(g.id,[g.name+'\n'+g.priority,fmt(s,saved(g)),fmt(s,g.target),...savingsProjection(s,g),g.status],[action('Edit','goal',g.id),action('Contribute / withdraw','contribution',g.id),action('History','goalHistory',g.id)]);
+    r.progress=Math.max(0,Math.min(1,saved(g)/g.target));return r;
+  });
+  const goalGroup=group('Savings goals',['Goal','Saved','Target','Remaining','Monthly needed','Estimated completion','Status'],goals,[action('Add goal','goal')]);
+  const accounts=group('Accounts and wallets',['Account','Type','Current balance','Opening balance','Reconciled','Status'],
+    s.accounts.map(a=>row(a.id,[a.name+'\n'+a.currency,a.type,fmt(s,accountBalance(s,a),a.currency),fmt(s,a.opening,a.currency),a.reconciled||'—',a.archived?'Archived':'Active'],
+    [action('Edit','account',a.id),action('History','accountHistory',a.id),action('Reconcile','reconcile',a.id),action('Adjust balance','adjust',a.id)])),[action('Add account','account'),action('Transfer money','transaction','','Transfer')]);
+  const debts=group('Loans and debts',['Name','Direction','Original principal','Outstanding','Interest rate','Next due','Status'],s.loans.map(l=>row(l.id,[l.name+'\n'+l.type,l.direction,fmt(s,l.principal),fmt(s,outstanding(l)),l.interest/100+'%',l.next||'—',outstanding(l)===0?'Paid':'Open'],
+    [action('Edit','loan',l.id),action('Repayment history','loanHistory',l.id),...(l.account?[action('Record repayment','repay',l.id)]:[]),...(l.next&&l.installment&&l.direction==='Owed by me'?[action('Schedule in planning','scheduleLoan',l.id)]:[])])),[action('Add loan','loan')]);
+  const category=group('Categories',['Name','Type','Parent','Status'],s.categories.map(c=>row(c.id,[c.name,c.type,c.parent?categoryLabel(s,c.parent):'—',c.archived?'Archived':'Active'],[action('Edit','category',c.id),action('Earlier','moveCategory',c.id,'-1'),action('Later','moveCategory',c.id,'1')])),[action('Add category','category')]);
+  const tagsList=[...new Set(s.transactions.flatMap(x=>x.tags))];
+  const notes=[];
+  if(s.settings.reminders){
+    const today=dayFor(s), cutoff=addDays(today,s.settings.lead);
+    for(const plan of s.plans)for(const x of planMetrics(s,plan).items)if(x.due&&x.due<=cutoff&&x.remaining>0)notes.push(row(x.id,[x.name,x.due,x.status,fmt(s,x.remaining)]));
+    const represented=new Set(s.plans.flatMap(p=>p.items.map(x=>x.occurrence)).concat(s.plans.flatMap(p=>p.excluded)));
+    for(const x of upcoming(s,today,31))if(x.date<=addDays(today,x.rule.reminder||s.settings.lead)&&!represented.has(x.rule.id+':'+x.date))notes.push(row(x.rule.id,[x.rule.name,x.date,'Upcoming',fmt(s,x.rule.expected)]));
+    for(const r of s.rules)if(!r.cancelled&&!r.paused&&r.trial&&r.trial>=today&&r.trial<=cutoff)notes.push(row(r.id,[r.name,r.trial,'Trial ends','—']));
+    for(const b of s.budgets.filter(x=>x.month===currentMonth(s)))if(budgetMetrics(s,b).remaining<0)notes.push(row(b.id,[categoryLabel(s,b.category),b.month,'Overspent',fmt(s,-budgetMetrics(s,b).remaining)]));
+  }
+  return {
+    monthLabel:native.monthLabel(m,s.settings.locale),today:dayFor(s),demo:s.demo,currency:s.settings.currency,name:s.settings.name,
+    hasRecords:!!(s.accounts.length||s.transactions.length||s.plans.length||s.rules.length||s.goals.length||s.budgets.length||s.loans.length),
+    hasAccounts:!!s.accounts.length,hasPlan:!!p,previous:!!prev,planStatus:p?.status||'', canEdit:p?.status==='Draft',
+    dashboard:[metric('Available balance',fmt(s,w.available)),metric('Monthly income',fmt(s,actual.income),'Actual receipts','positive'),
+      metric('Monthly expenses',fmt(s,actual.expenses),'Net of refunds'),metric('Net savings',fmt(s,actual.net)),
+      metric('Net worth',fmt(s,w.net)),metric('Anticipated expenses',fmt(s,summary.expected)),metric('Unpaid commitments',fmt(s,summary.commitments)),metric('Projected balance',fmt(s,summary.projected))],
+    dashboardGroups:[spending,recent,transactionGroup(s,latest.slice(0,6),'Recent transactions'),goalGroup],
+    planStats,comparisons,breakdown:expenseTypes.map(t=>({label:t,value:fmt(s,summary.groups[t].expected),
+      ratio:summary.expected+summary.allocations?summary.groups[t].expected/(summary.expected+summary.allocations):0})),planGroups:[...plannedRows(s,p,m),recent],
+    accounts:[accounts],balances,transactions:transactionGroup(s,[...s.transactions].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time))),
+    transactionFilters:s.transactions.map(t=>({id:t.id,category:t.category,account:t.account,to:t.to,type:t.type,date:t.date,converted:transactionBase(s,t),description:(t.description+' '+t.notes+' '+t.tags.join(' ')).toLowerCase(),plan:t.plan||get(s.transactions,t.refundOf)?.plan||''})),
+    history:group('Transaction history',['Change','Record','Time'],s.history.filter(x=>/transaction|Csv|Scheduled/i.test(x.action)).slice(0,30).map(x=>row(x.id,[({transaction:'Saved transaction',deleteTransactions:'Deleted transactions',pasteCsv:'Imported CSV',postScheduled:'Posted scheduled transactions'})[x.action]||x.action,x.name||'—',x.at.slice(0,19).replace('T',' ')]))),
+    recurring:occurrenceGroups(s,false),bills:occurrenceGroups(s,true),goals:[goalGroup],loans:[debts],categories:[category,group('Transaction tags',['Tag'],tagsList.map((t,i)=>row(String(i),[t],[action('Find transactions','tagSearch','',t)])))],
+    budgets:[group('Spending limits',['Category','Limit','Spent','Remaining','Rollover','Status'],budgetRows,[action('Add limit','budget')]),group('Budget history',['Month','Category','Limit','Spent','Remaining'],
+      s.budgets.filter(b=>b.month!==m).sort((a,b)=>b.month.localeCompare(a.month)).slice(0,45).map(b=>row(b.id,[b.month,categoryLabel(s,b.category),fmt(s,b.limit),fmt(s,budgetMetrics(s,b).spent),fmt(s,budgetMetrics(s,b).remaining)],[action('Edit','budget',b.id)])))],
+    notifications:group('Notifications',['Commitment','Date','Status','Amount'],notes.sort((a,b)=>a.cells[1].localeCompare(b.cells[1])).slice(0,40)),
+    chart:reportView(s,m,'Cash flow','','','','').chart, reportKinds,
+    categoryChoices:categoryOptions(s), accountChoices:accountOptions(s)
+  };
+}
+const line = (label,key,value='',type='text',opts=[],visibility='',required=false) => ({label,key,value:value??'',type,options:opts,visibility,required});
+const pickField = (label,key,value,opts,visibility='') => line(label,key,value,'selection',opts,visibility);
+const checkField = (label,key,value,visibility='') => line(label,key,!!value,'check',[],visibility);
+const amountField = (s,label,key,value,c=s.settings.currency,visibility='') => line(label,key,rawFor(s,value,c),'amount',[],visibility);
+const hidden = (key,value) => line('',key,value,'hidden');
+const dateField = (label,key,value,required=false) => line(label,key,value,'date',[],'',required);
+const remove = (table,id) => id?{action:'delete',data:{table,id}}:null;
+const colorsList=choices(options.colors), iconsList=choices(options.icons);
+const editing = (title,action,fields,destructive=null,detail='',label='Save') => ({title,action,fields,destructive,detail,label});
+function editor(s,m,kind,k,preset){
+  const c=s.settings.currency, today=dayFor(s), p=planFor(s,m);
+  const pitem=()=>s.plans.flatMap(p=>p.items.map(x=>Object.assign({},x,{month:p.month}))).find(x=>x.id===k);
+  let x;
+  if(kind==='transaction'||['pay','repay','adjust'].includes(kind)){
+    if(!s.accounts.length)return {redirect:'account',detail:'Add an account before recording transactions.'};
+    const stored=kind==='transaction'?get(s.transactions,k):null;
+    x=stored||{type:preset||'Expense',date:today};
+    if(kind==='adjust')x={type:'Adjustment',date:today,account:k,name:'Balance adjustment'};
+    if(kind==='pay'){
+      const item=pitem();
+      if(!item)return {};
+      const remaining=planMetrics(s,planFor(s,item.month)).items.find(i=>i.id===k).remaining;
+      const loan=s.loans.find(l=>l.rule&&l.rule===item.rule&&l.account);
+      x={name:item.name,type:loan?'Repayment':'Expense',plan:k,account:item.account,category:item.category,date:today,to:loan?.account,loan:loan?.id,
+         amount:!item.account||get(s.accounts,item.account)?.currency===c?remaining||undefined:undefined};
+    }
+    if(kind==='repay'){
+      const l=get(s.loans,k);if(!l?.account)return {};
+      x={name:l.name+' repayment',type:'Repayment',loan:k,date:today,amount:l.installment||undefined,
+         account:l.direction==='Owed to me'?l.account:'',to:l.direction==='Owed by me'?l.account:''};
+    }
+    const currency=get(s.accounts,x.account)?.currency||c,toCurrency=get(s.accounts,x.to)?.currency||c;
+    return editing(stored?'Edit transaction':'Add transaction','transaction',[
+      hidden('id',stored?.id),hidden('occurrence',x.occurrence),hidden('originalAttachments',stored?.attachments||[]),
+      line('Name','name',x.name,'text',[],'',true),pickField('Type','type',x.type,choices(types)),
+      pickField('Account','account',x.account,accountOptions(s,x.account,'Choose an account')),amountField(s,'Amount in the selected account currency','amount',x.amount,currency),
+      pickField('Receiving account','to',x.to,accountOptions(s,x.to,'Choose an account'),'type:Transfer|Repayment'),
+      amountField(s,'Receiving amount for different currencies','received',x.received,toCurrency,'type:Transfer|Repayment'),
+      amountField(s,'Interest portion','interest',x.interest,currency,'type:Repayment'),
+      pickField('Loan','loan',x.loan,[option('','Choose a loan'),...s.loans.map(l=>option(l.id,l.name))],'type:Repayment'),
+      line('Recorded exchange rate to '+c,'rate',x.rate===undefined?'1':String(x.rate/1000000),'amount'),
+      dateField('Date','date',x.date,true),line('Time (HH:MM)','time',x.time),
+      pickField('Category or subcategory','category',x.category,categoryOptions(s,'',x.category)),
+      pickField('Planned expense','plan',x.plan,planOptions(s),'type:Expense|Repayment'),
+      pickField('Original expense','refundOf',x.refundOf,[option('','No link'),...s.transactions.filter(t=>t.type==='Expense'&&t.id!==k).map(t=>option(t.id,t.name+' · '+t.date))],'type:Refund'),
+      line('Tags (comma-separated)','tags',x.tags?.join(', ')),line('Description','description',x.description),line('Notes','notes',x.notes,'notes'),
+      ...(x.attachments?.length?[checkField('Remove existing attachments','removeAttachments',false)]:[])
+    ],stored?{action:'deleteTransactions',data:{ids:[k]}}:null,
+    'Use a positive amount for payments and refunds. Transfers and loan principal are excluded from income and expense totals.');
+
+  }
+  if(kind==='account'){
+    x=get(s.accounts,k)||{type:'Bank account',currency:c,opening:0,color:options.colors[0],icon:'bank'};
+    return editing(k?'Edit account':'Add account','account',[hidden('id',k),line('Name','name',x.name,'text',[],'',true),
+     pickField('Type','type',x.type,choices(accountTypes)),pickField('Currency','currency',x.currency,choices(currencies)),
+     amountField(s,'Opening balance in account currency','opening',x.opening,x.currency),dateField('Opening date','opened',x.opened),
+     line('Recorded exchange rate to '+c,'rate',x.rate===undefined?'1':String(x.rate/1000000),'amount'),
+     pickField('Color','color',x.color,colorsList),pickField('Icon','icon',x.icon,iconsList),checkField('Archive account','archived',x.archived)],remove('accounts',k));
+  }
+  if(kind==='reconcile'){
+    x=get(s.accounts,k);if(!x)return {};
+    return editing('Reconcile '+x.name,'reconcile',[hidden('id',k),dateField('Statement date','date',today,true),
+      amountField(s,'Statement balance','balance',accountBalance(s,x,today),x.currency)],null,'If the balance differs, review transactions or record a balance adjustment.','Reconcile');
+  }
+  if(kind==='funds'){
+    if(!p)return {};
+    return editing('Expected funds','planUpdate',[hidden('month',m),amountField(s,'Opening available balance','opening',p.opening),
+      amountField(s,'Expected salary','salary',p.salary),amountField(s,'Additional expected income','additional',p.additional)]);
+  }
+  if(kind==='item'||kind==='amount'){
+    x=p?.items.find(x=>x.id===k)||{type:preset||'Fixed',priority:'Essential'};
+    if(!p||p.status!=='Draft')return {};
+    if(kind==='amount')return editing('Change expected amount','planInline',[hidden('month',m),hidden('id',k),amountField(s,'Expected amount','expected',x.expected)]);
+    const h=x.type==='Variable'?expenseHistory(s,x,m):null;
+    return editing(k?'Edit commitment':'Add commitment','planItem',[hidden('month',m),hidden('id',k),
+      line('Expense name','name',x.name,'text',[],'',true),pickField('Expense type','type',x.type,choices(expenseTypes)),
+      amountField(s,'Expected amount','expected',x.expected??h?.suggested),pickField('Category','category',x.category,categoryOptions(s,'Expense',x.category)),
+      dateField('Expected payment date','due',x.due),pickField('Payment account','account',x.account,accountOptions(s,x.account)),
+      pickField('Priority','priority',x.priority,choices(priorities)),pickField('Savings goal','goal',x.goal,[option('','Choose a goal'),...s.goals.map(g=>option(g.id,g.name))],'type:Savings'),
+      line('Reschedule to month (YYYY-MM)','target','','month',[],'type:One-time'),checkField('Cancel this commitment','cancelled',x.cancelled),line('Notes','notes',x.notes,'notes')],
+      k?{action:'deletePlanItem',data:{month:m,id:k}}:null,h?'Previous month '+fmt(s,h.previous)+' · Historical average '+fmt(s,h.average)+' · Suggested '+fmt(s,h.suggested):'');
+  }
+  if(kind==='rule'||kind==='scheduleTx'){
+    const tx=get(s.transactions,k);
+    if(kind==='scheduleTx'&&(!tx||!['Income','Expense'].includes(tx.type)))return {};
+    x=kind==='scheduleTx'?{kind:'Transaction',name:tx.name,expected:transactionBase(s,tx),account:tx.account,category:tx.category,postType:tx.type}
+      :get(s.rules,k)||{kind:preset||'Commitment'};
+    const ruleId=kind==='scheduleTx'?'':k;
+    return editing(ruleId?'Edit schedule':'Add schedule','rule',[hidden('id',ruleId),line('Name','name',x.name,'text',[],'',true),pickField('Kind','kind',x.kind,choices(['Commitment','Bill','Subscription','Transaction','Loan'])),
+      pickField('Expense type','type',x.type||'Fixed',choices(['Fixed','Variable'])),amountField(s,'Expected amount','expected',x.expected),
+      pickField('Frequency','frequency',x.frequency||'Monthly',choices(frequencies)),line('Repeat every N days','interval',x.interval||1,'number',[],'frequency:Custom'),
+      dateField('First due date','start',x.start||today,true),dateField('End date','end',x.end),pickField('Payment account','account',x.account,accountOptions(s,x.account)),
+      pickField('Category','category',x.category,categoryOptions(s,'',x.category)),pickField('Priority','priority',x.priority||'Essential',choices(priorities)),
+      line('Remind days ahead','reminder',x.reminder??7,'number'),line('Trial expiration (YYYY-MM-DD)','trial',x.trial,'date',[],'kind:Subscription'),
+      pickField('Transaction type','postType',x.postType||'Expense',choices(['Expense','Income']),'kind:Transaction'),
+      checkField('Post scheduled transactions when Ledger opens','auto',x.auto,'kind:Transaction'),checkField('Pause schedule','paused',x.paused),
+      checkField('Cancel subscription','cancelled',x.cancelled,'kind:Subscription'),line('Notes','notes',x.notes,'notes')],remove('rules',ruleId),
+      'Generated commitments are separate from posted transactions. Edits apply to future generation.');
+  }
+  if(kind==='budget'){
+    x=get(s.budgets,k)||{month:m};
+    return editing(k?'Edit spending limit':'Add spending limit','budget',[hidden('id',k),line('Financial month (YYYY-MM)','month',x.month,'month'),
+      pickField('Expense category','category',x.category,categoryOptions(s,'Expense',x.category,'Choose a category')),
+      amountField(s,'Spending limit','limit',x.limit),checkField('Carry forward unused budget','rollover',x.rollover)],remove('budgets',k));
+  }
+  if(kind==='goal'){
+    x=get(s.goals,k)||{opening:0,color:options.colors[1],icon:'target',priority:'Important',status:'Active'};
+    return editing(k?'Edit savings goal':'Add savings goal','goal',[hidden('id',k),line('Goal name','name',x.name,'text',[],'',true),
+      amountField(s,'Target amount','target',x.target),amountField(s,'Starting savings','opening',x.opening),dateField('Target date','due',x.due),
+      pickField('Linked savings account','account',x.account,accountOptions(s,x.account)),pickField('Priority','priority',x.priority,choices(priorities)),
+      pickField('Status','status',x.status,choices(['Active','Completed','Archived'])),pickField('Color','color',x.color,colorsList),
+      pickField('Icon','icon',x.icon,iconsList),line('Notes','notes',x.notes,'notes')],remove('goals',k));
+  }
+  if(kind==='contribution'||kind==='allocation'){
+    const x=kind==='allocation'?pitem():null, goal=get(s.goals,x?.goal||k);if(!goal)return {};
+    return editing('Update '+goal.name,'contribute',[hidden('id',goal.id),pickField('Direction','kind','add',[option('add','Contribution'),option('withdraw','Withdrawal')]),
+      amountField(s,'Amount','amount',undefined),dateField('Date','date',today,true),pickField('Monthly savings allocation','plan',x?.id,planOptions(s,goal.id)),line('Notes','notes','','notes')],null,
+      'Contributions record progress. Record a transfer separately if money moved between accounts.');
+  }
+  if(kind==='loan'){
+    x=get(s.loans,k)||{type:'Personal loan',direction:'Owed by me',frequency:'Monthly'};
+    return editing(k?'Edit loan or debt':'Add loan or debt','loan',[hidden('id',k),line('Name','name',x.name,'text',[],'',true),
+      pickField('Loan type','type',x.type,choices(['Personal loan','Vehicle loan','Home loan','Credit card debt','Money borrowed','Money lent','Installments'])),
+      pickField('Direction','direction',x.direction,choices(['Owed by me','Owed to me'])),amountField(s,'Original principal','principal',x.principal),
+      line('Annual interest rate (%)','interest',String((x.interest||0)/100),'amount'),dateField('Next repayment','next',x.next),
+      amountField(s,'Scheduled repayment','installment',x.installment),pickField('Frequency','frequency',x.frequency,choices(frequencies)),
+      pickField('Liability or receivable account','account',x.account,accountOptions(s,x.account)),line('Notes','notes',x.notes,'notes')],remove('loans',k));
+  }
+  if(kind==='category'){
+    x=get(s.categories,k)||{type:'Expense',color:options.colors[0],icon:'tag'};
+    return editing(k?'Edit category':'Add category','category',[hidden('id',k),line('Name','name',x.name,'text',[],'',true),
+      pickField('Type','type',x.type,choices(['Expense','Income'])),pickField('Parent category','parent',x.parent,
+      [option('','No parent'),...s.categories.filter(c=>!c.parent&&!c.archived&&c.id!==k).map(c=>option(c.id,c.type+' · '+c.name))]),
+      pickField('Icon','icon',x.icon,iconsList),pickField('Color','color',x.color,colorsList),checkField('Archive category','archived',x.archived)],remove('categories',k));
+  }
+  if(kind==='settings'){
+    x=s.settings;
+    return editing('Local preferences','settings',[line('Display name','name',x.name),pickField('Base currency','currency',c,choices(currencies)),
+      line('Number and date locale','locale',x.locale),line('Time zone','timezone',x.timezone),line('First day of each financial month (1–28)','start',x.start,'number'),
+      checkField('Show payment and overspending alerts','reminders',x.reminders),line('Reminder lead time (days)','lead',x.lead,'number')],null,
+      'Ledger follows the Omarchy theme. Set a base currency before entering financial records.');
+  }
+  if(kind==='goalHistory'){
+    const g=get(s.goals,k);
+    return {title:g?.name||'Savings goal',group:group('Contribution history',['Date','Amount','Notes'],(g?.contributions||[]).map(x=>row(x.id,[x.date,fmt(s,x.amount),x.notes])))};
+  }
+  if(kind==='loanHistory'){
+    const l=get(s.loans,k);
+    return {title:l?.name||'Loan',group:group('Repayment history',['Date','Principal','Interest'],(l?.payments||[]).map(x=>row(x.id,[x.date,fmt(s,x.principal),fmt(s,x.interest)],[action('Edit transaction','transaction',x.transaction)])))};
+  }
+  if(kind==='notifications')return {title:'Notifications',group:workspaceView(s,m).notifications};
+  if(kind==='payments'||kind==='rulePayments'){
+    const ids=kind==='payments'?[k]:s.plans.flatMap(p=>p.items.filter(x=>x.rule===k).map(x=>x.id));
+    return {title:'Payment history',group:transactionGroup(s,s.transactions.filter(t=>ids.includes(t.plan)||ids.includes(get(s.transactions,t.refundOf)?.plan)))};
+  }
+  return {};
+}
+
+function legacySummary(s){
+  const all=range(s,'0001-01-01','9999-12-31');
+  return {currency:s.settings.currency,incomeCents:all.income,expenseCents:all.expenses,balanceCents:all.net,
+    entries:s.transactions.slice().reverse().filter(t=>t.type==='Income'||t.type==='Expense').sort((a,b)=>b.date.localeCompare(a.date)).map(t=>({id:t.id,date:t.date,description:t.name,
+      cents:(t.type==='Expense'?-1:1)*transactionBase(s,t),category:t.category?categoryLabel(s,t.category):''}))};
+}
+function legacyBudget(s,m){
+  monthKey(m);
+  const actual=monthTotals(s,m), budget=new Map(s.budgets.filter(b=>b.month===m).map(b=>[b.category,b.limit]));
+  const keys=[...new Set([...budget.keys(),...Object.keys(actual.groups)])];
+  const planned=Array.from(budget.values()).reduce((a,n)=>a+n,0);
+  return {month:m,plannedCents:planned,spentCents:actual.expenses,incomeCents:actual.income,remainingCents:planned-actual.expenses,
+    categories:keys.map(k=>({category:k==='none'?'':categoryLabel(s,k),plannedCents:budget.get(k)||0,spentCents:actual.groups[k]||0,remainingCents:(budget.get(k)||0)-(actual.groups[k]||0)}))};
+}
+function legacyMutation(old,op,args){
+  const s=JSON.parse(JSON.stringify(old)), [a,b,c,d,e,g]=args;
+  if(op==='remove'){deleteTransaction(s,a);return s;}
+  if(op==='budget'){
+    const category=getOrCreateCategory(s,b,'Expense');
+    const existing=s.budgets.find(x=>x.month===a&&x.category===category);
+    if(amount(c,s.settings.currency)===0){if(existing)removeRecord(s,'budgets',existing.id);}
+    else apply(s,'budget',{month:a,category,limit:c,id:existing?.id,rollover:!!existing?.rollover});
+    return s;
+  }
+  const edit=op==='edit', current=edit?get(s.transactions,a):null;
+  if(edit)must(current,'This transaction no longer exists.');
+  const kind=(edit?b:a)==='income'?'Income':'Expense';
+  let account=current?.account||s.accounts.find(x=>!x.archived&&x.currency===s.settings.currency)?.id;
+  if(!account){
+    apply(s,'account',{name:'Cash',type:'Cash',currency:s.settings.currency,opening:'0',color:options.colors[1],icon:'cash'});
+    account=s.accounts.at(-1).id;
+  }
+  const category=(edit?g:e)===undefined?current?.category:getOrCreateCategory(s,edit?g:e,kind);
+  saveTransaction(s,Object.assign({},current,{id:current?.id,type:kind,amount:edit?c:b,date:edit?d:c,name:edit?e:d,account,category,
+    received:current?.received,rate:current?.rate?current.rate/1000000:'1',tags:current?.tags?.join(', '),interest:current?.interest?raw(current.interest,current.currency):'0'}));
+  return s;
+}
+
+function csvFormat(columns,rows){
+  const esc=v=>{
+    const x=String(v??'');
+    const safe=/^[\t\r\n]*[=+@]/.test(x)||/^-[^0-9]/.test(x)?"'"+x:x;
+    return '"'+safe.replace(/"/g,'""')+'"';
+  };
+  return [columns,...rows].map(x=>x.map(esc).join(',')).join('\r\n')+'\r\n';
+}
+const csvColumns=['id','name','type','date','time','amount','currency','account','destination','received','rate','category','subcategory','description','notes','tags','plannedId','refundOf','interest','loan'];
+function exportText(s,m,kind,options){
+  if(kind==='backup')return JSON.stringify(s,null,2);
+  if(kind==='report'){const r=reportView(s,m,options.kind,options.from,options.to,options.category,options.account).group;return csvFormat(r.columns,r.rows.map(x=>x.cells));}
+  if(kind==='attachment'){
+    const record=get(s.transactions,options.id);const a=record?.attachments[Number(options.index)];
+    must(a,'Attachment not found.');return a.data;
+  }
+  const rows=s.transactions.map(t=>{
+    const category=get(s.categories,t.category), destination=get(s.accounts,t.to);
+    return [t.id,t.name,t.type,t.date,t.time,raw(t.amount,t.currency),t.currency,bankLabel(s,t.account),destination?.name||'',destination?raw(t.received,destination.currency):'',t.rate/1000000,
+      category?.parent?categoryLabel(s,category.parent):category?.name||'',category?.parent?category.name:'',t.description,t.notes,t.tags.join(', '),t.plan,t.refundOf,
+      t.interest?raw(t.interest,t.currency):'',t.loan];
+  });
+  return csvFormat(csvColumns,rows);
+}
+function importCsv(s,text){
+  const input=String(text||'').replace(/^\ufeff/,'');
+  let result=[],row=[],value='',quoted=false;
+  for(let i=0;i<input.length;i++){
+    const c=input[i];
+    if(quoted){if(c==='"'){if(input[i+1]==='"'){value+='"';i++;}else quoted=false;}else value+=c;}
+    else if(c==='"'&&!value)quoted=true;
+    else if(c===','){row.push(value);value='';}
+    else if(c==='\n'||c==='\r'){
+      if(c==='\r'&&input[i+1]==='\n')i++;
+      row.push(value);if(row.some(Boolean))result.push(row);row=[];value='';
+    }else value+=c;
+  }
+  must(!quoted,'The CSV contains an unclosed quoted field.');
+  row.push(value);if(row.some(Boolean))result.push(row);
+  must(result.length>=2,'The CSV needs a header and at least one transaction.');
+  const keys=result.shift().map(x=>x.trim().toLowerCase());
+  const rows=result.map((x,i)=>{
+    must(x.length===keys.length,'CSV row '+(i+2)+' contains the wrong number of columns.');
+    const r=Object.fromEntries(keys.map((k,j)=>[k,x[j]]));
+    const a=s.accounts.find(a=>a.name===r.account), b=s.accounts.find(a=>a.name===r.destination);
+    must(a&&(!r.currency||r.currency===a.currency),'Create the account '+r.account+' in its recorded currency before importing.');
+    const type=r.type==='Income'?'Income':'Expense', cat=findCat(s,r.subcategory||r.category||'',type);
+    must(!(r.category||r.subcategory)||cat,'Create the category '+(r.subcategory||r.category)+' before importing.');
+    return {id:r.id,name:r.name,type:r.type,date:r.date,time:r.time,amount:r.amount,account:a.id,to:b?.id,received:r.received,rate:r.rate||a.rate/1000000,
+      category:cat?.id,description:r.description,notes:r.notes,tags:r.tags,plan:r.plannedid,refundOf:r.refundof,interest:r.interest,loan:r.loan};
+  });
+  apply(s,'importTransactions',{rows});
+}
+
+function loadWorkspaceJson(text,legacy) {
+  const records=JSON.parse(text);
+  return legacy?migrateLegacy(records):validateWorkspace(records);
+}
+
+function mutateFromJson(s,action,text) { return mutateWorkspace(s,action,JSON.parse(text)); }
+
+
+function forecastFunds(s,m,json) {
+  const values=JSON.parse(json), stored=planFor(s,m);
+  if(!stored)return [];
+  const planned=Object.assign({},stored,{
+    opening:amount(values.opening,s.settings.currency,true),salary:amount(values.salary,s.settings.currency),
+    additional:amount(values.additional,s.settings.currency)
+  });
+  const forecast=planMetrics(s,planned);
+  return [metric('Available funds',fmt(s,forecast.available)),
+          metric('Projected balance',fmt(s,forecast.projected)),
+          metric('Balance after savings',fmt(s,forecast.afterSavings)),
+          metric('Unpaid commitments',fmt(s,forecast.commitments))];
+}

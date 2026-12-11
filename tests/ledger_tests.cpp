@@ -17,6 +17,7 @@
 #include "backend.h"
 #include "theme.h"
 #include "translator.h"
+#include "workspace.h"
 
 namespace {
 
@@ -256,6 +257,100 @@ private slots:
         QCOMPARE(reopened.categories(), QStringList{"Food"});
     }
 
+    void nativeWorkspaceMigratesTransactionsAndBudgets() {
+        QTemporaryDir dir;
+        const auto legacy = dir.filePath("ledger.json");
+        const auto path = dir.filePath("workspace.json");
+        const QByteArray old = R"({"version":2,"entries":[
+            {"id":"11111111-2222-3333-4444-555555555555","description":"Old rent","date":"2026-12-02","cents":-50000,"category":"Rent"}
+        ],"budgets":{"2026-12":{"Rent":70000}}})";
+        QVERIFY(write(legacy, old));
+        Workspace ledger(path, legacy);
+        QVERIFY2(ledger.ready(), qPrintable(ledger.error()));
+        QCOMPARE(ledger.legacySummary().toMap().value("expenseCents").toLongLong(), 50000);
+        QCOMPARE(ledger.legacyBudget("2026-12").toMap().value("remainingCents").toLongLong(), 20000);
+        QVERIFY(!QFile::exists(path));
+        QVERIFY2(ledger.perform("planCreate", {{"month","2026-12"}}), qPrintable(ledger.error()));
+        Workspace reopened(path, legacy);
+        QVERIFY2(reopened.ready(), qPrintable(reopened.error()));
+        QCOMPARE(reopened.snapshot().toMap().value("plans").toList().size(), 1);
+        QFile original(legacy);
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), old);
+    }
+
+    void nativePlanningLinksPaymentsAndKeepsTransfersOutOfExpenses() {
+        QTemporaryDir dir;
+        Workspace ledger(dir.filePath("workspace.json"),dir.filePath("ledger.json"));
+        QVERIFY2(ledger.ready(), qPrintable(ledger.error()));
+        QVERIFY2(ledger.perform("loadDemo"), qPrintable(ledger.error()));
+        ledger.selectMonth(ledger.snapshot().toMap().value("plans").toList().first().toMap().value("month").toString());
+        const auto root = ledger.snapshot().toMap();
+        const auto accounts = root.value("accounts").toList();
+        const auto plan = root.value("plans").toList().first().toMap();
+        const QString month = plan.value("month").toString();
+        const auto groceries = plan.value("items").toList().at(1).toMap();
+        const auto from = accounts.at(0).toMap().value("id");
+        const auto to = accounts.at(1).toMap().value("id");
+        const auto before = ledger.legacyBudget(month).toMap().value("spentCents").toLongLong();
+        QVERIFY2(ledger.perform("transaction", {{"name","Transfer"},{"type","Transfer"},{"account",from},{"to",to},{"amount","100"},{"date",month+"-10"}}),qPrintable(ledger.error()));
+        QCOMPARE(ledger.legacyBudget(month).toMap().value("spentCents").toLongLong(), before);
+        const auto id=groceries.value("id");
+        QVERIFY2(ledger.perform("transaction",{{"name","Groceries payment"},{"type","Expense"},{"account",from},{"amount","100"},{"date",month+"-10"},{"plan",id}}),qPrintable(ledger.error()));
+        QCOMPARE(ledger.legacyBudget(month).toMap().value("spentCents").toLongLong(), before+10000);
+        QVERIFY(ledger.perform("planStatus",{{"month",month},{"status","Finalized"}}));
+        QVERIFY(!ledger.perform("planInline",{{"month",month},{"id",id},{"expected","1"}}));
+        QVERIFY(ledger.perform("planStatus",{{"month",month},{"status","Draft"}}));
+        QVERIFY(ledger.perform("planInline",{{"month",month},{"id",id},{"expected","1001.25"}}));
+        const auto report=ledger.report("Cash flow","","","","");
+        QVERIFY(!report.value("group").toMap().value("rows").toList().isEmpty());
+        const auto current=ledger.snapshot().toMap();
+        Workspace reopened(dir.filePath("workspace.json"),dir.filePath("ledger.json"));
+        QVERIFY2(reopened.ready(),qPrintable(reopened.error()));
+        QCOMPARE(reopened.snapshot().toMap().value("transactions").toList().size(), current.value("transactions").toList().size());
+    }
+
+    void nativeWindowOpensPlanningAndEditors() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.filePath("language"),"en"));
+        Translator translator(dir.filePath("language"));
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Workspace ledger(dir.filePath("workspace.json"),dir.filePath("ledger.json"));
+        QVERIFY2(ledger.perform("loadDemo"),qPrintable(ledger.error()));
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors){
+            for(const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator",&translator);
+        engine.rootContext()->setContextProperty("theme",&theme);
+        engine.rootContext()->setContextProperty("workspace",&ledger);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY2(!engine.rootObjects().isEmpty(),qPrintable(warnings.join('\n')));
+        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *heading=item(window->contentItem(),"pageHeading");
+        QVERIFY(heading);
+        QTest::keyClick(window,Qt::Key_P,Qt::ControlModifier);
+        QTRY_COMPARE(heading->property("text").toString(), QString("Monthly Planning"));
+        QTest::keyClick(window,Qt::Key_B,Qt::ControlModifier);
+        QTRY_COMPARE(heading->property("text").toString(), QString("Budgets"));
+        QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+        auto *editor=window->findChild<QObject *>("financeEditor");
+        QVERIFY(editor);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
     void headlessCommands() {
         QTemporaryDir dir;
         auto run = [&](const QStringList &arguments, int expectedCode) {
@@ -489,7 +584,7 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
-        engine.load(QUrl("qrc:/Main.qml"));
+        engine.load(QUrl("qrc:/Legacy.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
