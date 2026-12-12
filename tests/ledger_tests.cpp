@@ -359,6 +359,7 @@ private slots:
         auto oldPlan = plans.at(0).toObject();
         oldPlan.remove("id");
         oldPlan.remove("name");
+        oldPlan.remove("income");
         plans[0] = oldPlan;
         older["plans"] = plans;
         QVERIFY2(ledger.perform("pasteBackup", {{"text", QJsonDocument(older).toJson(QJsonDocument::Compact)}}), qPrintable(ledger.error()));
@@ -433,6 +434,62 @@ private slots:
         reopened.selectPlan(secondId);
         QCOMPARE(reopened.view().value("planCards").toList().last().toMap().value("name").toString(), QStringLiteral("Weekend trip"));
         QCOMPARE(reopened.view().value("activePlanId").toString(), secondId);
+    }
+
+    void plannedIncomeAffectsOnlyForecasts() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("workspace.json");
+        const auto legacyPath = dir.filePath("ledger.json");
+        Workspace ledger(path, legacyPath);
+        const QString month = "2028-01";
+        ledger.selectMonth(month);
+        QVERIFY2(ledger.perform("planCreate", {{"month", month}, {"name", "Household"}}), qPrintable(ledger.error()));
+        const auto household = ledger.view().value("activePlanId").toString();
+        QVERIFY2(ledger.perform("planUpdate", {{"month", month}, {"planId", household},
+            {"opening", "1000"}, {"salary", "2000"}, {"additional", "30"}}), qPrintable(ledger.error()));
+        const auto forecast = [&ledger](const QString &label) { return ledger.view().value("planPresentation").toMap().value(label).toString(); };
+        QCOMPARE(forecast("income"), QStringLiteral("2,030"));
+
+        QVariantMap values{{"month", month}, {"planId", household}, {"name", "Freelance project"},
+                           {"amount", "450.55"}, {"due", "2028-02-01"}};
+        QVERIFY(!ledger.perform("planIncome", values));
+        values.insert("due", "2028-01-31");
+        QVERIFY2(ledger.perform("planIncome", values), qPrintable(ledger.error()));
+        QCOMPARE(forecast("income"), QStringLiteral("2,480.55"));
+        QCOMPARE(forecast("original"), QStringLiteral("3,480.55"));
+        QCOMPARE(ledger.view().value("planIncome").toMap().value("rows").toList().size(), 3);
+        const auto entry = ledger.snapshot().toMap().value("plans").toList().first().toMap().value("income").toList().first().toMap();
+        values.insert("id", entry.value("id"));
+        values.insert("amount", "500.50");
+        QVERIFY2(ledger.perform("planIncome", values), qPrintable(ledger.error()));
+        QCOMPARE(forecast("income"), QStringLiteral("2,530.50"));
+        QVERIFY(ledger.snapshot().toMap().value("transactions").toList().isEmpty());
+
+        QVERIFY2(ledger.perform("planCreate", {{"month", month}, {"name", "Trip"}}), qPrintable(ledger.error()));
+        const auto trip = ledger.view().value("activePlanId").toString();
+        QCOMPARE(forecast("income"), QStringLiteral("0"));
+        const auto dashboard = ledger.view().value("dashboard").toList();
+        const auto combined = std::find_if(dashboard.cbegin(), dashboard.cend(), [](const QVariant &value) {
+            return value.toMap().value("label").toString() == QStringLiteral("Projected balance");
+        });
+        QVERIFY(combined != dashboard.cend());
+        QCOMPARE(combined->toMap().value("value").toString(), QStringLiteral("LKR 3,530.50"));
+        QVERIFY(!ledger.perform("deletePlanIncome", {{"month", month}, {"planId", trip}, {"id", entry.value("id")}}));
+
+        QVERIFY2(ledger.perform("planStatus", {{"month", month}, {"planId", household}, {"status", "Finalized"}}), qPrintable(ledger.error()));
+        QVERIFY(!ledger.perform("planIncome", values));
+        QVERIFY(!ledger.perform("deletePlanIncome", values));
+        QVERIFY2(ledger.perform("planCreate", {{"month", "2028-02"}, {"name", "Household"}, {"copyFrom", household}}), qPrintable(ledger.error()));
+        Workspace reopened(path, legacyPath);
+        const auto plans = reopened.snapshot().toMap().value("plans").toList();
+        const auto copied = plans.last().toMap().value("income").toList().first().toMap();
+        QCOMPARE(copied.value("due").toString(), QStringLiteral("2028-02-29"));
+        QCOMPARE(copied.value("amount").toLongLong(), 50050);
+        QVERIFY(copied.value("id") != entry.value("id"));
+        QVERIFY2(reopened.perform("planStatus", {{"month", month}, {"planId", household}, {"status", "Draft"}}), qPrintable(reopened.error()));
+        QVERIFY2(reopened.perform("deletePlanIncome", values), qPrintable(reopened.error()));
+        reopened.selectMonth(month);
+        QCOMPARE(reopened.view().value("planPresentation").toMap().value("income").toString(), QStringLiteral("2,030"));
     }
 
     void tagsAndPlansPreserveFinancialLinks() {
@@ -548,6 +605,7 @@ private slots:
         const auto month = ledger.month();
         QVERIFY(!visibleItem("planDetailsHeading"));
         QVERIFY(!visibleItem("addPlanExpense"));
+        QVERIFY(!visibleItem("addPlanIncome"));
         QTest::keyClick(window, Qt::Key_BracketRight);
         QTRY_VERIFY(ledger.month() != month);
         QTest::keyClick(window, Qt::Key_BracketLeft);
@@ -847,6 +905,25 @@ private slots:
         auto *planHeading = item(window->contentItem(), "planDetailsHeading");
         QVERIFY(planHeading && planHeading->isVisible());
         QCOMPARE(planHeading->property("text").toString(), QStringLiteral("qa first plan"));
+        clickNamed("addPlanIncome");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        auto *incomeAmount = item(window->contentItem(), "financeField_amount");
+        QVERIFY(incomeAmount && incomeAmount->isVisible());
+        incomeAmount->forceActiveFocus();
+        for (const char digit : QByteArray("125.50"))
+            QTest::keyClick(window, digit);
+        changeName("qa expected income");
+        const auto forecastIncome = [&ledger] { return ledger.view().value("planPresentation").toMap().value("income").toString(); };
+        QCOMPARE(forecastIncome(), QStringLiteral("125.50"));
+        const auto incomeRows = ledger.view().value("planIncome").toMap().value("rows").toList();
+        QCOMPARE(incomeRows.size(), 1);
+        const auto incomeId = incomeRows.first().toMap().value("id").toString();
+        clickRowMenu(incomeId, "planIncome");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        changeName("qa revised income");
+        clickRowMenu(incomeId, "deletePlanIncome");
+        confirmRemoval();
+        QCOMPARE(forecastIncome(), QStringLiteral("0"));
         auto *addExpense = item(window->contentItem(), "addPlanExpense");
         QVERIFY(addExpense);
         addExpense->parentItem()->ensurePolished();

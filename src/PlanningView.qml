@@ -266,6 +266,12 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         PlanButton {
+            enabled: !!view.model.canEdit
+            objectName: "addPlanIncome"
+            text: qsTr("Add income")
+            onClicked: view.editRequested("planIncome", "", "")
+        }
+        PlanButton {
             visible: !!view.model.hasPlan
             enabled: !!view.model.canEdit
             objectName: "addPlanExpense"
@@ -384,6 +390,14 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    FinanceTable {
+        visible: view.detailsOpen && (group.rows || []).length > 0
+        Layout.fillWidth: true
+        group: view.model.planIncome || ({})
+        colors: view.colors
+        onOperated: operation => view.operationRequested(operation)
     }
 
     Repeater {

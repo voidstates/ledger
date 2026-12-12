@@ -32,6 +32,10 @@ function validateWorkspace(s){
     chk(!namesByMonth.has(name));
     namesByMonth.add(name);
     let monthlyAmount=(monthlyAmounts.get(p.month)||0)+Math.abs(p.opening)+p.salary+p.additional;
+    records(p.income===undefined?[]:p.income,1000).forEach(entry=>{
+      chk(short(entry.name,100)&&!!entry.name&&safeItem(entry.amount)&&entry.amount>0&&(!entry.due||validDate(entry.due)));
+      monthlyAmount+=entry.amount;
+    });
     records(p.items,1000).forEach(x=>{
       chk(!expenseIds.has(x.id)&&short(x.name,100)&&['Fixed','Variable','One-time','Savings'].includes(x.type)&&safeItem(x.expected)&&x.expected>=0&&(!x.due||validDate(x.due)));
       if(x.account)chk(one(s.accounts,x.account)); if(x.category)chk(one(s.categories,x.category));
@@ -160,12 +164,27 @@ function planPresentation(s,p,summary) {
   const linkedPaid=summary.items.filter(x=>!x.cancelled&&x.type!=='Savings').reduce((sum,x)=>sum+x.actual,0);
   const current=summary.updated+summary.commitments-summary.remainingIncome;
   return {
-    income:number((p?.salary||0)+(p?.additional||0)), opening:number(p?.opening||0),
+    income:number(expectedPlanIncome(p)), opening:number(p?.opening||0),
     available:number(summary.available), planned:number(summary.expected), paid:number(linkedPaid),
     due:number(summary.commitments), projected:number(summary.updated), original:number(summary.projected),
     unplanned:number(summary.unplanned), current:number(current), pendingIncome:number(summary.remainingIncome),
     negative:summary.updated<0
   };
+}
+function plannedIncomeTable(s,p){
+  const entries=[];
+  if(p){
+    const edit=p.status==='Draft';
+    for(const [key,label] of [['salary','Expected salary'],['additional','Additional expected income']]){
+      if(p[key]>0)entries.push(row(p.id+'-'+key,[label,'—',fmt(s,p[key])],edit?[action('Edit plan','funds')]:[]));
+    }
+    for(const entry of p.income||[]){
+      const remove=Object.assign(action('Delete','deletePlanIncome',entry.id,entry.name),{planId:p.id,month:p.month});
+      const actions=edit?[action('Edit','planIncome',entry.id),remove]:[];
+      entries.push(row(entry.id,[entry.name,entry.due||'—',fmt(s,entry.amount)],actions));
+    }
+  }
+  return group('Expected income',['Source','Expected date','Amount'],entries);
 }
 function plannedRows(s,p,m,result){
   if(!p)return [];
@@ -353,7 +372,8 @@ function workspaceView(s,m,selected=''){
       metric('Monthly expenses',fmt(s,actual.expenses),'Net of refunds'),metric('Net savings',fmt(s,actual.net)),
       metric('Net worth',fmt(s,w.net)),metric('Anticipated expenses',fmt(s,monthly.expected)),metric('Unpaid commitments',fmt(s,monthly.commitments)),metric('Projected balance',fmt(s,monthly.projected))],
     dashboardGroups:[spending,recent,transactionGroup(s,latest.slice(0,6),'Recent transactions'),goalGroup],
-    comparisons,planGroups:plannedRows(s,p,m,summary), planPresentation:planPresentation(s,p,summary), planUpcoming:single?recent:upcomingGroup(summary.items),
+    comparisons,planIncome:plannedIncomeTable(s,p),planGroups:plannedRows(s,p,m,summary),
+    planPresentation:planPresentation(s,p,summary), planUpcoming:single?recent:upcomingGroup(summary.items),
     accounts:[accounts],balances,transactions:transactionTable,
     transactionFilters:s.transactions.map(t=>({id:t.id,category:t.category,account:t.account,to:t.to,type:t.type,date:t.date,converted:transactionBase(s,t),description:(t.description+' '+t.notes+' '+t.tags.join(' ')).toLowerCase(),plan:t.plan||get(s.transactions,t.refundOf)?.plan||''})),
     history:group('Transaction history',['Change','Record','Time'],s.history.filter(x=>/transaction|Csv|Scheduled/i.test(x.action)).slice(0,30).map(x=>row(x.id,[({transaction:'Saved transaction',deleteTransactions:'Deleted transactions',pasteCsv:'Imported CSV',postScheduled:'Posted scheduled transactions'})[x.action]||x.action,x.name||'—',x.at.slice(0,19).replace('T',' ')]))),
@@ -442,6 +462,17 @@ function editor(s,m,kind,k,preset,selected=''){
     return editing('Edit plan','planUpdate',[hidden('month',m),hidden('planId',p.id),line('Plan name','name',p.name,'text',[],'',true),
       amountField(s,'Opening available balance','opening',p.opening),amountField(s,'Expected salary','salary',p.salary),
       amountField(s,'Additional expected income','additional',p.additional)]);
+  }
+  if(kind==='planIncome'){
+    if(!p||p.status!=='Draft')return {};
+    const entry=k?get(p.income||[],k):{};
+    if(!entry)return {};
+    const keys=[hidden('month',p.month),hidden('planId',p.id),hidden('id',k)];
+    const removal=k?{action:'deletePlanIncome',data:{month:p.month,planId:p.id,id:k}}:null;
+    return editing(k?'Edit income':'Add income','planIncome',[...keys,
+      line('Income source','name',entry.name,'text',[],'',true),
+      amountField(s,'Expected amount','amount',entry.amount),
+      dateField('Expected date','due',entry.due)],removal);
   }
   if(kind==='item'||kind==='amount'){
     const owner=k?get(s.plans,pitem()?.planId):p;

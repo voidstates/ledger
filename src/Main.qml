@@ -260,6 +260,10 @@ ApplicationWindow {
             execute("categoryArchive", { id: id, archived: op.archived },
                 op.archived ? qsTr("Category archived.") : qsTr("Category restored."))
             return
+        case "deletePlanIncome":
+            confirmAction(qsTr("Delete %1?").arg(value), qsTr("This removes the expected income from the monthly plan."),
+                () => execute("deletePlanIncome", { month: op.month, planId: op.planId, id: id }))
+            return
         case "deleteCommitment": {
             const month = workspace.month
             const planId = op.planId
@@ -1137,10 +1141,12 @@ ApplicationWindow {
     WindowDialog {
         id: editDialog
         objectName: "financeEditor"
-        width: Math.min(["category", "tag", "planCreate"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
-        height: Math.min(win.editorData.action === "tag" ? 230 : win.editorData.action === "planCreate" ? 300
+        width: Math.min(["category", "tag", "planCreate", "planIncome"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
+        height: Math.min(win.editorData.action === "tag" ? 230 : ["planCreate", "planIncome"].includes(win.editorData.action) ? 300
                        : win.editorData.action === "category" ? 405 : 695, win.height - 85)
-        title: win.editorData.action === "tag" ? (win.fieldValues.previous ? qsTr("Edit tag") : qsTr("Add tag")) : win.editorData.title || ""
+        title: win.editorData.action === "tag" ? (win.fieldValues.previous ? qsTr("Edit tag") : qsTr("Add tag"))
+             : win.editorData.action === "planIncome" ? (win.fieldValues.id ? qsTr("Edit income") : qsTr("Add income"))
+             : win.editorData.title || ""
         closePolicy: Popup.NoAutoClose
         onOpened: {
             const first = fieldRepeater.itemAt(win.editorData.fields.findIndex(field => win.isVisible(field)))
