@@ -11,10 +11,12 @@ endif()
 
 if(WIN32)
   set(ledger_platform_qt Widgets)
+  set(ledger_qt_minimum 6.8)
 else()
   set(ledger_platform_qt DBus)
+  set(ledger_qt_minimum 6.10)
 endif()
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test ${ledger_platform_qt})
+find_package(Qt6 ${ledger_qt_minimum} REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test ${ledger_platform_qt})
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.

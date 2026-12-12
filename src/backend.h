@@ -25,6 +25,7 @@ public:
     explicit Backend(const QString &path, QObject *parent = nullptr);
 
     static QString defaultPath();
+    static bool ensureDataDirectory(const QString &directory);
     QVariantList entries() const;
     QJsonObject summary() const;
     QStringList categories() const;

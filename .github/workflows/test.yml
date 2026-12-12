@@ -72,6 +72,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path stage/platforms/qwindows.dll)) { throw "The Windows platform plugin is missing." }
 
+      - name: Check the packaged Windows app opens
+        run: |
+          $env:LEDGER_DATA_DIR = Join-Path $env:RUNNER_TEMP 'ledger-smoke-data'
+          $env:OMARCHY_LOOK_SCREENSHOT = Join-Path $env:RUNNER_TEMP 'ledger-smoke.png'
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QML_IMPORT_PATH, Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+          $process = Start-Process -FilePath (Resolve-Path stage/ledger.exe) -ArgumentList open -PassThru
+          if (!$process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id -Force
+            throw "The packaged Ledger process timed out."
+          }
+          if ($process.ExitCode -ne 0 -or !(Test-Path $env:OMARCHY_LOOK_SCREENSHOT)) {
+            throw "The packaged Ledger window did not open."
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: Ledger-Windows-x64

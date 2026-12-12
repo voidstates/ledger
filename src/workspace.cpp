@@ -27,6 +27,19 @@ bool read(const QString &path, QByteArray *bytes) {
     *bytes = file.read(MaxSize + 1);
     return !bytes->isEmpty() && bytes->size() <= MaxSize && file.error() == QFileDevice::NoError;
 }
+bool samePath(const QString &first, const QString &second) {
+    auto normalize = [](const QString &path) {
+        const QFileInfo info(path);
+        const auto canonical = info.canonicalFilePath();
+        return canonical.isEmpty() ? info.absoluteFilePath() : canonical;
+    };
+#ifdef Q_OS_WIN
+    constexpr auto caseSensitivity = Qt::CaseInsensitive;
+#else
+    constexpr auto caseSensitivity = Qt::CaseSensitive;
+#endif
+    return normalize(first).compare(normalize(second), caseSensitivity) == 0;
+}
 bool atomicWrite(const QString &path, const QByteArray &bytes) {
     QSaveFile file(path);
     file.setDirectWriteFallback(false);
@@ -143,7 +156,7 @@ bool Workspace::save(const QJSValue &next, bool track, const QString &selectedPl
     if (bytes.isEmpty() || bytes.size() > MaxSize)
         return fail(tr("The local workspace has reached its storage limit."));
     const auto dir = QFileInfo(m_path).absolutePath();
-    if (!QDir().mkpath(dir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner))
+    if (!Backend::ensureDataDirectory(dir))
         return fail(tr("The local data directory could not be created."));
     QLockFile lock(m_path + ".lock");
     if (!lock.tryLock())
@@ -296,8 +309,7 @@ QVariant Workspace::snapshot() const { return m_state.toVariant(); }
 bool Workspace::writeBackup(const QString &path) {
     if (!m_ready)
         return false;
-    if (QFileInfo(path).absoluteFilePath() == QFileInfo(m_path).absoluteFilePath()
-        || QFileInfo(path).absoluteFilePath() == QFileInfo(m_legacy).absoluteFilePath())
+    if (samePath(path, m_path) || samePath(path, m_legacy))
         return fail(tr("Choose a path outside the active Ledger data files."));
     return atomicWrite(path, QJsonDocument::fromVariant(snapshot()).toJson(QJsonDocument::Indented))
         || fail(tr("The backup could not be written."));
@@ -385,8 +397,7 @@ void Workspace::fileSelected(const QString &task, const QString &path, const QVa
             emit fileCompleted(tr("Backup exported."));
         return;
     }
-    if (QFileInfo(path).absoluteFilePath() == QFileInfo(m_path).absoluteFilePath()
-        || QFileInfo(path).absoluteFilePath() == QFileInfo(m_legacy).absoluteFilePath()) {
+    if (samePath(path, m_path) || samePath(path, m_legacy)) {
         fail(tr("Choose a path outside the active Ledger data files."));
         return;
     }

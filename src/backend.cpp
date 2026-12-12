@@ -76,6 +76,14 @@ QString Backend::defaultPath() {
     return QDir(directory).absoluteFilePath("ledger.json");
 }
 
+bool Backend::ensureDataDirectory(const QString &directory) {
+#ifdef Q_OS_WIN
+    return QDir().mkpath(directory);
+#else
+    return QDir().mkpath(directory, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+#endif
+}
+
 QJsonObject Backend::Entry::json() const {
     return {{"id", id}, {"description", description}, {"date", date.toString(Qt::ISODate)},
             {"cents", cents}, {"category", category}};
@@ -365,7 +373,7 @@ bool Backend::store(State next) {
         return fail(Error::Limit);
 
     const auto folder = QFileInfo(m_path).absolutePath();
-    if (!QDir().mkpath(folder, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner))
+    if (!ensureDataDirectory(folder))
         return fail(Error::Write);
     QLockFile lock(m_path + ".lock");
     if (!lock.tryLock())
