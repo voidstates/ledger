@@ -646,6 +646,22 @@ private slots:
         QVERIFY(!ledger.view().value("tagChoices").toList().contains("qa edited tag"));
 
         clickNamed("nav_transactions");
+        auto *datePicker = window->findChild<QObject *>("ledgerDatePicker");
+        QVERIFY(datePicker);
+        clickNamed("calendarButton_transactionFrom");
+        QTRY_VERIFY(datePicker->property("opened").toBool());
+        const auto today = ledger.view().value("today").toString();
+        clickNamed("calendarDay_" + today);
+        QTRY_VERIFY(!datePicker->property("visible").toBool());
+        auto *fromField = item(window->contentItem(), "transactionFrom");
+        QVERIFY(fromField);
+        QCOMPARE(fromField->property("text").toString(), today);
+        clickNamed("calendarButton_transactionFrom");
+        QTRY_VERIFY(datePicker->property("opened").toBool());
+        clickNamed("calendarClearDate");
+        QTRY_VERIFY(!datePicker->property("visible").toBool());
+        QVERIFY(fromField->property("text").toString().isEmpty());
+
         clickNamed("groupAction_transaction");
         QTRY_VERIFY(editor->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
@@ -653,7 +669,31 @@ private slots:
         const auto firstTransaction = ledger.view().value("transactions").toMap().value("rows").toList().first().toMap().value("id").toString();
         clickRowMenu(firstTransaction, "transaction");
         QTRY_VERIFY(editor->property("opened").toBool());
+        auto *transactionDate = item(window->contentItem(), "financeField_date");
+        QVERIFY(transactionDate);
+        transactionDate->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        for (const char c : QByteArray("2028-01-31"))
+            QTest::keyClick(window, c);
+        QCOMPARE(transactionDate->property("text").toString(), QStringLiteral("2028-01-31"));
+        clickNamed("calendarButton_financeField_date");
+        QTRY_VERIFY(datePicker->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!datePicker->property("visible").toBool());
+        QVERIFY(editor->property("opened").toBool());
+        clickNamed("calendarButton_financeField_date");
+        QTRY_VERIFY(datePicker->property("opened").toBool());
+        clickNamed("calendarNextMonth");
+        clickNamed("calendarDay_2028-02-29");
+        QTRY_VERIFY(!datePicker->property("visible").toBool());
+        QCOMPARE(transactionDate->property("text").toString(), QStringLiteral("2028-02-29"));
         changeName("qa edited transaction");
+        const auto transactions = ledger.snapshot().toMap().value("transactions").toList();
+        const auto editedTransaction = std::find_if(transactions.cbegin(), transactions.cend(), [&](const QVariant &record) {
+            return record.toMap().value("id").toString() == firstTransaction;
+        });
+        QVERIFY(editedTransaction != transactions.cend());
+        QCOMPARE(editedTransaction->toMap().value("date").toString(), QStringLiteral("2028-02-29"));
         clickRowMenu(firstTransaction, "deleteTableRecord");
         confirmRemoval();
         QVERIFY(!item(window->contentItem(), "rowOptions_" + firstTransaction));

@@ -71,7 +71,7 @@ ApplicationWindow {
     property var detailGroup: ({})
     property var detailTitle: ""
     readonly property bool textInputFocused: !!activeFocusItem && activeFocusItem.cursorPosition !== undefined
-    readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened || quickCategoryDialog.opened
+    readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened || quickCategoryDialog.opened || datePicker.visible
 
     function selectPage(i) {
         if (i < 0 || i >= pages.length)
@@ -505,6 +505,46 @@ ApplicationWindow {
         selectedTextColor: appColors.accentText
         background: InputFrame { focused: input.activeFocus }
     }
+    component LedgerDateField: RowLayout {
+        id: dateField
+        property string value: ""
+        property string fieldLabel: ""
+        property string placeholder: qsTr("YYYY-MM-DD")
+        property string fieldName: ""
+        property bool clearable: true
+        signal dateEdited(string value)
+        spacing: 4
+
+        function focusInput() { dateInput.forceActiveFocus() }
+
+        LedgerInput {
+            id: dateInput
+            objectName: dateField.fieldName
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: dateField.value
+            placeholderText: dateField.placeholder
+            Accessible.name: dateField.fieldLabel || dateField.placeholder
+            inputMethodHints: Qt.ImhDate
+            onTextEdited: dateField.dateEdited(text)
+        }
+        ActionButton {
+            id: calendarButton
+            objectName: "calendarButton_" + dateField.fieldName
+            Layout.preferredWidth: 32
+            Layout.preferredHeight: dateInput.implicitHeight
+            text: "▦"
+            leftPadding: 3
+            rightPadding: 3
+            Accessible.name: qsTr("Choose date")
+            Accessible.description: dateField.fieldLabel || dateField.placeholder
+            ToolTip.visible: hovered && !datePicker.opened
+            ToolTip.text: qsTr("Choose date")
+            onClicked: datePicker.openFor(calendarButton, dateField.value, dateField.clearable,
+                selected => dateField.dateEdited(selected))
+        }
+    }
+
     component LedgerNotes: TextArea {
         id: input
         font.family: appColors.family
@@ -846,17 +886,19 @@ ApplicationWindow {
                                 currentIndex: Math.max(0, indexOfValue(win.transactionCategory))
                                 onActivated: win.transactionCategory = currentValue
                             }
-                            LedgerInput {
+                            LedgerDateField {
                                 Layout.fillWidth: true
-                                placeholderText: qsTr("From (YYYY-MM-DD)")
-                                text: win.transactionFrom
-                                onTextEdited: win.transactionFrom = text
+                                fieldName: "transactionFrom"
+                                placeholder: qsTr("From date")
+                                value: win.transactionFrom
+                                onDateEdited: value => win.transactionFrom = value
                             }
-                            LedgerInput {
+                            LedgerDateField {
                                 Layout.fillWidth: true
-                                placeholderText: qsTr("To (YYYY-MM-DD)")
-                                text: win.transactionTo
-                                onTextEdited: win.transactionTo = text
+                                fieldName: "transactionTo"
+                                placeholder: qsTr("To date")
+                                value: win.transactionTo
+                                onDateEdited: value => win.transactionTo = value
                             }
                             FilterSelect {
                                 model: [{value:"",label:qsTr("Newest first")},{value:"Oldest",label:qsTr("Oldest first")},{value:"Amount",label:qsTr("Highest amount")}]
@@ -883,17 +925,19 @@ ApplicationWindow {
                                 currentIndex: Math.max(0, (win.model.reportKinds || []).indexOf(win.reportKind))
                                 onActivated: { win.reportKind = currentText; win.refreshReport() }
                             }
-                            LedgerInput {
+                            LedgerDateField {
                                 Layout.fillWidth: true
-                                placeholderText: qsTr("From (YYYY-MM-DD)")
-                                text: win.reportFrom
-                                onTextEdited: win.reportFrom = text
+                                fieldName: "reportFrom"
+                                placeholder: qsTr("From date")
+                                value: win.reportFrom
+                                onDateEdited: value => win.reportFrom = value
                             }
-                            LedgerInput {
+                            LedgerDateField {
                                 Layout.fillWidth: true
-                                placeholderText: qsTr("To (YYYY-MM-DD)")
-                                text: win.reportTo
-                                onTextEdited: win.reportTo = text
+                                fieldName: "reportTo"
+                                placeholder: qsTr("To date")
+                                value: win.reportTo
+                                onDateEdited: value => win.reportTo = value
                             }
                             FilterSelect {
                                 Layout.fillWidth: true
@@ -1003,6 +1047,14 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    LedgerDatePicker {
+        id: datePicker
+        parent: Overlay.overlay
+        colors: appColors
+        today: win.model.today || ""
+        rightToLeft: win.rightToLeft
     }
 
     WindowDialog {
@@ -1130,6 +1182,8 @@ ApplicationWindow {
                             function focusControl() {
                                 if (fieldInput.visible)
                                     fieldInput.forceActiveFocus()
+                                else if (fieldDate.visible)
+                                    fieldDate.focusInput()
                                 else if (fieldChoice.visible)
                                     fieldChoice.forceActiveFocus()
                             }
@@ -1157,13 +1211,24 @@ ApplicationWindow {
                             }
                             LedgerInput {
                                 id: fieldInput
-                                objectName: "financeField_" + field.modelData.key
-                                visible: !["check","selection","notes"].includes(field.modelData.type)
+                                objectName: field.modelData.type === "date" ? "" : "financeField_" + field.modelData.key
+                                visible: !["check","selection","notes","date"].includes(field.modelData.type)
                                 Layout.fillWidth: true
                                 text: String(win.fieldValues[field.modelData.key] ?? "")
                                 Accessible.name: field.modelData.label
                                 inputMethodHints: ["amount","number"].includes(field.modelData.type) ? Qt.ImhFormattedNumbersOnly : Qt.ImhNone
                                 onTextEdited: win.setField(field.modelData.key, text)
+                            }
+                            LedgerDateField {
+                                id: fieldDate
+                                visible: field.modelData.type === "date"
+                                Layout.fillWidth: true
+                                fieldName: visible ? "financeField_" + field.modelData.key : ""
+                                fieldLabel: field.modelData.label
+                                value: String(win.fieldValues[field.modelData.key] ?? "")
+                                placeholder: value ? "" : qsTr("YYYY-MM-DD")
+                                clearable: !field.modelData.required
+                                onDateEdited: value => win.setField(field.modelData.key, value)
                             }
                             LedgerSelect {
                                 id: fieldChoice
@@ -1277,8 +1342,8 @@ ApplicationWindow {
                 PrimaryButton { objectName: "saveFinanceEditor"; text: win.editorData.label || qsTr("Save"); onClicked: win.saveEditor() }
             }
         }
-        Shortcut { sequence: "Ctrl+S"; enabled: editDialog.opened && !confirm.opened && !quickCategoryDialog.opened; onActivated: win.saveEditor() }
-        Shortcut { sequence: "Escape"; enabled: editDialog.opened && !confirm.opened && !quickCategoryDialog.opened; onActivated: win.cancelEditor() }
+        Shortcut { sequence: "Ctrl+S"; enabled: editDialog.opened && !confirm.opened && !quickCategoryDialog.opened && !datePicker.visible; onActivated: win.saveEditor() }
+        Shortcut { sequence: "Escape"; enabled: editDialog.opened && !confirm.opened && !quickCategoryDialog.opened && !datePicker.visible; onActivated: win.cancelEditor() }
     }
 
     WindowDialog {
