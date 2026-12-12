@@ -17,7 +17,7 @@ function validateWorkspace(s){
   records(s.accounts,250).forEach(x=>chk(short(x.name,100)&&currencies.includes(x.currency)&&safeItem(x.opening)&&safeItem(x.rate)&&x.rate>0));
   const tx=records(s.transactions,60000);
   let consolidated=0;
-  const namesByMonth=new Set(), expenseIds=new Set(), occurrences=new Set();
+  const namesByMonth=new Set(), expenseIds=new Set(), incomeIds=new Set(), occurrences=new Set();
   const monthlyAmounts=new Map();
   arr(s.plans,240).forEach(p=>{
     chk(p&&validMonth(p.month));
@@ -33,7 +33,8 @@ function validateWorkspace(s){
     namesByMonth.add(name);
     let monthlyAmount=(monthlyAmounts.get(p.month)||0)+Math.abs(p.opening)+p.salary+p.additional;
     records(p.income===undefined?[]:p.income,1000).forEach(entry=>{
-      chk(short(entry.name,100)&&!!entry.name&&safeItem(entry.amount)&&entry.amount>0&&(!entry.due||validDate(entry.due)));
+      chk(!incomeIds.has(entry.id)&&short(entry.name,100)&&!!entry.name&&safeItem(entry.amount)&&entry.amount>0&&(!entry.due||validDate(entry.due)));
+      incomeIds.add(entry.id);
       monthlyAmount+=entry.amount;
     });
     records(p.items,1000).forEach(x=>{
@@ -54,7 +55,7 @@ function validateWorkspace(s){
   tx.forEach(t=>{
     chk(short(t.name,100)&&validDate(t.date)&&['Income','Expense','Transfer','Refund','Adjustment','Repayment'].includes(t.type)&&one(s.accounts,t.account)
        &&(!t.to||one(s.accounts,t.to))&&t.currency===s.accounts.find(a=>a.id===t.account).currency&&[t.amount,t.received,t.rate,t.interest].every(safeItem)&&t.rate>0
-       &&(!t.plan||expenseIds.has(t.plan))&&(!t.category||one(s.categories,t.category))&&(!t.refundOf||tx.find(x=>x.id===t.refundOf)?.type==='Expense'));
+       &&(!t.plan||expenseIds.has(t.plan))&&(!t.incomePlan||(t.type==='Income'&&!t.plan&&incomeIds.has(t.incomePlan)))&&(!t.category||one(s.categories,t.category))&&(!t.refundOf||tx.find(x=>x.id===t.refundOf)?.type==='Expense'));
     consolidated+=Math.abs(transactionBase(s,t));
     chk(Number.isSafeInteger(consolidated)&&consolidated<=8000000000000000);
     if(t.occurrence){chk(!occurring.has(t.occurrence));occurring.add(t.occurrence);}
@@ -165,26 +166,28 @@ function planPresentation(s,p,summary) {
   const current=summary.updated+summary.commitments-summary.remainingIncome;
   return {
     income:number(expectedPlanIncome(p)), opening:number(p?.opening||0),
-    available:number(summary.available), planned:number(summary.expected), paid:number(linkedPaid),
+    available:number(summary.available), forecastFunds:number(summary.forecastFunds??summary.available), planned:number(summary.expected), paid:number(linkedPaid),
     due:number(summary.commitments), projected:number(summary.updated), original:number(summary.projected),
     unplanned:number(summary.unplanned), current:number(current), pendingIncome:number(summary.remainingIncome),
     negative:summary.updated<0
   };
 }
-function plannedIncomeTable(s,p){
+function plannedIncomeTable(s,p,receipts){
   const entries=[];
   if(p){
     const edit=p.status==='Draft';
     for(const [key,label] of [['salary','Expected salary'],['additional','Additional expected income']]){
-      if(p[key]>0)entries.push(row(p.id+'-'+key,[label,'—',fmt(s,p[key])],edit?[action('Edit plan','funds')]:[]));
+      if(p[key]>0)entries.push(row(p.id+'-'+key,[label,'—',fmt(s,p[key]),'—','—'],edit?[action('Edit plan','funds')]:[]));
     }
     for(const entry of p.income||[]){
       const remove=Object.assign(action('Delete','deletePlanIncome',entry.id,entry.name),{planId:p.id,month:p.month});
-      const actions=edit?[action('Edit','planIncome',entry.id),remove]:[];
-      entries.push(row(entry.id,[entry.name,entry.due||'—',fmt(s,entry.amount)],actions));
+      const received=receipts.get(entry.id)||0;
+      const actions=edit?[action('Edit','planIncome',entry.id),...(!received?[remove]:[])]:[];
+      if(received)actions.push(action('Linked transactions','incomePayments',entry.id));
+      entries.push(row(entry.id,[entry.name,entry.due||'—',fmt(s,entry.amount),fmt(s,received),fmt(s,Math.max(0,entry.amount-received))],actions));
     }
   }
-  return group('Expected income',['Source','Expected date','Amount'],entries);
+  return group('Expected income',['Source','Expected date','Expected','Received','Remaining'],entries);
 }
 function plannedRows(s,p,m,result){
   if(!p)return [];
@@ -216,7 +219,7 @@ function plannedRows(s,p,m,result){
 function transactionGroup(s,rows,title='Transactions',ops=[]){
   return group(title,['Transaction','Date','Account','Category','Type','Amount','Planning'],rows.map(t=>row(t.id,
     [t.name+(t.tags.length?'\n'+t.tags.join(' · '):''),t.date+(t.time?' '+t.time:''),bankLabel(s,t.account)+(t.to?' → '+bankLabel(s,t.to):''),
-    categoryLabel(s,t.category),t.type,fmt(s,t.amount,t.currency),t.plan||get(s.transactions,t.refundOf)?.plan?'Linked':['Expense','Refund'].includes(t.type)?'Unplanned':'—'],
+    categoryLabel(s,t.category),t.type,fmt(s,t.amount,t.currency),t.plan||t.incomePlan||get(s.transactions,t.refundOf)?.plan?'Linked':['Expense','Refund'].includes(t.type)?'Unplanned':'—'],
     [action('Edit','transaction',t.id),...(['Income','Expense'].includes(t.type)?[action('Schedule','scheduleTx',t.id)]:[])])),ops);
 }
 function occurrenceGroups(s,bills){
@@ -298,7 +301,8 @@ function workspaceView(s,m,selected=''){
   const now=dayFor(s), actual=monthTotals(s,m), w=worth(s,now);
   const monthly=monthPlanMetrics(s,m,monthPlans,actual,now), single=monthPlans.length<2;
   const byId=new Map(monthly.items.map(item=>[item.id,item]));
-  const individual=plan=>single?monthly:separatePlanMetrics(plan,monthly,byId);
+  const receipts=linkedIncome(s);
+  const individual=plan=>single?monthly:separatePlanMetrics(plan,monthly,byId,receipts);
   const summary=p?individual(p):monthly;
   const prev=p&&previousPlan(s,p);
   const cards=monthPlans.map(plan=>{
@@ -312,7 +316,7 @@ function workspaceView(s,m,selected=''){
       x.type==='Savings'?[action('Record contribution','allocation',x.id)]:[action('Record payment','pay',x.id)])));
   const comparisons=[
     metric(single?'Actual expenses':'Payments in this plan',fmt(s,summary.actual)),metric('Unplanned expenses',fmt(s,summary.unplanned)),metric('Expense variance',fmt(s,summary.actual-summary.expected)),
-    metric(single?'Expected income outstanding':'Expected income in this plan',fmt(s,summary.remainingIncome)),metric('Updated projected balance',fmt(s,summary.updated)),
+    metric('Expected income outstanding',fmt(s,summary.remainingIncome)),metric('Updated projected balance',fmt(s,summary.updated)),
     metric('Planned savings',fmt(s,summary.allocations)),metric('Balance after savings',fmt(s,summary.afterSavings)),
     ...(prev?[metric('Previous month planned',fmt(s,planMetrics(s,prev).expected))]:[])];
   const budgetList=s.budgets.filter(x=>x.month===m);
@@ -367,15 +371,15 @@ function workspaceView(s,m,selected=''){
   return {
     monthLabel:native.monthLabel(m,s.settings.locale),today:dayFor(s),demo:s.demo,currency:s.settings.currency,name:s.settings.name,
     hasRecords:!!(s.accounts.length||s.transactions.length||s.plans.length||s.rules.length||s.goals.length||s.budgets.length||s.loans.length||s.savedTags?.length),
-    hasAccounts:!!s.accounts.length,hasPlan:!!p,activePlanId:p?.id||'',planCards:cards,planStatus:p?.status||'', canEdit:p?.status==='Draft',planInUse:!!p&&p.items.some(item=>planLinks.has(item.id)),
+    hasAccounts:!!s.accounts.length,hasPlan:!!p,activePlanId:p?.id||'',planCards:cards,planStatus:p?.status||'', canEdit:p?.status==='Draft',planInUse:!!p&&(p.items.some(item=>planLinks.has(item.id))||(p.income||[]).some(entry=>receipts.has(entry.id))),
     dashboard:[metric('Available balance',fmt(s,w.available)),metric('Monthly income',fmt(s,actual.income),'Actual receipts','positive'),
       metric('Monthly expenses',fmt(s,actual.expenses),'Net of refunds'),metric('Net savings',fmt(s,actual.net)),
       metric('Net worth',fmt(s,w.net)),metric('Anticipated expenses',fmt(s,monthly.expected)),metric('Unpaid commitments',fmt(s,monthly.commitments)),metric('Projected balance',fmt(s,monthly.projected))],
     dashboardGroups:[spending,recent,transactionGroup(s,latest.slice(0,6),'Recent transactions'),goalGroup],
-    comparisons,planIncome:plannedIncomeTable(s,p),planGroups:plannedRows(s,p,m,summary),
+    comparisons,planIncome:plannedIncomeTable(s,p,receipts),planGroups:plannedRows(s,p,m,summary),
     planPresentation:planPresentation(s,p,summary), planUpcoming:single?recent:upcomingGroup(summary.items),
     accounts:[accounts],balances,transactions:transactionTable,
-    transactionFilters:s.transactions.map(t=>({id:t.id,category:t.category,account:t.account,to:t.to,type:t.type,date:t.date,converted:transactionBase(s,t),description:(t.description+' '+t.notes+' '+t.tags.join(' ')).toLowerCase(),plan:t.plan||get(s.transactions,t.refundOf)?.plan||''})),
+    transactionFilters:s.transactions.map(t=>({id:t.id,category:t.category,account:t.account,to:t.to,type:t.type,date:t.date,converted:transactionBase(s,t),description:(t.description+' '+t.notes+' '+t.tags.join(' ')).toLowerCase(),plan:t.plan||t.incomePlan||get(s.transactions,t.refundOf)?.plan||''})),
     history:group('Transaction history',['Change','Record','Time'],s.history.filter(x=>/transaction|Csv|Scheduled/i.test(x.action)).slice(0,30).map(x=>row(x.id,[({transaction:'Saved transaction',deleteTransactions:'Deleted transactions',pasteCsv:'Imported CSV',postScheduled:'Posted scheduled transactions'})[x.action]||x.action,x.name||'—',x.at.slice(0,19).replace('T',' ')]))),
     recurring:occurrenceGroups(s,false),bills:occurrenceGroups(s,true),goals:[goalGroup],loans:[debts],categories:[category,group('Transaction tags',['Tag'],tagsList.map(t=>row(t,[t],[action('Find transactions','tagSearch','',t)])))],
     budgets:[group('Spending limits',['Category','Limit','Spent','Remaining','Rollover','Status'],budgetRows,[action('Add limit','budget')]),group('Budget history',['Month','Category','Limit','Spent','Remaining'],
@@ -406,28 +410,40 @@ function paymentDraft(s,item,paymentDate,fallbackAccount=''){
     date:paymentDate,to:loan?.account||'',loan:loan?.id||'',notes:item.notes||'',rate:account?.rate,
     amount:(!account||account.currency===c)&&remaining>0?remaining:undefined};
 }
-function transactionPlanFields(s,itemId){
-  const visibility='type:Expense|Repayment';
+function transactionPlanFields(s,expenseId,incomeId){
+  const visibility='type:Expense|Repayment|Income';
   const plans=[...s.plans].sort((a,b)=>b.month.localeCompare(a.month)||a.name.localeCompare(b.name));
-  const months=[option('','No link')], expenses=[option('','Choose an expense')];
+  const choices=[option('','No link')], entries=[option('','')];
   let selected='';
   for(const plan of plans){
-    const items=plan.items.filter(item=>item.type!=='Savings'&&(!item.cancelled||item.id===itemId));
-    if(!items.length)continue;
-    months.push(option(plan.id,native.monthLabel(plan.month,s.settings.locale)+' · '+plan.name));
-    for(const item of items){
-      if(item.id===itemId)selected=plan.id;
-      expenses.push(Object.assign(option(item.id,item.due?item.name+' · '+item.due:item.name),{planId:plan.id}));
+    const expenses=plan.items.filter(item=>item.type!=='Savings'&&(!item.cancelled||item.id===expenseId));
+    const incomes=plan.income||[];
+    if(!expenses.length&&!incomes.length)continue;
+    choices.push(Object.assign(option(plan.id,native.monthLabel(plan.month,s.settings.locale)+' · '+plan.name),
+      {expense:!!expenses.length,income:!!incomes.length}));
+    for(const [kind,items,current] of [['expense',expenses,expenseId],['income',incomes,incomeId]]){
+      for(const item of items){
+        if(item.id===current)selected=plan.id;
+        entries.push(Object.assign(option(item.id,item.due?item.name+' · '+item.due:item.name),{planId:plan.id,kind}));
+      }
     }
   }
-  if(months.length===1)return [];
-  return [Object.assign(pickField('Monthly plan','planGroup',selected,months,visibility),{transient:true}),
-    Object.assign(pickField('Planned expense','plan',itemId,expenses,visibility),{expensePicker:true,required:true})];
+  if(choices.length===1)return [];
+  return [Object.assign(pickField('Monthly plan','planGroup',selected,choices,visibility),{planSelector:'group',transient:true}),
+    Object.assign(pickField('Planned expense','plan',incomeId||expenseId,entries,visibility),{planSelector:'entry',required:true})];
 }
 function editor(s,m,kind,k,preset,selected=''){
   const c=s.settings.currency, today=dayFor(s), p=planFor(s,m,selected)||planFor(s,m);
   const pitem=()=>planned(s,k);
   let x;
+  if(kind==='incomeDefaults'){
+    const entry=plannedIncome(s,k);
+    if(!entry)return {};
+    const account=get(s.accounts,preset), remaining=Math.max(0,entry.amount-(linkedIncome(s).get(k)||0));
+    return {defaults:{name:entry.name,date:entry.due||today,
+      amount:(!account||account.currency===c)&&remaining>0?rawFor(s,remaining):'',
+      rate:account?String(account.rate/1000000):'1'}};
+  }
   if(kind==='paymentDefaults'){
     const item=pitem();
     const draft=paymentDraft(s,item,item?.due||today,preset);
@@ -456,7 +472,7 @@ function editor(s,m,kind,k,preset,selected=''){
     return editing(stored?'Edit transaction':'Add transaction','transaction',[
       hidden('id',stored?.id),hidden('occurrence',x.occurrence),hidden('originalAttachments',stored?.attachments||[]),
       line('Name','name',x.name,'text',[],'',true),pickField('Type','type',x.type,choices(types)),
-      ...transactionPlanFields(s,x.plan),
+      ...transactionPlanFields(s,x.plan,x.incomePlan),
       pickField('Account','account',x.account,accountOptions(s,x.account,'Choose an account')),amountField(s,'Amount','amount',x.amount,currency),
       pickField('Receiving account','to',x.to,accountOptions(s,x.to,'Choose an account'),'type:Transfer|Repayment'),
       Object.assign(amountField(s,'Receiving amount','received',x.received,toCurrency,'type:Transfer'),{currencyScope:'destination'}),
@@ -503,7 +519,7 @@ function editor(s,m,kind,k,preset,selected=''){
     const entry=k?get(p.income||[],k):{};
     if(!entry)return {};
     const keys=[hidden('month',p.month),hidden('planId',p.id),hidden('id',k)];
-    const removal=k?{action:'deletePlanIncome',data:{month:p.month,planId:p.id,id:k}}:null;
+    const removal=k&&!linkedIncome(s).has(k)?{action:'deletePlanIncome',data:{month:p.month,planId:p.id,id:k}}:null;
     return editing(k?'Edit income':'Add income','planIncome',[...keys,
       line('Income source','name',entry.name,'text',[],'',true),
       amountField(s,'Expected amount','amount',entry.amount),
@@ -605,6 +621,9 @@ function editor(s,m,kind,k,preset,selected=''){
     return {title:l?.name||'Loan',group:group('Repayment history',['Date','Principal','Interest'],(l?.payments||[]).map(x=>row(x.id,[x.date,fmt(s,x.principal),fmt(s,x.interest)],[action('Edit transaction','transaction',x.transaction)])))};
   }
   if(kind==='notifications')return {title:'Notifications',group:workspaceView(s,m).notifications};
+  if(kind==='incomePayments'){
+    return {title:'Linked income transactions',group:transactionGroup(s,s.transactions.filter(t=>t.incomePlan===k))};
+  }
   if(kind==='payments'||kind==='rulePayments'){
     const ids=kind==='payments'?[k]:s.plans.flatMap(p=>p.items.filter(x=>x.rule===k).map(x=>x.id));
     return {title:'Payment history',group:transactionGroup(s,s.transactions.filter(t=>ids.includes(t.plan)||ids.includes(get(s.transactions,t.refundOf)?.plan)))};
@@ -658,7 +677,7 @@ function csvFormat(columns,rows){
   };
   return [columns,...rows].map(x=>x.map(esc).join(',')).join('\r\n')+'\r\n';
 }
-const csvColumns=['id','name','type','date','time','amount','currency','account','destination','received','rate','category','subcategory','description','notes','tags','plannedId','refundOf','interest','loan'];
+const csvColumns=['id','name','type','date','time','amount','currency','account','destination','received','rate','category','subcategory','description','notes','tags','plannedId','refundOf','interest','loan','plannedIncomeId'];
 function exportText(s,m,kind,options){
   if(kind==='backup')return JSON.stringify(s,null,2);
   if(kind==='report'){const r=reportView(s,m,options.kind,options.from,options.to,options.category,options.account).group;return csvFormat(r.columns,r.rows.map(x=>x.cells));}
@@ -670,7 +689,7 @@ function exportText(s,m,kind,options){
     const category=get(s.categories,t.category), destination=get(s.accounts,t.to);
     return [t.id,t.name,t.type,t.date,t.time,raw(t.amount,t.currency),t.currency,bankLabel(s,t.account),destination?.name||'',destination?raw(t.received,destination.currency):'',t.rate/1000000,
       category?.parent?categoryLabel(s,category.parent):category?.name||'',category?.parent?category.name:'',t.description,t.notes,t.tags.join(', '),t.plan,t.refundOf,
-      t.interest?raw(t.interest,t.currency):'',t.loan];
+      t.interest?raw(t.interest,t.currency):'',t.loan,t.incomePlan||''];
   });
   return csvFormat(csvColumns,rows);
 }
@@ -699,7 +718,7 @@ function importCsv(s,text){
     const type=r.type==='Income'?'Income':'Expense', cat=findCat(s,r.subcategory||r.category||'',type);
     must(!(r.category||r.subcategory)||cat,'Create the category '+(r.subcategory||r.category)+' before importing.');
     return {id:r.id,name:r.name,type:r.type,date:r.date,time:r.time,amount:r.amount,account:a.id,to:b?.id,received:r.received,rate:r.rate||a.rate/1000000,
-      category:cat?.id,description:r.description,notes:r.notes,tags:r.tags,plan:r.plannedid,refundOf:r.refundof,interest:r.interest,loan:r.loan};
+      category:cat?.id,description:r.description,notes:r.notes,tags:r.tags,plan:r.plannedid,incomePlan:r.plannedincomeid,refundOf:r.refundof,interest:r.interest,loan:r.loan};
   });
   apply(s,'importTransactions',{rows});
 }

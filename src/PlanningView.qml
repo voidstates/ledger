@@ -600,7 +600,7 @@ ColumnLayout {
         color: view.colors.muted
         text: view.cards.length > 1
             ? qsTr("Plan balance = %1 assigned funds − %2 paid − %3 to pay.")
-                .arg(view.summary.available || "0").arg(view.summary.paid || "0").arg(view.summary.due || "0")
+                .arg(view.summary.forecastFunds || "0").arg(view.summary.paid || "0").arg(view.summary.due || "0")
             : qsTr("Unplanned this month: %1. Projected = %2 current + %3 income due − %4 to pay.")
                 .arg(view.summary.unplanned || "0").arg(view.summary.current || "0")
                 .arg(view.summary.pendingIncome || "0").arg(view.summary.due || "0")

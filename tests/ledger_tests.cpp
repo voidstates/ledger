@@ -479,6 +479,27 @@ private slots:
         QCOMPARE(combined->toMap().value("value").toString(), QStringLiteral("LKR 3,530.50"));
         QVERIFY(!ledger.perform("deletePlanIncome", {{"month", month}, {"planId", trip}, {"id", entry.value("id")}}));
 
+        QVERIFY2(ledger.perform("account", {{"name", "Checking"}, {"type", "Bank account"}, {"currency", "LKR"},
+            {"opening", "0"}, {"icon", "bank"}, {"color", "#536ce8"}}), qPrintable(ledger.error()));
+        const auto account = ledger.snapshot().toMap().value("accounts").toList().first().toMap().value("id");
+        QVariantMap receipt{{"type", "Expense"}, {"name", "First receipt"}, {"date", "2028-01-21"},
+            {"amount", "125.25"}, {"account", account}, {"incomePlan", entry.value("id")}};
+        QVERIFY(!ledger.perform("transaction", receipt));
+        receipt.insert("type", "Income");
+        QVERIFY2(ledger.perform("transaction", receipt), qPrintable(ledger.error()));
+        const auto recorded = ledger.snapshot().toMap().value("transactions").toList().last().toMap();
+        QCOMPARE(recorded.value("incomePlan"), entry.value("id"));
+        ledger.selectPlan(household);
+        QCOMPARE(forecast("pendingIncome"), QStringLiteral("2,405.25"));
+        QCOMPARE(forecast("projected"), QStringLiteral("3,530.50"));
+        const auto entryRows = ledger.view().value("planIncome").toMap().value("rows").toList();
+        QCOMPARE(entryRows.last().toMap().value("cells").toList().at(3).toString(), QStringLiteral("LKR 125.25"));
+        QCOMPARE(entryRows.last().toMap().value("cells").toList().at(4).toString(), QStringLiteral("LKR 375.25"));
+        const auto defaults = ledger.form("incomeDefaults", entry.value("id").toString(), account.toString()).value("defaults").toMap();
+        QCOMPARE(defaults.value("amount").toString(), QStringLiteral("375.25"));
+        QVERIFY(!ledger.perform("deletePlanIncome", values));
+        QVERIFY(!ledger.perform("deletePlan", {{"month", month}, {"planId", household}}));
+
         QVERIFY2(ledger.perform("planStatus", {{"month", month}, {"planId", household}, {"status", "Finalized"}}), qPrintable(ledger.error()));
         QVERIFY(!ledger.perform("planIncome", values));
         QVERIFY(!ledger.perform("deletePlanIncome", values));
@@ -490,6 +511,8 @@ private slots:
         QCOMPARE(copied.value("amount").toLongLong(), 50050);
         QVERIFY(copied.value("id") != entry.value("id"));
         QVERIFY2(reopened.perform("planStatus", {{"month", month}, {"planId", household}, {"status", "Draft"}}), qPrintable(reopened.error()));
+        QCOMPARE(reopened.snapshot().toMap().value("transactions").toList().last().toMap().value("incomePlan"), entry.value("id"));
+        QVERIFY2(reopened.perform("deleteTransactions", {{"ids", QVariantList{recorded.value("id")}}}), qPrintable(reopened.error()));
         QVERIFY2(reopened.perform("deletePlanIncome", values), qPrintable(reopened.error()));
         reopened.selectMonth(month);
         QCOMPARE(reopened.view().value("planPresentation").toMap().value("income").toString(), QStringLiteral("2,030"));
@@ -863,6 +886,9 @@ private slots:
         QVERIFY2(ledger.perform("planItem", {{"month", ledger.month()}, {"planId", travelPlan}, {"name", "Hotel test"},
             {"type", "One-time"}, {"priority", "Important"}, {"expected", "300"}}), qPrintable(ledger.error()));
         const auto travelExpense = ledger.snapshot().toMap().value("plans").toList().last().toMap().value("items").toList().last().toMap().value("id").toString();
+        QVERIFY2(ledger.perform("planIncome", {{"month", ledger.month()}, {"planId", travelPlan},
+            {"name", "Freelance trip income"}, {"amount", "650"}, {"due", ledger.month() + "-06"}}), qPrintable(ledger.error()));
+        const auto incomeEntry = ledger.snapshot().toMap().value("plans").toList().last().toMap().value("income").toList().last().toMap().value("id").toString();
         const auto choiceIndex = [&](const QString &name, const QString &value) {
             int index = -1;
             if (auto *choice = item(window->contentItem(), name))
@@ -918,6 +944,26 @@ private slots:
         const auto linked = ledger.snapshot().toMap().value("transactions").toList().last().toMap();
         QCOMPARE(linked.value("plan").toString(), carId);
         QCOMPARE(linked.value("description").toString(), QStringLiteral("test info"));
+
+        clickNamed("groupAction_transaction");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        choose("financeChoice_type", "Income");
+        QVERIFY(!visibleItem("financeChoice_plan"));
+        QCOMPARE(choiceIndex("financeChoice_planGroup", monthPlan), -1);
+        choose("financeChoice_planGroup", travelPlan);
+        QCOMPARE(choiceIndex("financeChoice_plan", travelExpense), -1);
+        choose("financeChoice_plan", incomeEntry);
+        QCOMPARE(item(window->contentItem(), "financeField_name")->property("text").toString(), QStringLiteral("Freelance trip income"));
+        QCOMPARE(item(window->contentItem(), "financeField_amount")->property("text").toString(), QStringLiteral("650.00"));
+        QCOMPARE(item(window->contentItem(), "financeField_date")->property("text").toString(), ledger.month() + "-06");
+        choose("financeChoice_account", commitmentFields.value("account").toString());
+        clickNamed("saveFinanceEditor");
+        QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        const auto incomeReceipt = ledger.snapshot().toMap().value("transactions").toList().last().toMap();
+        QCOMPARE(incomeReceipt.value("incomePlan").toString(), incomeEntry);
+        QVERIFY(incomeReceipt.value("plan").toString().isEmpty());
+
         clickRowMenu(firstTransaction, "transaction");
         QTRY_VERIFY(editor->property("opened").toBool());
         auto *transactionDate = item(window->contentItem(), "financeField_date");
@@ -948,7 +994,7 @@ private slots:
         clickRowMenu(firstTransaction, "deleteTableRecord");
         confirmRemoval();
         QVERIFY(!item(window->contentItem(), "rowOptions_" + firstTransaction));
-        QVERIFY2(ledger.perform("deleteTransactions", {{"ids", QVariantList{linked.value("id")}}}), qPrintable(ledger.error()));
+        QVERIFY2(ledger.perform("deleteTransactions", {{"ids", QVariantList{linked.value("id"), incomeReceipt.value("id")}}}), qPrintable(ledger.error()));
         QVERIFY2(ledger.perform("deletePlan", {{"month", ledger.month()}, {"planId", travelPlan}}), qPrintable(ledger.error()));
 
         clickNamed("nav_accounts");

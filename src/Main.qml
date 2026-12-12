@@ -151,8 +151,14 @@ ApplicationWindow {
         return ""
     }
     function fieldOptions(field, values) {
-        if (field.expensePicker)
-            return field.options.filter(option => !option.value || option.planId === values.planGroup)
+        const linkKind = values.type === "Income" ? "income" : "expense"
+        if (field.planSelector === "group")
+            return field.options.filter(option => !option.value || option[linkKind])
+        if (field.planSelector === "entry") {
+            const prompt = values.type === "Income" ? qsTr("Choose an income entry") : qsTr("Choose an expense")
+            return [{ value: "", label: prompt }].concat(
+                field.options.filter(option => option.planId === values.planGroup && option.kind === linkKind))
+        }
         const type = categoryTypeFor(field, values)
         return type ? field.options.filter(option => !option.value || option.categoryType === type) : field.options
     }
@@ -178,11 +184,12 @@ ApplicationWindow {
         }
         quickCategoryDialog.accept()
     }
-    function fillPlannedPayment(values, expense) {
-        const payment = workspace.form("paymentDefaults", expense, values.account || "")
+    function fillPlannedPayment(values, entry) {
+        const kind = values.type === "Income" ? "incomeDefaults" : "paymentDefaults"
+        const payment = workspace.form(kind, entry, values.account || "")
         if (!payment.defaults)
             return
-        const notes = values.notes || payment.defaults.notes
+        const notes = values.notes || payment.defaults.notes || ""
         Object.assign(values, payment.defaults, { notes: notes })
         let changedOptions = false
         const fields = editorData.fields.map(field => {
@@ -205,7 +212,8 @@ ApplicationWindow {
         if (editorData.action === "transaction") {
             if (key === "planGroup")
                 copy.plan = ""
-            if (key === "type" && !["Expense", "Repayment"].includes(value)) {
+            if (key === "type" && (!["Expense", "Repayment", "Income"].includes(value)
+                                   || (value === "Income") !== (fieldValues.type === "Income"))) {
                 copy.planGroup = ""
                 copy.plan = ""
             }
@@ -233,7 +241,8 @@ ApplicationWindow {
         return isApplicable(spec) && (!spec.advanced || showTransactionDetails)
     }
     function isApplicable(spec) {
-        if (spec.type === "hidden" || (spec.expensePicker && !fieldValues.planGroup))
+        if (spec.type === "hidden" || (spec.planSelector === "entry" && !fieldValues.planGroup)
+            || (spec.planSelector === "group" && fieldOptions(spec, fieldValues).length < 2))
             return false
         if (spec.visibility) {
             const parts = spec.visibility.split(":")
@@ -264,6 +273,10 @@ ApplicationWindow {
             }
         }
         if (editorData.action === "transaction") {
+            if (data.type === "Income") {
+                data.incomePlan = data.plan || ""
+                delete data.plan
+            }
             data.attachments = (data.removeAttachments ? [] : data.originalAttachments || []).concat(newAttachments)
             delete data.originalAttachments
         }
@@ -1244,6 +1257,8 @@ ApplicationWindow {
                                                || (modelData.key === "planGroup" && !win.fieldValues.planGroup) ? 2 : 1
                             visible: win.isVisible(modelData)
                             spacing: 0
+                            readonly property string label: modelData.planSelector === "entry" && win.fieldValues.type === "Income"
+                                                            ? qsTr("Planned income") : modelData.label
                             function focusControl() {
                                 if (fieldInput.visible)
                                     fieldInput.forceActiveFocus()
@@ -1257,7 +1272,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 PlainLabel {
                                     Layout.fillWidth: true
-                                    text: field.modelData.label
+                                    text: field.label
                                     wrapMode: Text.WordWrap
                                     color: appColors.muted
                                     font.pixelSize: 12
@@ -1300,7 +1315,7 @@ ApplicationWindow {
                                 objectName: "financeChoice_" + field.modelData.key
                                 visible: field.modelData.type === "selection"
                                 Layout.fillWidth: true
-                                Accessible.name: field.modelData.label
+                                Accessible.name: field.label
                                 readonly property var options: win.fieldOptions(field.modelData, win.fieldValues)
                                 model: options
                                 textRole: "label"

@@ -139,6 +139,23 @@ function monthTotals(s,m,cat='',acct='') {
 function expectedPlanIncome(plan) {
   return plan ? plan.salary+plan.additional+(plan.income||[]).reduce((total,entry)=>total+entry.amount,0) : 0;
 }
+function linkedIncome(s,through='9999-12-31'){
+  const received=new Map();
+  for(const t of s.transactions){
+    if(t.type==='Income'&&t.incomePlan&&t.date<=through)
+      received.set(t.incomePlan,(received.get(t.incomePlan)||0)+transactionBase(s,t));
+  }
+  return received;
+}
+function incomeProgress(p,receipts){
+  let received=0, remaining=p.salary+p.additional;
+  for(const entry of p.income||[]){
+    const amount=receipts.get(entry.id)||0;
+    received+=amount;
+    remaining+=Math.max(0,entry.amount-amount);
+  }
+  return {received,remaining};
+}
 function planMetrics(s,p,now=dayFor(s),actual=monthTotals(s,p?.month||financialMonth(now,s.settings.start))) {
   const month=p?.month||financialMonth(now,s.settings.start);
   const result={available:0,expected:0,projected:0,allocations:0,afterSavings:0,remainingAllocations:0,commitments:0,updated:0,actual:actual.expenses,
@@ -147,7 +164,10 @@ function planMetrics(s,p,now=dayFor(s),actual=monthTotals(s,p?.month||financialM
   const income=expectedPlanIncome(p);
   result.available=p.opening+income;
   const currentMonth=financialMonth(now,s.settings.start);
-  result.remainingIncome=month<currentMonth?0:Math.max(0,income-actual.income);
+  const receipts=p.income?.length?linkedIncome(s,month===currentMonth?now:undefined):new Map();
+  const linked=incomeProgress(p,receipts);
+  const unallocated=actual.rows.reduce((total,t)=>t.type==='Income'&&t.incomePlan?total-transactionBase(s,t):total,actual.income);
+  result.remainingIncome=month<currentMonth?0:Math.max(0,linked.remaining-unallocated);
   for(const x of p.items) {
     const tx=s.transactions.filter(t=>t.plan===x.id || (t.type==='Refund'&&get(s.transactions,t.refundOf)?.plan===x.id));
     const goal=get(s.goals,x.goal);
@@ -168,24 +188,27 @@ function planMetrics(s,p,now=dayFor(s),actual=monthTotals(s,p?.month||financialM
   }
   result.projected=result.available-result.expected;
   result.afterSavings=result.projected-result.allocations;
-  result.updated=(month===currentMonth?worth(s,now).available:month>currentMonth?p.opening:worth(s,now).available)+result.remainingIncome-result.commitments;
+  result.updated=(month===currentMonth?worth(s,now).available:month>currentMonth?p.opening+linked.received:worth(s,now).available)+result.remainingIncome-result.commitments;
   return result;
 }
 function monthPlanMetrics(s,m,plans,actual,now) {
   if(!plans.length)return planMetrics(s,null,now,actual);
   if(plans.length===1)return planMetrics(s,plans[0],now,actual);
-  const combined={month:m,opening:0,salary:0,additional:0,items:[]};
+  const combined={month:m,opening:0,salary:0,additional:0,income:[],items:[]};
   for(const plan of plans){
     combined.opening+=plan.opening;
-    combined.salary+=expectedPlanIncome(plan);
+    combined.salary+=plan.salary;
+    combined.additional+=plan.additional;
+    combined.income.push(...(plan.income||[]));
     combined.items.push(...plan.items);
   }
   return planMetrics(s,combined,now,actual);
 }
-function separatePlanMetrics(p,monthSummary,byId) {
-  const income=expectedPlanIncome(p);
-  const summary={available:p.opening+income,expected:0,allocations:0,actual:0,commitments:0,
-    remainingIncome:income,unplanned:monthSummary.unplanned,
+function separatePlanMetrics(p,monthSummary,byId,receipts) {
+  const income=expectedPlanIncome(p), linked=incomeProgress(p,receipts);
+  const summary={available:p.opening+income,forecastFunds:p.opening+linked.received+linked.remaining,
+    expected:0,allocations:0,actual:0,commitments:0,
+    remainingIncome:linked.remaining,unplanned:monthSummary.unplanned,
     items:p.items.map(item=>byId.get(item.id)),
     groups:Object.fromEntries(expenseTypes.map(type=>[type,{expected:0,actual:0}]))};
   for(const item of summary.items){
@@ -201,7 +224,7 @@ function separatePlanMetrics(p,monthSummary,byId) {
   }
   summary.projected=summary.available-summary.expected;
   summary.afterSavings=summary.projected-summary.allocations;
-  summary.updated=summary.available-summary.actual-summary.commitments;
+  summary.updated=summary.forecastFunds-summary.actual-summary.commitments;
   return summary;
 }
 function addDays(date,n){const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
@@ -288,6 +311,10 @@ function planned(s,k){
   const plan=s.plans.find(p=>!!get(p.items,k));
   return plan&&Object.assign({},get(plan.items,k),{month:plan.month,planId:plan.id});
 }
+function plannedIncome(s,k){
+  const plan=s.plans.find(p=>!!get(p.income||[],k));
+  return plan&&get(plan.income,k);
+}
 function findPlan(s,v,itemId=''){
   const month=monthKey(v.month);
   const candidates=plansFor(s,month).filter(p=>(!v.planId||p.id===v.planId)&&(!itemId||!!get(p.items,itemId)));
@@ -333,6 +360,7 @@ function tx(s,v,importNew=false) {
     const keptLink=current?.plan===v.plan&&current.type===kind;
     must(plan&&(!plan.cancelled||keptLink)&&plan.type!=='Savings'&&['Expense','Repayment'].includes(kind),'Choose an active expense to link this payment.');
   }
+  if(v.incomePlan)must(kind==='Income'&&plannedIncome(s,v.incomePlan),'Choose a planned income entry to link this income.');
   const source=v.refundOf?get(s.transactions,v.refundOf):null;
   if(v.refundOf) must(kind==='Refund'&&source?.type==='Expense'&&source.currency===a.currency,'Choose an original expense in the same currency.');
   if(source){
@@ -354,10 +382,12 @@ function tx(s,v,importNew=false) {
     must(typeof f.data==='string'&&/^[A-Za-z0-9+/=]+$/.test(f.data)&&f.data.length<=270000,'Attachments must be at most 200 KB each.');
     return {name:named(f.name),data:f.data};
   }):get(s.transactions,tId)?.attachments||[];
-  return {id:tId,name:named(v.name),type:kind,amount:qty,account:a.id,to:b?.id||'',received,
+  const record={id:tId,name:named(v.name),type:kind,amount:qty,account:a.id,to:b?.id||'',received,
     currency:a.currency,rate:baseRate(a.currency,s,v.rate),interest,date:d,time,
     category:source?.category||categoryFor(s,v.category,kind==='Income'?'Income':['Expense','Refund','Repayment'].includes(kind)?'Expense':null),
     description:text(v.description,1000),notes:text(v.notes,2000),tags:tags(v.tags),attachments,plan:plan?.id||'',refundOf:source?.id||'',loan,occurrence};
+  if(v.incomePlan)record.incomePlan=v.incomePlan;
+  return record;
 }
 function saveTransaction(s,v,importNew=false){
   const next=tx(s,v,importNew);
@@ -535,6 +565,8 @@ function apply(s, action, v={}) {
       must(p.status==='Draft','Revise the finalized plan before deleting it.');
       const linked=linkedPlanItems(s);
       must(!p.items.some(item=>linked.has(item.id)),'Unlink recorded payments and contributions before deleting this plan.');
+      const receipts=linkedIncome(s);
+      must(!(p.income||[]).some(entry=>receipts.has(entry.id)),'Unlink recorded income before deleting this plan.');
       s.plans=s.plans.filter(plan=>plan!==p);
       break;
     }
@@ -558,6 +590,7 @@ function apply(s, action, v={}) {
       must(p.status==='Draft','Revise the finalized plan before editing.');
       const entries=p.income||[];
       must(get(entries,v.id),'This income entry no longer exists.');
+      must(!linkedIncome(s).has(v.id),'Unlink recorded income before deleting this entry.');
       p.income=entries.filter(entry=>entry.id!==v.id);
       break;
     }
