@@ -848,11 +848,76 @@ private slots:
         QTRY_VERIFY(!datePicker->property("visible").toBool());
         QVERIFY(fromField->property("text").toString().isEmpty());
 
+        const auto firstTransaction = ledger.view().value("transactions").toMap().value("rows").toList().first().toMap().value("id").toString();
+        const auto monthPlan = ledger.view().value("activePlanId").toString();
+        const auto household = ledger.snapshot().toMap().value("plans").toList().first().toMap();
+        const auto expenses = household.value("items").toList();
+        const auto carService = std::find_if(expenses.cbegin(), expenses.cend(), [](const QVariant &record) {
+            return record.toMap().value("name").toString() == QStringLiteral("Car service");
+        });
+        QVERIFY(carService != expenses.cend());
+        const auto commitmentFields = carService->toMap();
+        const auto carId = commitmentFields.value("id").toString();
+        QVERIFY2(ledger.perform("planCreate", {{"month", ledger.month()}, {"name", "Travel test"}}), qPrintable(ledger.error()));
+        const auto travelPlan = ledger.view().value("activePlanId").toString();
+        QVERIFY2(ledger.perform("planItem", {{"month", ledger.month()}, {"planId", travelPlan}, {"name", "Hotel test"},
+            {"type", "One-time"}, {"priority", "Important"}, {"expected", "300"}}), qPrintable(ledger.error()));
+        const auto travelExpense = ledger.snapshot().toMap().value("plans").toList().last().toMap().value("items").toList().last().toMap().value("id").toString();
+        const auto choiceIndex = [&](const QString &name, const QString &value) {
+            int index = -1;
+            if (auto *choice = item(window->contentItem(), name))
+                QMetaObject::invokeMethod(choice, "indexOfValue", Q_RETURN_ARG(int, index), Q_ARG(QVariant, QVariant(value)));
+            return index;
+        };
+        const auto choose = [&](const QString &name, const QString &value) {
+            auto *choice = item(window->contentItem(), name);
+            QVERIFY2(choice && choice->isVisible(), qPrintable(name));
+            const int index = choiceIndex(name, value);
+            QVERIFY2(index >= 0, qPrintable(name + " / " + value));
+            click(choice);
+            auto *popup = choice->property("popup").value<QObject *>();
+            QVERIFY(popup);
+            QTRY_VERIFY(popup->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Home);
+            for (int i = 0; i < index; ++i)
+                QTest::keyClick(window, Qt::Key_Down);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(choice->property("currentValue").toString(), value);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+        };
+
         clickNamed("groupAction_transaction");
         QTRY_VERIFY(editor->property("opened").toBool());
-        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(visibleItem("financeChoice_planGroup"));
+        QVERIFY(!visibleItem("financeChoice_plan"));
+        QVERIFY(!visibleItem("financeField_description"));
+        choose("financeChoice_planGroup", travelPlan);
+        QCOMPARE(choiceIndex("financeChoice_plan", carId), -1);
+        QVERIFY(choiceIndex("financeChoice_plan", travelExpense) > 0);
+        choose("financeChoice_planGroup", monthPlan);
+        QCOMPARE(choiceIndex("financeChoice_plan", travelExpense), -1);
+        choose("financeChoice_plan", carId);
+        QCOMPARE(item(window->contentItem(), "financeChoice_plan")->property("currentText").toString(),
+                 QStringLiteral("Car service · ") + commitmentFields.value("due").toString());
+        QCOMPARE(item(window->contentItem(), "financeField_name")->property("text").toString(), QStringLiteral("Car service"));
+        QCOMPARE(item(window->contentItem(), "financeField_amount")->property("text").toString(), QStringLiteral("18000.00"));
+        QCOMPARE(item(window->contentItem(), "financeField_date")->property("text").toString(), commitmentFields.value("due").toString());
+        QCOMPARE(item(window->contentItem(), "financeChoice_account")->property("currentValue"), commitmentFields.value("account"));
+        QCOMPARE(item(window->contentItem(), "financeChoice_category")->property("currentValue"), commitmentFields.value("category"));
+        clickNamed("transactionDetailsButton");
+        auto *description = item(window->contentItem(), "financeField_description");
+        QVERIFY(description && description->isVisible());
+        description->forceActiveFocus();
+        for (const char c : QByteArray("test info"))
+            QTest::keyClick(window, c);
+        clickNamed("transactionDetailsButton");
+        QVERIFY(!visibleItem("financeField_description"));
+        clickNamed("saveFinanceEditor");
+        QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
         QTRY_VERIFY(!editor->property("visible").toBool());
-        const auto firstTransaction = ledger.view().value("transactions").toMap().value("rows").toList().first().toMap().value("id").toString();
+        const auto linked = ledger.snapshot().toMap().value("transactions").toList().last().toMap();
+        QCOMPARE(linked.value("plan").toString(), carId);
+        QCOMPARE(linked.value("description").toString(), QStringLiteral("test info"));
         clickRowMenu(firstTransaction, "transaction");
         QTRY_VERIFY(editor->property("opened").toBool());
         auto *transactionDate = item(window->contentItem(), "financeField_date");
@@ -883,6 +948,8 @@ private slots:
         clickRowMenu(firstTransaction, "deleteTableRecord");
         confirmRemoval();
         QVERIFY(!item(window->contentItem(), "rowOptions_" + firstTransaction));
+        QVERIFY2(ledger.perform("deleteTransactions", {{"ids", QVariantList{linked.value("id")}}}), qPrintable(ledger.error()));
+        QVERIFY2(ledger.perform("deletePlan", {{"month", ledger.month()}, {"planId", travelPlan}}), qPrintable(ledger.error()));
 
         clickNamed("nav_accounts");
         clickNamed("groupAction_account");

@@ -328,7 +328,11 @@ function tx(s,v,importNew=false) {
   const d=date(v.date);
   must((!a.opened||d>=a.opened)&&(!b?.opened||d>=b.opened),'The transaction date is earlier than the account opening date.');
   const plan=v.plan?planned(s,v.plan):null;
-  if(v.plan) must(plan&&!plan.cancelled&&plan.type!=='Savings'&&['Expense','Repayment'].includes(kind),'Choose an active expense to link this payment.');
+  if(v.plan) {
+    const current=get(s.transactions,tId);
+    const keptLink=current?.plan===v.plan&&current.type===kind;
+    must(plan&&(!plan.cancelled||keptLink)&&plan.type!=='Savings'&&['Expense','Repayment'].includes(kind),'Choose an active expense to link this payment.');
+  }
   const source=v.refundOf?get(s.transactions,v.refundOf):null;
   if(v.refundOf) must(kind==='Refund'&&source?.type==='Expense'&&source.currency===a.currency,'Choose an original expense in the same currency.');
   if(source){

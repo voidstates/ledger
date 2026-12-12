@@ -65,6 +65,7 @@ ApplicationWindow {
     property var fieldValues: ({})
     property bool dirty: false
     property var newAttachments: []
+    property bool showTransactionDetails: false
     property var forecastPreview: []
     property bool allowClose: false
     property var pendingAction: null
@@ -134,6 +135,7 @@ ApplicationWindow {
         fieldValues = values
         editorData = result
         newAttachments = []
+        showTransactionDetails = false
         forecastPreview = editorData.action === "planUpdate" ? workspace.previewFunds(fieldValues) : []
         dirty = false
         editDialog.open()
@@ -149,6 +151,8 @@ ApplicationWindow {
         return ""
     }
     function fieldOptions(field, values) {
+        if (field.expensePicker)
+            return field.options.filter(option => !option.value || option.planId === values.planGroup)
         const type = categoryTypeFor(field, values)
         return type ? field.options.filter(option => !option.value || option.categoryType === type) : field.options
     }
@@ -174,9 +178,48 @@ ApplicationWindow {
         }
         quickCategoryDialog.accept()
     }
+    function fillPlannedPayment(values, expense) {
+        const payment = workspace.form("paymentDefaults", expense, values.account || "")
+        if (!payment.defaults)
+            return
+        const notes = values.notes || payment.defaults.notes
+        Object.assign(values, payment.defaults, { notes: notes })
+        let changedOptions = false
+        const fields = editorData.fields.map(field => {
+            const source = field.key === "category" ? payment.categories
+                         : ["account", "to"].includes(field.key) ? payment.accounts : null
+            if (!source)
+                return field
+            const missing = source.filter(option => !field.options.some(existing => existing.value === option.value))
+            if (!missing.length)
+                return field
+            changedOptions = true
+            return Object.assign({}, field, { options: field.options.concat(missing) })
+        })
+        if (changedOptions)
+            editorData = Object.assign({}, editorData, { fields: fields })
+    }
     function setField(key, value) {
         const copy = Object.assign({}, fieldValues)
         copy[key] = value
+        if (editorData.action === "transaction") {
+            if (key === "planGroup")
+                copy.plan = ""
+            if (key === "type" && !["Expense", "Repayment"].includes(value)) {
+                copy.planGroup = ""
+                copy.plan = ""
+            }
+            if (key === "plan" && value && !copy.id)
+                fillPlannedPayment(copy, value)
+            if (key === "account" && copy.plan && !copy.id) {
+                const accounts = editorData.fields.find(field => field.key === "account")?.options || []
+                const oldAccount = accounts.find(option => option.value === fieldValues.account)
+                const newAccount = accounts.find(option => option.value === value)
+                if ((oldAccount?.currency || model.currency) !== (newAccount?.currency || model.currency))
+                    copy.amount = ""
+                copy.rate = String((newAccount?.rate || 1000000) / 1000000)
+            }
+        }
         for (const field of editorData.fields) {
             if (field.categoryScope && copy[field.key] && !fieldOptions(field, copy).some(option => option.value === copy[field.key]))
                 copy[field.key] = ""
@@ -187,7 +230,10 @@ ApplicationWindow {
         dirty = true
     }
     function isVisible(spec) {
-        if (spec.type === "hidden")
+        return isApplicable(spec) && (!spec.advanced || showTransactionDetails)
+    }
+    function isApplicable(spec) {
+        if (spec.type === "hidden" || (spec.expensePicker && !fieldValues.planGroup))
             return false
         if (spec.visibility) {
             const parts = spec.visibility.split(":")
@@ -210,7 +256,7 @@ ApplicationWindow {
     function saveEditor() {
         const data = {}
         for (const f of editorData.fields) {
-            if (isVisible(f) || f.type === "hidden")
+            if (!f.transient && (isApplicable(f) || f.type === "hidden"))
                 data[f.key] = fieldValues[f.key]
             if (f.required && isVisible(f) && !String(fieldValues[f.key]).trim()) {
                 success(qsTr("Complete all required fields."))
@@ -1144,7 +1190,10 @@ ApplicationWindow {
         objectName: "financeEditor"
         width: Math.min(["category", "tag", "planCreate", "planIncome"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
         height: Math.min(win.editorData.action === "tag" ? 230 : ["planCreate", "planIncome"].includes(win.editorData.action) ? 300
-                       : win.editorData.action === "category" ? 405 : 695, win.height - 85)
+                       : win.editorData.action === "category" ? 405
+                       : win.editorData.action === "transaction" && !win.showTransactionDetails
+                           ? (["Repayment", "Transfer"].includes(win.fieldValues.type) ? 530 : 445)
+                           : 695, win.height - 85)
         title: win.editorData.action === "tag" ? (win.fieldValues.previous ? qsTr("Edit tag") : qsTr("Add tag"))
              : win.editorData.action === "planIncome" ? (win.fieldValues.id ? qsTr("Edit income") : qsTr("Add income"))
              : win.editorData.title || ""
@@ -1191,7 +1240,8 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             Layout.minimumWidth: 0
-                            Layout.columnSpan: modelData.type === "notes" || modelData.type === "check" ? 2 : 1
+                            Layout.columnSpan: modelData.type === "notes" || modelData.type === "check"
+                                               || (modelData.key === "planGroup" && !win.fieldValues.planGroup) ? 2 : 1
                             visible: win.isVisible(modelData)
                             spacing: 0
                             function focusControl() {
@@ -1296,9 +1346,15 @@ ApplicationWindow {
                     }
                 }
             }
+            ActionButton {
+                visible: win.editorData.action === "transaction"
+                objectName: "transactionDetailsButton"
+                text: win.showTransactionDetails ? qsTr("Hide details") : qsTr("More details")
+                onClicked: win.showTransactionDetails = !win.showTransactionDetails
+            }
             RowLayout {
                 Layout.fillWidth: true
-                visible: win.editorData.action === "transaction"
+                visible: win.editorData.action === "transaction" && win.showTransactionDetails
                 PlainLabel {
                     Layout.fillWidth: true
                     text: qsTr("Attachments: %1").arg((win.fieldValues.removeAttachments ? 0 : (win.fieldValues.originalAttachments || []).length) + win.newAttachments.length)
@@ -1314,6 +1370,7 @@ ApplicationWindow {
                     onClicked: attachments.open()
                     Menu {
                         id: attachments
+                        implicitWidth: 216
                         y: attachmentButton.height
                         background: LedgerFrame { colors: appColors }
                         Instantiator {

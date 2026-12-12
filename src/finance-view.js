@@ -100,7 +100,7 @@ const categoryOption = (s, category, markArchived=false) => {
 };
 const categoryOptions = (s,type='',keep='',blank='Uncategorized',includeArchived=false) => [option('',blank),
   ...s.categories.filter(c=>(includeArchived||!c.archived||c.id===keep)&&(!type||c.type===type)).map(c=>categoryOption(s,c,includeArchived))];
-const accountOptions = (s,keep='',blank='No account') => [option('',blank),...s.accounts.filter(a=>!a.archived||a.id===keep).map(a=>Object.assign(option(a.id,a.name+' · '+a.currency),{currency:a.currency}))];
+const accountOptions = (s,keep='',blank='No account') => [option('',blank),...s.accounts.filter(a=>!a.archived||a.id===keep).map(a=>Object.assign(option(a.id,a.name+' · '+a.currency),{currency:a.currency,rate:a.rate}))];
 const planOptions = (s,goal='') => [option('','No link'),...s.plans.flatMap(p=>p.items.filter(x=>!x.cancelled&&(goal?x.goal===goal:x.type!=='Savings')).map(x=>option(x.id,p.month+' · '+p.name+' · '+x.name)))];
 const categoryNameNative = s => String(s||'').trim().replace(/\s+/g,' ');
 function migrateLegacy(old){
@@ -396,22 +396,56 @@ const dateField = (label,key,value,required=false) => line(label,key,value,'date
 const remove = (table,id) => id?{action:'delete',data:{table,id}}:null;
 const colorsList=choices(options.colors), iconsList=choices(options.icons);
 const editing = (title,action,fields,destructive=null,detail='',label='Save') => ({title,action,fields,destructive,detail,label});
+function paymentDraft(s,item,paymentDate,fallbackAccount=''){
+  if(!item||item.cancelled||item.type==='Savings')return null;
+  const c=s.settings.currency;
+  const loan=s.loans.find(l=>l.rule&&l.rule===item.rule&&l.account);
+  const account=get(s.accounts,item.account)||get(s.accounts,fallbackAccount);
+  const remaining=planMetrics(s,planFor(s,item.month,item.planId)).items.find(i=>i.id===item.id).remaining;
+  return {name:item.name,type:loan?'Repayment':'Expense',plan:item.id,account:account?.id||'',category:item.category,
+    date:paymentDate,to:loan?.account||'',loan:loan?.id||'',notes:item.notes||'',rate:account?.rate,
+    amount:(!account||account.currency===c)&&remaining>0?remaining:undefined};
+}
+function transactionPlanFields(s,itemId){
+  const visibility='type:Expense|Repayment';
+  const plans=[...s.plans].sort((a,b)=>b.month.localeCompare(a.month)||a.name.localeCompare(b.name));
+  const months=[option('','No link')], expenses=[option('','Choose an expense')];
+  let selected='';
+  for(const plan of plans){
+    const items=plan.items.filter(item=>item.type!=='Savings'&&(!item.cancelled||item.id===itemId));
+    if(!items.length)continue;
+    months.push(option(plan.id,native.monthLabel(plan.month,s.settings.locale)+' · '+plan.name));
+    for(const item of items){
+      if(item.id===itemId)selected=plan.id;
+      expenses.push(Object.assign(option(item.id,item.due?item.name+' · '+item.due:item.name),{planId:plan.id}));
+    }
+  }
+  if(months.length===1)return [];
+  return [Object.assign(pickField('Monthly plan','planGroup',selected,months,visibility),{transient:true}),
+    Object.assign(pickField('Planned expense','plan',itemId,expenses,visibility),{expensePicker:true,required:true})];
+}
 function editor(s,m,kind,k,preset,selected=''){
   const c=s.settings.currency, today=dayFor(s), p=planFor(s,m,selected)||planFor(s,m);
   const pitem=()=>planned(s,k);
   let x;
+  if(kind==='paymentDefaults'){
+    const item=pitem();
+    const draft=paymentDraft(s,item,item?.due||today,preset);
+    if(!draft)return {};
+    draft.amount=rawFor(s,draft.amount);
+    draft.rate=draft.rate===undefined?'1':String(draft.rate/1000000);
+    return {defaults:draft,
+      accounts:accountOptions(s,draft.account).filter(o=>o.value && [draft.account,draft.to].includes(o.value)),
+      categories:categoryOptions(s,'Expense',draft.category).filter(o=>o.value&&o.value===draft.category)};
+  }
   if(kind==='transaction'||['pay','repay','adjust'].includes(kind)){
     if(!s.accounts.length)return {redirect:'account',detail:'Add an account before recording transactions.'};
     const stored=kind==='transaction'?get(s.transactions,k):null;
     x=stored||{type:preset||'Expense',date:today};
     if(kind==='adjust')x={type:'Adjustment',date:today,account:k,name:'Balance adjustment'};
     if(kind==='pay'){
-      const item=pitem();
-      if(!item)return {};
-      const remaining=planMetrics(s,planFor(s,item.month,item.planId)).items.find(i=>i.id===k).remaining;
-      const loan=s.loans.find(l=>l.rule&&l.rule===item.rule&&l.account);
-      x={name:item.name,type:loan?'Repayment':'Expense',plan:k,account:item.account,category:item.category,date:today,to:loan?.account,loan:loan?.id,
-         amount:!item.account||get(s.accounts,item.account)?.currency===c?remaining||undefined:undefined};
+      x=paymentDraft(s,pitem(),today);
+      if(!x)return {};
     }
     if(kind==='repay'){
       const l=get(s.loans,k);if(!l?.account)return {};
@@ -422,20 +456,21 @@ function editor(s,m,kind,k,preset,selected=''){
     return editing(stored?'Edit transaction':'Add transaction','transaction',[
       hidden('id',stored?.id),hidden('occurrence',x.occurrence),hidden('originalAttachments',stored?.attachments||[]),
       line('Name','name',x.name,'text',[],'',true),pickField('Type','type',x.type,choices(types)),
-      pickField('Account','account',x.account,accountOptions(s,x.account,'Choose an account')),amountField(s,'Amount in the selected account currency','amount',x.amount,currency),
+      ...transactionPlanFields(s,x.plan),
+      pickField('Account','account',x.account,accountOptions(s,x.account,'Choose an account')),amountField(s,'Amount','amount',x.amount,currency),
       pickField('Receiving account','to',x.to,accountOptions(s,x.to,'Choose an account'),'type:Transfer|Repayment'),
       Object.assign(amountField(s,'Receiving amount','received',x.received,toCurrency,'type:Transfer'),{currencyScope:'destination'}),
       amountField(s,'Interest portion','interest',x.interest,currency,'type:Repayment'),
       pickField('Loan','loan',x.loan,[option('','Choose a loan'),...s.loans.map(l=>option(l.id,l.name))],'type:Repayment'),
       Object.assign(line('Recorded exchange rate to '+c,'rate',x.rate===undefined?'1':String(x.rate/1000000),'amount'),{currencyScope:'source'}),
-      dateField('Date','date',x.date,true),line('Time (HH:MM)','time',x.time),
-      typedCategoryField('Category or subcategory','category',x.category,categoryOptions(s,'',x.category),'transaction'),
-      pickField('Planned expense','plan',x.plan,planOptions(s),'type:Expense|Repayment'),
+      dateField('Date','date',x.date,true),
+      typedCategoryField('Category','category',x.category,categoryOptions(s,'',x.category),'transaction'),
       pickField('Original expense','refundOf',x.refundOf,[option('','No link'),...s.transactions.filter(t=>t.type==='Expense'&&t.id!==k).map(t=>option(t.id,t.name+' · '+t.date))],'type:Refund'),
-      line('Tags (comma-separated)','tags',x.tags?.join(', ')),line('Description','description',x.description),line('Notes','notes',x.notes,'notes'),
-      ...(x.attachments?.length?[checkField('Remove existing attachments','removeAttachments',false)]:[])
-    ],stored?{action:'deleteTransactions',data:{ids:[k]}}:null,
-    'Use a positive amount for payments and refunds. Transfers and loan principal are excluded from income and expense totals.');
+      ...[line('Time (HH:MM)','time',x.time),line('Tags (comma-separated)','tags',x.tags?.join(', ')),
+        line('Description','description',x.description),line('Notes','notes',x.notes,'notes'),
+        ...(x.attachments?.length?[checkField('Remove existing attachments','removeAttachments',false)]:[])
+      ].map(field=>Object.assign(field,{advanced:true}))
+    ],stored?{action:'deleteTransactions',data:{ids:[k]}}:null);
 
   }
   if(kind==='account'){
