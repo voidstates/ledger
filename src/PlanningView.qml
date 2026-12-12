@@ -13,15 +13,45 @@ ColumnLayout {
     readonly property bool wide: width >= 790
     readonly property var cards: model.planCards || []
     readonly property string selectedPlanId: model.activePlanId || ""
+    property string openedPlanId: ""
+    readonly property bool detailsOpen: openedPlanId !== "" && openedPlanId === selectedPlanId
     property bool showDetails: false
     property string activeSection: "Fixed"
     signal monthRequested()
+    signal planNavigation()
     signal sectionFocused(real position)
     signal editRequested(string kind, string record, string preset)
     signal mutationRequested(string name, var data)
     signal operationRequested(var operation)
 
     spacing: 14
+
+    onSelectedPlanIdChanged: {
+        if (openedPlanId && openedPlanId !== selectedPlanId)
+            closePlan()
+    }
+    onVisibleChanged: {
+        if (!visible && openedPlanId)
+            closePlan()
+    }
+
+    function openPlan(planId) {
+        workspace.selectPlan(planId)
+        if (selectedPlanId !== planId)
+            return
+        activeSection = "Fixed"
+        showDetails = false
+        openedPlanId = planId
+        planNavigation()
+        backButton.forceActiveFocus()
+    }
+
+    function closePlan() {
+        openedPlanId = ""
+        planNavigation()
+        if (visible)
+            createPlanButton.forceActiveFocus()
+    }
 
     function selectRelative(step) {
         const sections = (model.planGroups || []).filter(section => section.kind !== "Savings" || section.rows.length)
@@ -68,6 +98,7 @@ ColumnLayout {
     }
 
     GridLayout {
+        visible: !view.detailsOpen
         Layout.fillWidth: true
         columns: 1
         rowSpacing: 9
@@ -109,6 +140,7 @@ ColumnLayout {
                 color: view.colors.muted
             }
             PlanButton {
+                id: createPlanButton
                 objectName: "addMonthlyPlan"
                 enabled: workspace.ready
                 emphasized: true
@@ -124,7 +156,7 @@ ColumnLayout {
     }
 
     GridLayout {
-        visible: view.cards.length > 0
+        visible: !view.detailsOpen && view.cards.length > 0
         Layout.fillWidth: true
         columns: view.width >= 900 ? 3 : view.width >= 480 ? 2 : 1
         columnSpacing: 10
@@ -135,19 +167,17 @@ ColumnLayout {
             delegate: Button {
                 id: planCard
                 required property var modelData
-                readonly property bool selected: modelData.id === view.selectedPlanId
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.minimumWidth: 0
                 objectName: "planCard_" + modelData.id
                 padding: 12
                 text: modelData.name
-                Accessible.description: selected ? qsTr("Selected plan") : ""
-                onClicked: workspace.selectPlan(modelData.id)
+                onClicked: view.openPlan(modelData.id)
 
                 background: Frame {
-                    emphasized: planCard.selected || planCard.activeFocus
-                    color: planCard.hovered || planCard.selected ? view.colors.hover : view.colors.canvas
+                    emphasized: planCard.activeFocus
+                    color: planCard.hovered ? view.colors.hover : view.colors.canvas
                 }
                 contentItem: ColumnLayout {
                     spacing: 5
@@ -156,7 +186,6 @@ ColumnLayout {
                         Mono {
                             Layout.fillWidth: true
                             text: planCard.modelData.name
-                            color: planCard.selected ? view.colors.accent : view.colors.ink
                             font.bold: true
                             elide: Text.ElideRight
                             ToolTip.visible: truncated && planCard.hovered
@@ -206,8 +235,34 @@ ColumnLayout {
         }
     }
 
+    ColumnLayout {
+        visible: view.detailsOpen
+        Layout.fillWidth: true
+        spacing: 8
+        PlanButton {
+            id: backButton
+            objectName: "backToPlanCards"
+            text: qsTr("Back to plans")
+            onClicked: view.closePlan()
+        }
+        Mono {
+            objectName: "planDetailsHeading"
+            Layout.fillWidth: true
+            text: view.cards.find(card => card.id === view.openedPlanId)?.name || ""
+            elide: Text.ElideRight
+            font.pixelSize: 25
+            font.bold: true
+            Accessible.role: Accessible.Heading
+        }
+        Mono {
+            Layout.fillWidth: true
+            text: view.model.monthLabel || ""
+            color: view.colors.muted
+        }
+    }
+
     Flow {
-        visible: view.cards.length > 0
+        visible: view.detailsOpen
         Layout.fillWidth: true
         spacing: 8
         PlanButton {
@@ -286,7 +341,7 @@ ColumnLayout {
         columns: view.width >= 920 ? 4 : 2
         rowSpacing: 17
         columnSpacing: 12
-        visible: !!view.model.hasPlan
+        visible: view.detailsOpen
 
         Repeater {
             model: [
@@ -333,7 +388,9 @@ ColumnLayout {
 
     Repeater {
         id: sectionsRepeater
-        model: (view.model.planGroups || []).filter(section => section.kind !== "Savings" || section.rows.length)
+        model: view.detailsOpen
+            ? (view.model.planGroups || []).filter(section => section.kind !== "Savings" || section.rows.length)
+            : []
         delegate: Frame {
             id: section
             required property var modelData
@@ -522,7 +579,7 @@ ColumnLayout {
     }
 
     Mono {
-        visible: !!view.model.hasPlan
+        visible: view.detailsOpen
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         font.pixelSize: 13
@@ -536,13 +593,13 @@ ColumnLayout {
     }
 
     FinanceCards {
-        visible: view.showDetails && !!view.model.hasPlan
+        visible: view.detailsOpen && view.showDetails
         Layout.fillWidth: true
         metrics: view.model.comparisons || []
         colors: view.colors
     }
     FinanceTable {
-        visible: view.showDetails && !!view.model.hasPlan
+        visible: view.detailsOpen && view.showDetails
         Layout.fillWidth: true
         group: view.model.planUpcoming || ({})
         colors: view.colors

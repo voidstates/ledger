@@ -528,15 +528,36 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
+        const auto click = [window](QQuickItem *control) {
+            const auto center = control->mapToScene({control->width() / 2, control->height() / 2});
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+        };
+        const auto clickNamed = [&](const QString &name) {
+            auto *button = item(window->contentItem(), name);
+            QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(name));
+            click(button);
+        };
+        const auto visibleItem = [window](const QString &name) {
+            auto *control = item(window->contentItem(), name);
+            return control && control->isVisible();
+        };
         auto *heading=item(window->contentItem(),"pageHeading");
         QVERIFY(heading);
         QTest::keyClick(window,Qt::Key_P,Qt::ControlModifier);
         QTRY_COMPARE(heading->property("text").toString(), QString("Monthly Planning"));
         const auto month = ledger.month();
+        QVERIFY(!visibleItem("planDetailsHeading"));
+        QVERIFY(!visibleItem("addPlanExpense"));
         QTest::keyClick(window, Qt::Key_BracketRight);
         QTRY_VERIFY(ledger.month() != month);
         QTest::keyClick(window, Qt::Key_BracketLeft);
         QTRY_COMPARE(ledger.month(), month);
+        const auto samplePlanCard = "planCard_" + ledger.view().value("activePlanId").toString();
+        QVERIFY(visibleItem(samplePlanCard));
+        QVERIFY(!visibleItem("planDetailsHeading"));
+        clickNamed(samplePlanCard);
+        QTRY_VERIFY(visibleItem("planDetailsHeading"));
+        QVERIFY(!visibleItem(samplePlanCard));
         auto *expected = item(window->contentItem(), "planExpectedField");
         QVERIFY(expected && expected->isVisible());
         expected->forceActiveFocus();
@@ -570,15 +591,6 @@ private slots:
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
             QTRY_COMPARE(heading->property("text").toString(), title);
         }
-        const auto click = [window](QQuickItem *control) {
-            const auto center = control->mapToScene({control->width() / 2, control->height() / 2});
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
-        };
-        const auto clickNamed = [&](const QString &name) {
-            auto *button = item(window->contentItem(), name);
-            QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(name));
-            click(button);
-        };
         const auto clickMenu = [&](const QString &buttonName, const QString &menuName, const QString &actionName) {
             auto *button = item(window->contentItem(), buttonName);
             QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(buttonName));
@@ -798,6 +810,9 @@ private slots:
         QVERIFY(!item(window->contentItem(), "rowOptions_" + createdAccount));
 
         clickNamed("nav_planning");
+        QVERIFY(!visibleItem("planDetailsHeading"));
+        clickNamed(samplePlanCard);
+        QTRY_VERIFY(visibleItem("planDetailsHeading"));
         clickPlanMenu("editMonthlyPlan");
         QTRY_VERIFY(editor->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
@@ -811,17 +826,27 @@ private slots:
         changeName("qa first plan");
         QTRY_VERIFY(ledger.view().value("hasPlan").toBool());
         const auto firstPlan = ledger.view().value("activePlanId").toString();
-        QVERIFY(item(window->contentItem(), "planCard_" + firstPlan));
+        QVERIFY(visibleItem("planCard_" + firstPlan));
+        QVERIFY(!visibleItem("planDetailsHeading"));
         clickNamed("addMonthlyPlan");
         QTRY_VERIFY(editor->property("opened").toBool());
         changeName("qa second plan");
         const auto secondPlan = ledger.view().value("activePlanId").toString();
         QVERIFY(secondPlan != firstPlan);
         QCOMPARE(ledger.view().value("planCards").toList().size(), 2);
+        QVERIFY(!visibleItem("planDetailsHeading"));
         clickNamed("planCard_" + secondPlan);
         QCOMPARE(ledger.view().value("activePlanId").toString(), secondPlan);
+        QVERIFY(visibleItem("planDetailsHeading"));
+        QVERIFY(!visibleItem("planCard_" + firstPlan));
+        clickNamed("backToPlanCards");
+        QVERIFY(visibleItem("planCard_" + firstPlan));
+        QVERIFY(!visibleItem("planDetailsHeading"));
         clickNamed("planCard_" + firstPlan);
         QCOMPARE(ledger.view().value("activePlanId").toString(), firstPlan);
+        auto *planHeading = item(window->contentItem(), "planDetailsHeading");
+        QVERIFY(planHeading && planHeading->isVisible());
+        QCOMPARE(planHeading->property("text").toString(), QStringLiteral("qa first plan"));
         auto *addExpense = item(window->contentItem(), "addPlanExpense");
         QVERIFY(addExpense);
         addExpense->parentItem()->ensurePolished();
@@ -849,6 +874,8 @@ private slots:
         confirmRemoval();
         QCOMPARE(ledger.view().value("activePlanId").toString(), secondPlan);
         QCOMPARE(ledger.view().value("planCards").toList().size(), 1);
+        QVERIFY(!visibleItem("planDetailsHeading"));
+        QVERIFY(visibleItem("planCard_" + secondPlan));
         QVERIFY(!item(window->contentItem(), "planCard_" + firstPlan));
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

@@ -426,11 +426,11 @@ ApplicationWindow {
     }
     Timer { id: feedbackTimer; interval: 4200; onTriggered: win.feedback = "" }
     Shortcut { sequence: "Ctrl+N"; enabled: !win.inDialog; onActivated: win.openEditor("transaction", "", "") }
-    Shortcut { sequence: "Ctrl+I"; enabled: !win.inDialog && win.page === "planning" && !!win.model.canEdit; onActivated: win.openEditor("item", "", "Fixed") }
+    Shortcut { sequence: "Ctrl+I"; enabled: !win.inDialog && win.planningPage && planner.detailsOpen && !!win.model.canEdit; onActivated: win.openEditor("item", "", "Fixed") }
     Shortcut { sequence: "["; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: workspace.shiftMonth(-1) }
     Shortcut { sequence: "]"; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: workspace.shiftMonth(1) }
-    Shortcut { sequence: "J"; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: planner.selectRelative(1) }
-    Shortcut { sequence: "K"; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: planner.selectRelative(-1) }
+    Shortcut { sequence: "J"; enabled: win.planningPage && planner.detailsOpen && !win.inDialog && !win.textInputFocused; onActivated: planner.selectRelative(1) }
+    Shortcut { sequence: "K"; enabled: win.planningPage && planner.detailsOpen && !win.inDialog && !win.textInputFocused; onActivated: planner.selectRelative(-1) }
     Shortcut {
         sequence: "Ctrl+Shift+C"
         enabled: workspace.ready && !win.inDialog
@@ -645,8 +645,10 @@ ApplicationWindow {
                         bottomPadding: 4
                         color: appColors.muted
                         font.pixelSize: 12
-                        text: win.planningPage ? qsTr("Ctrl+N  new transaction\nJ / K   move between sections\n[ / ]   change month")
-                                              : qsTr("Ctrl+N  new transaction\nCtrl+P  monthly planning\nF1      shortcuts")
+                        text: win.planningPage
+                              ? planner.detailsOpen ? qsTr("Ctrl+N  new transaction\nJ / K   move between sections\n[ / ]   change month")
+                                                    : qsTr("Ctrl+N  new transaction\n[ / ]   change month")
+                              : qsTr("Ctrl+N  new transaction\nCtrl+P  monthly planning\nF1      shortcuts")
                         wrapMode: Text.WordWrap
                     }
                     ActionButton {
@@ -822,6 +824,7 @@ ApplicationWindow {
                             onEditRequested: (kind, record, preset) => win.openEditor(kind, record, preset)
                             onMutationRequested: (name, data) => win.execute(name, data)
                             onOperationRequested: operation => win.action(operation)
+                            onPlanNavigation: scroller.contentItem.contentY = scroller.contentItem.originY
                             onSectionFocused: position => {
                                 const flick = scroller.contentItem
                                 if (position < flick.contentY || position + 90 > flick.contentY + flick.height)
