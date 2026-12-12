@@ -9,9 +9,11 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QLockFile>
+#include <QtNumeric>
 #include <QSaveFile>
 #include <QTimeZone>
 #include <QUuid>
+#include <limits>
 
 namespace {
 constexpr qsizetype MaxSize = 8 * 1024 * 1024;
@@ -249,7 +251,7 @@ QString Workspace::today(const QString &timezone) const {
 QString Workspace::money(qint64 n, const QString &currency, int units, const QString &locale) const {
     const auto l = locale.isEmpty() ? QLocale() : QLocale(locale);
     const qint64 scale = units == 3 ? 1000 : units == 2 ? 100 : 1;
-    const auto value = static_cast<qulonglong>(n < 0 ? -n : n);
+    const auto value = n < 0 ? 0ULL - static_cast<qulonglong>(n) : static_cast<qulonglong>(n);
     QString result = l.toString(value / scale);
     if (units)
         result += l.decimalPoint() + l.toString(value % scale).rightJustified(units, l.zeroDigit().at(0));
@@ -266,11 +268,24 @@ bool Workspace::validPreferences(const QString &locale, const QString &timezone)
 }
 
 qint64 Workspace::convert(qint64 n, qint64 rate, int sourceUnits, int baseUnits) const {
-    const auto scale = [](int precision) -> qint64 { return precision == 3 ? 1000 : precision == 2 ? 100 : 1; };
-    using Wide = __int128;
-    const Wide numerator = static_cast<Wide>(n < 0 ? -n : n) * rate * scale(baseUnits);
-    const Wide denominator = 1000000 * scale(sourceUnits);
-    return static_cast<qint64>((n < 0 ? -1 : 1) * ((numerator + denominator / 2) / denominator));
+    const auto scale = [](int precision) -> quint64 { return precision == 3 ? 1000 : precision == 2 ? 100 : 1; };
+    const quint64 denominator = 1000000 * scale(sourceUnits) / scale(baseUnits);
+    const quint64 magnitude = n < 0 ? 0ULL - static_cast<quint64>(n) : static_cast<quint64>(n);
+    if (rate <= 0)
+        return 0;
+    const auto factor = static_cast<quint64>(rate);
+    const auto remainder = magnitude % denominator;
+    // Split both factors at the denominator so only their bounded remainders are multiplied directly.
+    const auto fraction = (remainder * (factor % denominator) + denominator / 2) / denominator;
+    quint64 whole = 0, extra = 0, rounded = 0;
+    constexpr auto max = static_cast<quint64>(std::numeric_limits<qint64>::max());
+    if (qMulOverflow(magnitude / denominator, factor, &whole)
+        || qMulOverflow(remainder, factor / denominator, &extra)
+        || qAddOverflow(whole, extra, &whole)
+        || qAddOverflow(whole, fraction, &rounded)
+        || rounded > max)
+        rounded = max;
+    return n < 0 ? -static_cast<qint64>(rounded) : static_cast<qint64>(rounded);
 }
 
 QString Workspace::pack(const QVariantMap &values) const {

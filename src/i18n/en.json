@@ -241,7 +241,7 @@
   "This removes the forecast and planned expenses for this plan.": "This removes the forecast and planned expenses for this plan.",
   "This removes the tag from all transactions that use it.": "This removes the tag from all transactions that use it.",
   "This transaction is no longer in the ledger.": "This transaction is no longer in the ledger.",
-  "This workspace is stored on this computer under your Linux account.": "This workspace is stored on this computer under your Linux account.",
+  "This workspace is stored on this computer under your user account.": "This workspace is stored on this computer under your user account.",
   "To date": "To date",
   "Today": "Today",
   "Toggle sidebar": "Toggle sidebar",

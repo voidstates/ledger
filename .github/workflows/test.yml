@@ -3,7 +3,7 @@ name: Test
 on:
   pull_request:
   push:
-    branches: [main, master]
+    branches: [main, master, windows-compatibility]
 
 permissions:
   contents: read
@@ -41,3 +41,39 @@ jobs:
 
       - name: Test
         run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test'
+
+  windows:
+    name: Windows x64 build and test
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt for MSVC
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Build
+        run: |
+          cmake -S . -B build -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build --build-config Release --output-on-failure --no-tests=error
+
+      - name: Package Ledger
+        run: |
+          cmake --install build --config Release --prefix stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          windeployqt --release --no-compiler-runtime --qmldir src --include-plugins qsvg,qsvgicon stage/ledger.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path stage/platforms/qwindows.dll)) { throw "The Windows platform plugin is missing." }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ledger-Windows-x64
+          path: stage/
+          if-no-files-found: error

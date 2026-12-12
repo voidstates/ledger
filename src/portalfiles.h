@@ -14,6 +14,7 @@ signals:
     void selected(const QString &task, const QString &path, const QVariantMap &options);
     void failed(const QString &message);
 
+#ifndef Q_OS_WIN
 private slots:
     void response(uint code, const QVariantMap &result);
 
@@ -24,4 +25,5 @@ private:
     QString m_task;
     QVariantMap m_options;
     int m_generation = 0;
+#endif
 };

@@ -1030,7 +1030,7 @@ ApplicationWindow {
                                 spacing: 8
                                 PlainLabel {
                                     Layout.fillWidth: true
-                                    text: qsTr("This workspace is stored on this computer under your Linux account.")
+                                    text: qsTr("This workspace is stored on this computer under your user account.")
                                     color: appColors.muted
                                     wrapMode: Text.WordWrap
                                 }

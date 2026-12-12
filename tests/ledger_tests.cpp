@@ -13,6 +13,7 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <limits>
 
 #include "backend.h"
 #include "theme.h"
@@ -24,11 +25,6 @@ namespace {
 bool write(const QString &path, const QByteArray &contents) {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
-}
-
-int lines(const QString &path) {
-    QFile file(path);
-    return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
 }
 
 // The window's item with this objectName. What a Repeater, ListView or Loader
@@ -44,6 +40,12 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     return nullptr;
 }
 
+#ifndef Q_OS_WIN
+int lines(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
+}
+
 // A hyprctl that answers with response.json beside it and counts its calls.
 QString fakeHyprctl(const QString &directory) {
     const QString command = directory + "/hyprctl";
@@ -52,6 +54,7 @@ QString fakeHyprctl(const QString &directory) {
     QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     return command;
 }
+#endif
 
 QJsonObject readCatalog(const QString &path) {
     QFile file(path);
@@ -530,6 +533,18 @@ private slots:
         QCOMPARE(reopened.snapshot().toMap().value("plans"), sample.value("plans"));
     }
 
+    void currencyConversionKeepsIntegerRounding() {
+        QTemporaryDir dir;
+        Workspace ledger(dir.filePath("workspace.json"), dir.filePath("ledger.json"));
+        QCOMPARE(ledger.convert(1, 500000, 2, 2), 1);
+        QCOMPARE(ledger.convert(-1, 500000, 2, 2), -1);
+        QCOMPARE(ledger.convert(49, 1000000, 2, 0), 0);
+        QCOMPARE(ledger.convert(50, 1000000, 2, 0), 1);
+        QCOMPARE(ledger.convert(999999999, 999999999, 3, 0), 999999998);
+        QCOMPARE(ledger.convert(1234, 3000000, 0, 3), 3702000);
+        QCOMPARE(ledger.convert(10000000000000LL, 100000000000LL, 0, 3), std::numeric_limits<qint64>::max());
+    }
+
     void localPreferencesAndTransactionValidation() {
         QTemporaryDir dir;
         const auto path = dir.filePath("workspace.json");
@@ -966,9 +981,14 @@ private slots:
             env.remove("DISPLAY");
             env.remove("WAYLAND_DISPLAY");
             env.remove("QT_QPA_PLATFORM");
-            env.insert("XDG_DATA_HOME", dir.path());
+            env.insert("LEDGER_DATA_DIR", dir.path());
             command.setProcessEnvironment(env);
-            command.start(QCoreApplication::applicationDirPath() + "/ledger", arguments);
+#ifdef Q_OS_WIN
+            const auto executable = QStringLiteral("ledger.exe");
+#else
+            const auto executable = QStringLiteral("ledger");
+#endif
+            command.start(QDir(QCoreApplication::applicationDirPath()).filePath(executable), arguments);
             if (!command.waitForFinished() || command.exitStatus() != QProcess::NormalExit
                 || command.exitCode() != expectedCode)
                 QTest::qFail(qPrintable(command.readAllStandardError()), __FILE__, __LINE__);
@@ -1015,6 +1035,7 @@ private slots:
         QVERIFY(theme.light());
     }
 
+#ifndef Q_OS_WIN
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
         // The fake Hyprland lives outside the theme directory, whose changes
         // the Theme also follows.
@@ -1057,6 +1078,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(events.hasPendingConnections(), 5000);
         QTRY_COMPARE(theme.radius(), 8);
     }
+
+#endif
 
     void translatorFallsBackToEnglish() {
         QTemporaryDir dir;

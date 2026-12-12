@@ -70,7 +70,10 @@ Backend::Backend(const QString &path, QObject *parent) : QObject(parent), m_path
 }
 
 QString Backend::defaultPath() {
-    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/ledger.json";
+    const auto overrideDirectory = qEnvironmentVariable("LEDGER_DATA_DIR");
+    const auto directory = overrideDirectory.isEmpty()
+        ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) : overrideDirectory;
+    return QDir(directory).absoluteFilePath("ledger.json");
 }
 
 QJsonObject Backend::Entry::json() const {

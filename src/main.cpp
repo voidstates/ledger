@@ -1,6 +1,9 @@
 // Ledger records personal income and expenses.
 
 #include <QGuiApplication>
+#ifdef Q_OS_WIN
+#include <QApplication>
+#endif
 #include <QStringList>
 #include <QIcon>
 #include <QKeySequence>
@@ -24,13 +27,17 @@ int main(int argc, char *argv[]) {
     if (!args.isEmpty() && args != QStringList{"open"}) {
         QCoreApplication app(argc, argv);
         app.setApplicationName("ledger");
-        app.setApplicationVersion("1.6.0");
-        return runCommand(args);
+        app.setApplicationVersion("1.7.0");
+        return runCommand(app.arguments().mid(1));
     }
 
+#ifdef Q_OS_WIN
+    QApplication app(argc, argv);
+#else
     QGuiApplication app(argc, argv);
+#endif
     app.setApplicationName("ledger");
-    app.setApplicationVersion("1.6.0");
+    app.setApplicationVersion("1.7.0");
 
     // Matches the window to ledger.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

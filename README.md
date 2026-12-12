@@ -2,7 +2,7 @@
 
 ![Ledger showing a sample dashboard](share/screenshot.png)
 
-Ledger is a native Qt Quick app for Omarchy. It stores financial records locally and opens from **Super+Space → Ledger**.
+Ledger is a native Qt Quick app for Omarchy and Windows. It stores financial records locally. On Omarchy, open it from **Super+Space → Ledger**.
 
 - **Monthly Planning** forecasts fixed, variable, and one-time commitments. Set expected funds, generate recurring occurrences, edit expected amounts inline, track linked payments, and finalize or revise the plan. Create named plans for the same month, select a card to open its details, and use **Back to plans** to return to the cards. Use **Add income** inside a plan to forecast a named source with an optional expected date. Give each plan its own share of expected funds. The dashboard adds up the month’s plans, and recurring expenses are added once per month. Open the three-dot menu on a draft plan or expense to edit or delete it. Unlink related records before deleting a plan or expense with recorded payments.
 
@@ -15,7 +15,7 @@ Ledger is a native Qt Quick app for Omarchy. It stores financial records locally
 
 ## Existing Ledger data
 
-The first use of the expanded workspace reads transactions and category budgets from the previous `ledger.json` file. On the first save, Ledger writes them to `workspace.json`. The previous file is kept intact. By default, both files are in `~/.local/share/ledger/`, or under `XDG_DATA_HOME` when configured. Older transactions share an **Imported ledger** account because the previous app did not track accounts.
+The first use of the expanded workspace reads transactions and category budgets from the previous `ledger.json` file. On the first save, Ledger writes them to `workspace.json`. The previous file is kept intact. On Linux, both files are in `~/.local/share/ledger/` by default, or under `XDG_DATA_HOME` when configured. On Windows, they are in `%LOCALAPPDATA%\ledger\`. Set `LEDGER_DATA_DIR` to use a different data folder. Older transactions share an **Imported ledger** account because the previous app did not track accounts.
 
 Reminders are shown in Ledger. Explicitly configured automatic transactions are checked when Ledger opens. Reconciliation compares a statement balance with the recorded balance on that date. Set the base currency before entering records.
 
@@ -41,6 +41,22 @@ Reminders are shown in Ledger. Explicitly configured automatic transactions are 
 bin/test
 cmake --install build --prefix ~/.local
 ```
+
+### Windows x64
+
+Download **Ledger-Windows-x64** from a successful Windows run of the GitHub Actions **Test** workflow. Extract the full ZIP and open `ledger.exe`. Keep the supplied DLLs and plugin folders alongside the executable. If Windows reports a missing Visual C++ runtime, install the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+
+To build locally, install Visual Studio 2022 with Desktop development with C++, CMake, and Qt 6.8 or later for MSVC x64. Run these commands from Developer PowerShell with Qt's `bin` directory on `PATH`.
+
+```powershell
+cmake -S . -B build -A x64
+cmake --build build --config Release
+ctest --test-dir build --build-config Release --output-on-failure
+cmake --install build --config Release --prefix stage
+windeployqt --release --no-compiler-runtime --qmldir src --include-plugins qsvg,qsvgicon stage/ledger.exe
+```
+
+To move your workspace from Omarchy to Windows, use **Settings → Export workspace backup** on Omarchy and **Settings → Restore workspace backup** on Windows.
 
 The native executable embeds the finance rules and QML. It uses the desktop portal for file selection. The calculations store monetary amounts in integer minor units, and cross-currency conversion is rounded in C++.
 
