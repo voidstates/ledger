@@ -302,12 +302,80 @@ private slots:
         QVERIFY(!ledger.perform("planInline",{{"month",month},{"id",id},{"expected","1"}}));
         QVERIFY(ledger.perform("planStatus",{{"month",month},{"status","Draft"}}));
         QVERIFY(ledger.perform("planInline",{{"month",month},{"id",id},{"expected","1001.25"}}));
+        const auto invalidReport = ledger.report("Cash flow", "2026-12-31", "2026-12-01", "", "");
+        QVERIFY(!invalidReport.value("error").toString().isEmpty());
+        QVERIFY(ledger.error().isEmpty());
         const auto report=ledger.report("Cash flow","","","","");
+        QVERIFY(report.value("error").toString().isEmpty());
         QVERIFY(!report.value("group").toMap().value("rows").toList().isEmpty());
         const auto current=ledger.snapshot().toMap();
         Workspace reopened(dir.filePath("workspace.json"),dir.filePath("ledger.json"));
         QVERIFY2(reopened.ready(),qPrintable(reopened.error()));
         QCOMPARE(reopened.snapshot().toMap().value("transactions").toList().size(), current.value("transactions").toList().size());
+    }
+
+    void categoryDeletionProtectsLinkedRecords() {
+        QTemporaryDir dir;
+        Workspace ledger(dir.filePath("workspace.json"), dir.filePath("ledger.json"));
+        QVERIFY2(ledger.perform("loadDemo"), qPrintable(ledger.error()));
+
+        const auto snapshot = ledger.snapshot().toMap();
+        const auto categories = snapshot.value("categories").toList();
+        const auto housing = std::find_if(categories.cbegin(), categories.cend(), [](const QVariant &record) {
+            return record.toMap().value("name") == QStringLiteral("Housing");
+        });
+        QVERIFY(housing != categories.cend());
+        const auto id = housing->toMap().value("id");
+        QVERIFY(!ledger.perform("delete", {{"table", "categories"}, {"id", id}}));
+        QVERIFY2(ledger.perform("categoryArchive", {{"id", id}, {"archived", true}}), qPrintable(ledger.error()));
+        QCOMPARE(ledger.snapshot().toMap().value("transactions"), snapshot.value("transactions"));
+        QVERIFY(ledger.form("category", id.toString()).value("destructive").isNull());
+
+        const auto filters = ledger.view().value("categoryChoices").toList();
+        QVERIFY(std::any_of(filters.cbegin(), filters.cend(), [&id](const QVariant &option) {
+            return option.toMap().value("value") == id;
+        }));
+        const auto fields = ledger.form("transaction", "").value("fields").toList();
+        const auto categoryField = std::find_if(fields.cbegin(), fields.cend(), [](const QVariant &field) {
+            return field.toMap().value("key") == QStringLiteral("category");
+        });
+        QVERIFY(categoryField != fields.cend());
+        const auto assignmentChoices = categoryField->toMap().value("options").toList();
+        QVERIFY(std::none_of(assignmentChoices.cbegin(), assignmentChoices.cend(), [&id](const QVariant &option) {
+            return option.toMap().value("value") == id;
+        }));
+        QVERIFY2(ledger.perform("categoryArchive", {{"id", id}, {"archived", false}}), qPrintable(ledger.error()));
+        QCOMPARE(ledger.snapshot().toMap().value("categories"), snapshot.value("categories"));
+    }
+
+    void localPreferencesAndTransactionValidation() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("workspace.json");
+        const auto backup = dir.filePath("backup.json");
+        Workspace ledger(path, dir.filePath("ledger.json"));
+        const auto fields = ledger.form("settings", "").value("fields").toList();
+        QVariantMap values;
+        for (const auto &field : fields) {
+            const auto data = field.toMap();
+            values.insert(data.value("key").toString(), data.value("value"));
+        }
+        values.insert("theme", "light");
+        values.insert("currency", "JPY");
+        QVERIFY2(ledger.perform("settings", values), qPrintable(ledger.error()));
+        QCOMPARE(ledger.view().value("appearance").toString(), QStringLiteral("light"));
+        QVERIFY2(ledger.legacyAction("add", {"income", QStringLiteral("١٢٣"), "2026-12-01", "JPY payment"}), qPrintable(ledger.error()));
+        QCOMPARE(ledger.legacySummary().toMap().value("incomeCents").toLongLong(), 123);
+        const auto account = ledger.snapshot().toMap().value("accounts").toList().first().toMap().value("id");
+        QVariantMap transaction{{"type", "Expense"}, {"name", "Receipt"}, {"account", account},
+                                {"amount", "10"}, {"date", "2026-12-12"}, {"time", "26:70"}};
+        QVERIFY(!ledger.perform("transaction", transaction));
+        transaction.insert("time", "18:30");
+        QVERIFY2(ledger.perform("transaction", transaction), qPrintable(ledger.error()));
+
+        QVERIFY2(ledger.writeBackup(backup), qPrintable(ledger.error()));
+        Workspace restored(dir.filePath("restored.json"), dir.filePath("missing.json"));
+        QVERIFY2(restored.readBackup(backup), qPrintable(restored.error()));
+        QCOMPARE(restored.snapshot(), ledger.snapshot());
     }
 
     void nativeWindowOpensPlanningAndEditors() {
@@ -377,6 +445,122 @@ private slots:
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
             QTRY_COMPARE(heading->property("text").toString(), title);
         }
+        const auto click = [window](QQuickItem *control) {
+            const auto center = control->mapToScene({control->width() / 2, control->height() / 2});
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+        };
+        click(item(window->contentItem(), "nav_categories"));
+        auto *addCategory = item(window->contentItem(), "addCategoryButton");
+        QVERIFY(addCategory);
+        click(addCategory);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        auto *nameField = item(window->contentItem(), "financeField_name");
+        QVERIFY(nameField);
+        nameField->forceActiveFocus();
+        for (const char c : QByteArray("qa category"))
+            QTest::keyClick(window, c);
+        QCOMPARE(nameField->property("text").toString(), QStringLiteral("qa category"));
+        auto *saveCategory = item(window->contentItem(), "saveFinanceEditor");
+        QVERIFY(saveCategory);
+        click(saveCategory);
+        QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+
+        const auto category = [&ledger] {
+            const auto records = ledger.snapshot().toMap().value("categories").toList();
+            for (const auto &record : records)
+                if (record.toMap().value("name").toString().startsWith("qa category"))
+                    return record.toMap();
+            return QVariantMap{};
+        };
+        QCOMPARE(category().value("name").toString(), QStringLiteral("qa category"));
+        const auto categoryId = category().value("id").toString();
+        auto *search = item(window->contentItem(), "categorySearch");
+        QVERIFY(search);
+        search->forceActiveFocus();
+        for (const char c : QByteArray("qa category"))
+            QTest::keyClick(window, c);
+        auto *editCategory = item(window->contentItem(), "categoryEdit_" + categoryId);
+        QVERIFY(editCategory);
+        click(editCategory);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        nameField = item(window->contentItem(), "financeField_name");
+        QVERIFY(nameField);
+        nameField->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        for (const char c : QByteArray("qa category renamed"))
+            QTest::keyClick(window, c);
+        QCOMPARE(nameField->property("text").toString(), QStringLiteral("qa category renamed"));
+        saveCategory = item(window->contentItem(), "saveFinanceEditor");
+        QVERIFY(saveCategory);
+        click(saveCategory);
+        QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QCOMPARE(category().value("name").toString(), QStringLiteral("qa category renamed"));
+        auto *archiveCategory = item(window->contentItem(), "categoryArchive_" + categoryId);
+        QVERIFY(archiveCategory);
+        click(archiveCategory);
+        QVERIFY(category().value("archived").toBool());
+        archiveCategory = item(window->contentItem(), "categoryArchive_" + categoryId);
+        QVERIFY(archiveCategory);
+        click(archiveCategory);
+        QVERIFY(!category().value("archived").toBool());
+
+        auto *deleteCategory = item(window->contentItem(), "categoryDelete_" + categoryId);
+        QVERIFY(deleteCategory && deleteCategory->isEnabled());
+        click(deleteCategory);
+        auto *confirmation = window->findChild<QObject *>("financeConfirmation");
+        QVERIFY(confirmation);
+        QTRY_VERIFY(confirmation->property("opened").toBool());
+        auto *confirmButton = item(window->contentItem(), "confirmFinanceAction");
+        QVERIFY(confirmButton);
+        click(confirmButton);
+        QTRY_VERIFY(category().isEmpty());
+        QTRY_VERIFY(!confirmation->property("visible").toBool());
+
+        click(item(window->contentItem(), "nav_budgets"));
+        QTRY_COMPARE(heading->property("text").toString(), QString("Budgets"));
+        auto *addBudget = item(window->contentItem(), "groupAction_budget");
+        QVERIFY(addBudget && addBudget->isVisible());
+        click(addBudget);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        auto *limitField = item(window->contentItem(), "financeField_limit");
+        QVERIFY(limitField);
+        limitField->forceActiveFocus();
+        for (const char c : QByteArray("1234.56"))
+            QTest::keyClick(window, c);
+        auto *quickAdd = item(window->contentItem(), "quickAddCategory");
+        QVERIFY(quickAdd && quickAdd->isVisible());
+        click(quickAdd);
+        auto *quickDialog = window->findChild<QObject *>("quickCategoryDialog");
+        QVERIFY(quickDialog);
+        QTRY_VERIFY(quickDialog->property("opened").toBool());
+        auto *quickName = item(window->contentItem(), "quickCategoryName");
+        QVERIFY(quickName);
+        quickName->forceActiveFocus();
+        for (const char c : QByteArray("qa category in budget"))
+            QTest::keyClick(window, c);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!quickDialog->property("visible").toBool());
+        QVERIFY(!category().isEmpty());
+        const auto budgetCategory = category().value("id").toString();
+        limitField = item(window->contentItem(), "financeField_limit");
+        QVERIFY(limitField);
+        QCOMPARE(limitField->property("text").toString(), QStringLiteral("1234.56"));
+        auto *budgetChoice = item(window->contentItem(), "financeChoice_category");
+        QVERIFY(budgetChoice);
+        QCOMPARE(budgetChoice->property("currentValue").toString(), budgetCategory);
+        auto *saveBudget = item(window->contentItem(), "saveFinanceEditor");
+        QVERIFY(saveBudget);
+        click(saveBudget);
+        QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        const auto budgets = ledger.snapshot().toMap().value("budgets").toList();
+        const auto addedBudget = std::find_if(budgets.cbegin(), budgets.cend(), [&](const QVariant &record) {
+            return record.toMap().value("category").toString() == budgetCategory;
+        });
+        QVERIFY(addedBudget != budgets.cend());
+        QCOMPARE(addedBudget->toMap().value("limit").toLongLong(), 123456);
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

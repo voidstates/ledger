@@ -87,7 +87,9 @@ int runCommand(QStringList args) {
                              ? QJsonObject() : QJsonObject::fromVariantMap(workspace.snapshot().toMap()), json);
         if ((args.size() == 3 || args.size() == 5) && args[1] == "report") {
             const auto report = workspace.report(args[2], args.value(3), args.value(4), {}, {});
-            return report.isEmpty() ? fail(workspace.error()) : print(QJsonObject::fromVariantMap(report), json);
+            if (const auto error = report.value("error").toString(); !error.isEmpty())
+                return fail(error);
+            return print(QJsonObject::fromVariantMap(report), json);
         }
         if (args.size() == 4 && args[1] == "action") {
             QJsonParseError error;

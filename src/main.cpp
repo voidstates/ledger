@@ -24,13 +24,13 @@ int main(int argc, char *argv[]) {
     if (!args.isEmpty() && args != QStringList{"open"}) {
         QCoreApplication app(argc, argv);
         app.setApplicationName("ledger");
-        app.setApplicationVersion("1.2.0");
+        app.setApplicationVersion("1.3.0");
         return runCommand(args);
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("ledger");
-    app.setApplicationVersion("1.2.0");
+    app.setApplicationVersion("1.3.0");
 
     // Matches the window to ledger.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

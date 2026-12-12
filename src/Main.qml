@@ -18,7 +18,7 @@ ApplicationWindow {
     Material.foreground: appColors.ink
     Material.accent: appColors.accent
 
-    LedgerPalette { id: appColors; desktopTheme: theme }
+    LedgerPalette { id: appColors; desktopTheme: theme; appearance: win.model.appearance || "system" }
     readonly property var model: workspace.view
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property var pages: [
@@ -51,6 +51,7 @@ ApplicationWindow {
     property string transactionTo: ""
     property string transactionSort: ""
     property int transactionLimit: 100
+    property string categorySearch: ""
     property string reportKind: "Cash flow"
     property string reportFrom: ""
     property string reportTo: ""
@@ -69,7 +70,7 @@ ApplicationWindow {
     property var detailGroup: ({})
     property var detailTitle: ""
     readonly property bool textInputFocused: !!activeFocusItem && activeFocusItem.cursorPosition !== undefined
-    readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened
+    readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened || quickCategoryDialog.opened
 
     function selectPage(i) {
         if (i < 0 || i >= pages.length)
@@ -136,9 +137,49 @@ ApplicationWindow {
         dirty = false
         editDialog.open()
     }
+    function categoryTypeFor(field, values) {
+        if (field.categoryScope === "parent")
+            return values.type
+        if (field.categoryScope === "schedule")
+            return values.kind === "Transaction" ? values.postType : "Expense"
+        if (field.categoryScope === "transaction")
+            return values.type === "Income" ? "Income"
+                 : ["Expense", "Refund", "Repayment"].includes(values.type) ? "Expense" : ""
+        return ""
+    }
+    function fieldOptions(field, values) {
+        const type = categoryTypeFor(field, values)
+        return type ? field.options.filter(option => !option.value || option.categoryType === type) : field.options
+    }
+    function saveQuickCategory() {
+        const name = quickCategoryName.text.trim()
+        if (!name)
+            return
+        const type = quickCategoryDialog.categoryType
+        const defaults = workspace.form("category", "", type).fields
+        const values = {}
+        for (const field of defaults)
+            values[field.key] = field.value
+        values.name = name
+        if (!execute("category", values, qsTr("Category added.")))
+            return
+
+        const option = (model.categoryChoices || []).find(choice => choice.label === name && choice.categoryType === type)
+        if (option) {
+            const fields = editorData.fields.map(field => field.key === "category"
+                ? Object.assign({}, field, { options: field.options.concat([option]) }) : field)
+            editorData = Object.assign({}, editorData, { fields: fields })
+            setField("category", option.value)
+        }
+        quickCategoryDialog.accept()
+    }
     function setField(key, value) {
         const copy = Object.assign({}, fieldValues)
         copy[key] = value
+        for (const field of editorData.fields) {
+            if (field.categoryScope && copy[field.key] && !fieldOptions(field, copy).some(option => option.value === copy[field.key]))
+                copy[field.key] = ""
+        }
         fieldValues = copy
         if (editorData.action === "planUpdate")
             forecastPreview = workspace.previewFunds(fieldValues)
@@ -147,10 +188,23 @@ ApplicationWindow {
     function isVisible(spec) {
         if (spec.type === "hidden")
             return false
-        if (!spec.visibility)
-            return true
-        const parts = spec.visibility.split(":")
-        return parts[1].split("|").includes(fieldValues[parts[0]])
+        if (spec.visibility) {
+            const parts = spec.visibility.split(":")
+            if (!parts[1].split("|").includes(fieldValues[parts[0]]))
+                return false
+        }
+        if (spec.currencyScope) {
+            const accountChoices = editorData.fields.find(field => field.key === "account")?.options || []
+            const source = accountChoices.find(choice => choice.value === fieldValues.account)
+            if (!source?.currency)
+                return false
+            if (spec.currencyScope === "source")
+                return source.currency !== model.currency
+            const destinationChoices = editorData.fields.find(field => field.key === "to")?.options || []
+            const destination = destinationChoices.find(choice => choice.value === fieldValues.to)
+            return !!destination?.currency && destination.currency !== source.currency
+        }
+        return true
     }
     function saveEditor() {
         const data = {}
@@ -236,11 +290,28 @@ ApplicationWindow {
         const ops = visibleRows.length > transactionLimit ? [{ label: qsTr("Show more"), name: "moreTransactions" }] : []
         return Object.assign({}, model.transactions || {}, { rows: visibleRows.slice(0, transactionLimit), ops: ops })
     }
+    function categoryGroups() {
+        const groups = model.categories || []
+        if (groups.length === 0)
+            return groups
+        const query = categorySearch.trim().toLocaleLowerCase()
+        if (!query)
+            return groups
+        const categoryTable = groups[0]
+        const matches = categoryTable.rows.filter(row => row.cells.join(" ").toLocaleLowerCase().includes(query))
+        return [Object.assign({}, categoryTable, { rows: matches })].concat(groups.slice(1))
+    }
+    function deleteCategory(record) {
+        confirmAction(qsTr("Delete %1?").arg(record.cells[0]), qsTr("This removes the category from Ledger."), () => {
+            execute("delete", { table: "categories", id: record.id }, qsTr("Category deleted."))
+        })
+    }
     function groups() {
         switch (page) {
         case "dashboard": return splitDashboard ? (model.dashboardGroups || []).slice(1) : model.dashboardGroups || []
         case "planning": return []
         case "transactions": return [filteredTransactions(), model.history || {}]
+        case "categories": return categoryGroups()
         case "reports": return reportResult.group ? [reportResult.group] : []
         default: return model[page] || []
         }
@@ -297,9 +368,16 @@ ApplicationWindow {
     Shortcut { sequence: "]"; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: workspace.shiftMonth(1) }
     Shortcut { sequence: "J"; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: planner.selectRelative(1) }
     Shortcut { sequence: "K"; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: planner.selectRelative(-1) }
+    Shortcut {
+        sequence: "Ctrl+Shift+C"
+        enabled: workspace.ready && !win.inDialog
+        onActivated: {
+            win.selectPage(win.pages.findIndex(page => page.key === "categories"))
+            win.openEditor("category", "", "")
+        }
+    }
     Shortcut { sequence: "Ctrl+B"; enabled: !win.inDialog; onActivated: win.selectPage(5) }
     Shortcut { sequence: "Ctrl+P"; enabled: !win.inDialog; onActivated: win.selectPage(1) }
-    Shortcut { sequence: "Ctrl+S"; enabled: editDialog.opened && !confirm.opened; onActivated: win.saveEditor() }
     Shortcut {
         sequence: "Ctrl+Z"
         enabled: !win.inDialog && workspace.canUndo && !win.textInputFocused
@@ -580,9 +658,10 @@ ApplicationWindow {
                 }
                 PlainLabel {
                     Layout.fillWidth: true
-                    visible: !!workspace.error || !!win.feedback
-                    text: workspace.error || win.feedback
-                    color: workspace.error ? appColors.negative : appColors.muted
+                    readonly property string reportError: win.page === "reports" ? win.reportResult.error || "" : ""
+                    visible: !!text
+                    text: workspace.error || reportError || win.feedback
+                    color: workspace.error || reportError ? appColors.negative : appColors.muted
                     wrapMode: Text.WordWrap
                     Accessible.role: Accessible.AlertMessage
                 }
@@ -778,6 +857,24 @@ ApplicationWindow {
                             }
                         }
 
+                        RowLayout {
+                            visible: win.page === "categories"
+                            Layout.fillWidth: true
+                            LedgerInput {
+                                objectName: "categorySearch"
+                                Layout.fillWidth: true
+                                placeholderText: qsTr("Search categories")
+                                text: win.categorySearch
+                                onTextEdited: win.categorySearch = text
+                            }
+                            PrimaryButton {
+                                objectName: "addCategoryButton"
+                                text: qsTr("Add category")
+                                enabled: workspace.ready
+                                onClicked: win.openEditor("category", "", "")
+                            }
+                        }
+
                         Repeater {
                             model: win.groups()
                             delegate: FinanceTable {
@@ -786,6 +883,8 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 group: modelData
                                 selectRows: win.page === "transactions" && index === 0
+                                inlineActions: win.page === "categories" && index === 0 ? categoryActions : null
+                                inlineActionsWidth: categoryButtonsWidth.advanceWidth + 68
                                 selected: win.transactionSelection
                                 colors: appColors
                                 onOperated: operation => win.action(operation)
@@ -814,7 +913,7 @@ ApplicationWindow {
                                 Flow {
                                     Layout.fillWidth: true
                                     spacing: 8
-                                    ActionButton { text: qsTr("Edit preferences"); onClicked: win.openEditor("settings", "", "") }
+                                    ActionButton { objectName: "editLedgerPreferences"; text: qsTr("Edit preferences"); onClicked: win.openEditor("settings", "", "") }
                                     ActionButton { text: qsTr("Export transactions CSV"); onClicked: workspace.chooseFile("csvExport", {}) }
                                     ActionButton { text: qsTr("Import transactions CSV"); onClicked: workspace.chooseFile("csvImport", {}) }
                                     ActionButton { text: qsTr("Export workspace backup"); onClicked: workspace.chooseFile("backup", {}) }
@@ -833,6 +932,53 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    TextMetrics {
+        id: categoryButtonsWidth
+        font.family: appColors.family
+        font.pixelSize: 14
+        text: qsTr("Edit") + qsTr("Archive") + qsTr("Delete")
+    }
+    Component {
+        id: categoryActions
+        RowLayout {
+            id: commands
+            readonly property var record: recordData
+            spacing: 6
+
+            ActionButton {
+                objectName: "categoryEdit_" + commands.record.id
+                text: qsTr("Edit")
+                Accessible.name: qsTr("Edit %1").arg(commands.record.cells[0])
+                onClicked: win.openEditor("category", commands.record.id, "")
+            }
+            ActionButton {
+                objectName: "categoryArchive_" + commands.record.id
+                text: commands.record.categoryStatus.archived ? qsTr("Restore") : qsTr("Archive")
+                onClicked: {
+                    const archived = !commands.record.categoryStatus.archived
+                    win.execute("categoryArchive", { id: commands.record.id, archived: archived },
+                        archived ? qsTr("Category archived.") : qsTr("Category restored."))
+                }
+            }
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredWidth: deleteButton.implicitWidth
+                Layout.preferredHeight: deleteButton.implicitHeight
+                ActionButton {
+                    id: deleteButton
+                    anchors.fill: parent
+                    objectName: "categoryDelete_" + commands.record.id
+                    text: qsTr("Delete")
+                    enabled: !commands.record.categoryStatus.inUse
+                    onClicked: win.deleteCategory(commands.record)
+                }
+                HoverHandler { id: deleteHover }
+                ToolTip.visible: deleteHover.hovered && !deleteButton.enabled
+                ToolTip.text: qsTr("Archive this category to keep its linked records.")
             }
         }
     }
@@ -870,10 +1016,48 @@ ApplicationWindow {
     }
 
     WindowDialog {
+        id: quickCategoryDialog
+        objectName: "quickCategoryDialog"
+        property string categoryType: "Expense"
+        width: 385
+        title: categoryType === "Income" ? qsTr("Add income category") : qsTr("Add expense category")
+        onOpened: quickCategoryName.forceActiveFocus()
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+            LedgerInput {
+                id: quickCategoryName
+                objectName: "quickCategoryName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Category name")
+                maximumLength: 100
+                onAccepted: if (text.trim()) win.saveQuickCategory()
+            }
+            PlainLabel {
+                Layout.fillWidth: true
+                visible: !!workspace.error
+                text: workspace.error
+                wrapMode: Text.WordWrap
+                color: appColors.negative
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { text: qsTr("Cancel"); onClicked: quickCategoryDialog.reject() }
+                PrimaryButton {
+                    text: qsTr("Add category")
+                    enabled: !!quickCategoryName.text.trim()
+                    onClicked: win.saveQuickCategory()
+                }
+            }
+        }
+    }
+
+    WindowDialog {
         id: editDialog
         objectName: "financeEditor"
-        width: Math.min(650, win.width - 36)
-        height: Math.min(695, win.height - 85)
+        width: Math.min(win.editorData.action === "category" ? 520 : 650, win.width - 36)
+        height: Math.min(win.editorData.action === "category" ? 405 : 695, win.height - 85)
         title: win.editorData.title || ""
         closePolicy: Popup.NoAutoClose
         onOpened: {
@@ -927,13 +1111,27 @@ ApplicationWindow {
                                 else if (fieldChoice.visible)
                                     fieldChoice.forceActiveFocus()
                             }
-                            PlainLabel {
+                            RowLayout {
                                 visible: field.modelData.type !== "check"
                                 Layout.fillWidth: true
-                                text: field.modelData.label
-                                wrapMode: Text.WordWrap
-                                color: appColors.muted
-                                font.pixelSize: 12
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: field.modelData.label
+                                    wrapMode: Text.WordWrap
+                                    color: appColors.muted
+                                    font.pixelSize: 12
+                                }
+                                ActionButton {
+                                    visible: field.modelData.key === "category"
+                                    objectName: visible ? "quickAddCategory" : ""
+                                    text: qsTr("Add category")
+                                    font.pixelSize: 11
+                                    onClicked: {
+                                        quickCategoryDialog.categoryType = win.categoryTypeFor(field.modelData, win.fieldValues) || "Expense"
+                                        quickCategoryName.clear()
+                                        quickCategoryDialog.open()
+                                    }
+                                }
                             }
                             LedgerInput {
                                 id: fieldInput
@@ -951,10 +1149,11 @@ ApplicationWindow {
                                 visible: field.modelData.type === "selection"
                                 Layout.fillWidth: true
                                 Accessible.name: field.modelData.label
-                                model: field.modelData.options
+                                readonly property var options: win.fieldOptions(field.modelData, win.fieldValues)
+                                model: options
                                 textRole: "label"
                                 valueRole: "value"
-                                currentIndex: Math.max(0, field.modelData.options.findIndex(choice => choice.value === String(win.fieldValues[field.modelData.key] ?? "")))
+                                currentIndex: Math.max(0, options.findIndex(choice => choice.value === String(win.fieldValues[field.modelData.key] ?? "")))
                                 onActivated: win.setField(field.modelData.key, currentValue)
                             }
                             CheckBox {
@@ -1035,14 +1234,16 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
                 ActionButton { text: qsTr("Cancel"); onClicked: win.cancelEditor() }
-                PrimaryButton { text: win.editorData.label || qsTr("Save"); onClicked: win.saveEditor() }
+                PrimaryButton { objectName: "saveFinanceEditor"; text: win.editorData.label || qsTr("Save"); onClicked: win.saveEditor() }
             }
         }
-        Shortcut { sequence: "Escape"; enabled: editDialog.opened && !confirm.opened; onActivated: win.cancelEditor() }
+        Shortcut { sequence: "Ctrl+S"; enabled: editDialog.opened && !confirm.opened && !quickCategoryDialog.opened; onActivated: win.saveEditor() }
+        Shortcut { sequence: "Escape"; enabled: editDialog.opened && !confirm.opened && !quickCategoryDialog.opened; onActivated: win.cancelEditor() }
     }
 
     WindowDialog {
         id: confirm
+        objectName: "financeConfirmation"
         property string description: ""
         width: 430
         closePolicy: Popup.CloseOnEscape
@@ -1052,7 +1253,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 ActionButton { text: qsTr("Cancel"); onClicked: confirm.reject() }
-                PrimaryButton { text: qsTr("Confirm"); onClicked: confirm.accept() }
+                PrimaryButton { objectName: "confirmFinanceAction"; text: qsTr("Confirm"); onClicked: confirm.accept() }
             }
         }
         onAccepted: if (win.pendingAction) win.pendingAction()
@@ -1085,7 +1286,7 @@ ApplicationWindow {
             Repeater {
                 model: [
                     ["Ctrl+N",qsTr("Add transaction")],["Ctrl+P",qsTr("Open monthly plan")],["Ctrl+I",qsTr("Add a commitment")],["Ctrl+B",qsTr("Budgets")],
-                    ["Ctrl+S",qsTr("Save record")],["Ctrl+Z / Ctrl+Shift+Z",qsTr("Undo or redo a change")],["Ctrl+Q / Ctrl+W",qsTr("Close Ledger")],["F1",qsTr("Shortcuts")]
+                    ["Ctrl+Shift+C",qsTr("Add category")],["Ctrl+S",qsTr("Save record")],["Ctrl+Z / Ctrl+Shift+Z",qsTr("Undo or redo a change")],["Ctrl+Q / Ctrl+W",qsTr("Close Ledger")],["F1",qsTr("Shortcuts")]
                 ]
                 delegate: RowLayout {
                     required property var modelData

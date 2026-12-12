@@ -20,8 +20,9 @@ function decimal(value, precision = 2, negative = false) {
 const units = c => c === 'JPY' ? 0 : ['KWD','BHD'].includes(c) ? 3 : 2;
 function amount(value, currency, negative = false) {
   if (!units(currency)) {
-    if (!new RegExp(negative ? '^-?\\d{1,10}$' : '^\\d{1,10}$').test(native.normalizeNumber(String(value)))) throw Error('Enter a whole currency amount.');
-    return Number(value);
+    const normalized=native.normalizeNumber(String(value));
+    if (!new RegExp(negative ? '^-?\\d{1,10}$' : '^\\d{1,10}$').test(normalized)) throw Error('Enter a whole currency amount.');
+    return Number(normalized);
   }
   return decimal(value, units(currency), negative);
 }
@@ -274,6 +275,8 @@ function tx(s,v,importNew=false) {
     const recorded=l.payments.filter(x=>x.transaction!==tId).reduce((n,x)=>n+x.principal,0);
     must(a.currency===s.settings.currency && b.currency===s.settings.currency && recorded+qty-interest<=l.principal,'Repayments must use base-currency accounts and fit the remaining principal.');
   }
+  const time=text(v.time,10);
+  must(!time||/^([01]\d|2[0-3]):[0-5]\d$/.test(time),'Enter a time in HH:MM format.');
   const occurrence=text(v.occurrence,130);
   if(occurrence) must(!s.transactions.some(t=>t.id!==tId&&t.occurrence===occurrence),'This scheduled transaction already exists.');
   const attachments=Array.isArray(v.attachments)?v.attachments.slice(0,5).map(f=>{
@@ -281,7 +284,7 @@ function tx(s,v,importNew=false) {
     return {name:named(f.name),data:f.data};
   }):get(s.transactions,tId)?.attachments||[];
   return {id:tId,name:named(v.name),type:kind,amount:qty,account:a.id,to:b?.id||'',received,
-    currency:a.currency,rate:baseRate(a.currency,s,v.rate),interest,date:d,time:/^([01]\d|2[0-3]):[0-5]\d$/.test(v.time??'')?v.time:'',
+    currency:a.currency,rate:baseRate(a.currency,s,v.rate),interest,date:d,time,
     category:source?.category||categoryFor(s,v.category,kind==='Income'?'Income':['Expense','Refund','Repayment'].includes(kind)?'Expense':null),
     description:text(v.description,1000),notes:text(v.notes,2000),tags:tags(v.tags),attachments,plan:plan?.id||'',refundOf:source?.id||'',loan,occurrence};
 }
@@ -305,10 +308,27 @@ function deleteTransaction(s,k){
   s.transactions=s.transactions.filter(t=>t.id!==k);
   for(const l of s.loans) l.payments=l.payments.filter(p=>p.transaction!==k);
 }
+function referencedCategories(s) {
+  const result = new Set();
+  for (const records of [s.transactions, s.budgets, s.rules]) {
+    for (const record of records) {
+      if (record.category) result.add(record.category);
+    }
+  }
+  for (const plan of s.plans) {
+    for (const item of plan.items) {
+      if (item.category) result.add(item.category);
+    }
+  }
+  for (const category of s.categories) {
+    if (category.parent) result.add(category.parent);
+  }
+  return result;
+}
 function removeRecord(s,table,k){
   must(get(s[table],k),'This record no longer exists.');
   if(table==='accounts')must(!s.transactions.some(t=>t.account===k||t.to===k)&&!s.rules.some(r=>r.account===k)&&!s.goals.some(g=>g.account===k)&&!s.loans.some(l=>l.account===k)&&!s.plans.some(p=>p.items.some(x=>x.account===k)),'Archive this account to retain its financial history.');
-  if(table==='categories')must(!s.transactions.some(t=>t.category===k)&&!s.budgets.some(t=>t.category===k)&&!s.rules.some(t=>t.category===k)&&!s.categories.some(t=>t.parent===k)&&!s.plans.some(p=>p.items.some(x=>x.category===k)),'Archive this category to retain its financial history.');
+  if(table==='categories')must(!referencedCategories(s).has(k),'Archive this category to retain its financial history.');
   if(table==='loans')must(!get(s.loans,k).payments.length,'Remove linked repayments before deleting this loan.');
   if(table==='goals')must(!s.plans.some(p=>p.items.some(x=>x.goal===k))&&!get(s.goals,k).contributions.length,'Archive this goal to retain its contribution and plan history.');
   s[table]=s[table].filter(x=>x.id!==k);
@@ -322,7 +342,7 @@ function apply(s, action, v={}) {
       must(currency===c||!['accounts','transactions','plans','rules','budgets','goals','loans'].some(k=>s[k].length),'Set your base currency before adding financial records.');
       let locale,timezone;
       locale=text(v.locale,40);timezone=text(v.timezone,70);must(native.validPreferences(locale,timezone),'Choose a valid locale and time zone.');
-      s.settings={name:text(v.name,80),currency,locale,timezone,theme:pick(v.theme,['system','light','dark'],'theme'),
+      s.settings={name:text(v.name,80),currency,locale,timezone,theme:pick(v.theme??s.settings.theme??'system',['system','light','dark'],'theme'),
         start:whole(v.start,1,28,'month start day'),reminders:v.reminders===true,lead:whole(v.lead,0,30,'reminder lead time')}; break;
     }
     case 'account':{
@@ -347,8 +367,15 @@ function apply(s, action, v={}) {
       must(!parent||!s.categories.some(x=>x.parent===cid),'Move this category’s subcategories first.');
       must(!s.categories.some(x=>x.id!==cid&&x.type===type&&x.parent===parent&&x.name.toLowerCase()===name.toLowerCase()),'This category already exists.');
       const old=get(s.categories,cid);
-      must(!old||type===old.type||(!s.transactions.some(x=>x.category===cid)&&!s.budgets.some(x=>x.category===cid)&&!s.rules.some(x=>x.category===cid)&&!s.categories.some(x=>x.parent===cid)&&!s.plans.some(p=>p.items.some(x=>x.category===cid))),'Keep the type of a category used in financial records.');
+      must(!old||type===old.type||!referencedCategories(s).has(cid),'Keep the type of a category used in financial records.');
       upsert(s.categories,{id:cid,name,type,parent,color:pick(v.color,colors,'color'),icon:pick(v.icon,iconNames,'icon'),archived:v.archived===true});break;
+    }
+    case 'categoryArchive': {
+      const category = get(s.categories,v.id);
+      must(category,'Category not found.');
+      must(typeof v.archived==='boolean','Choose whether to archive this category.');
+      category.archived = v.archived;
+      break;
     }
     case 'categoryMove':{
       const i=s.categories.findIndex(x=>x.id===v.id); must(i>=0,'Category not found.'); const j=i+whole(v.offset,-1,1,'position');

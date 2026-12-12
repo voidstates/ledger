@@ -65,8 +65,14 @@ const categoryLabel = (s,k) => get(s.categories,k)?.name||'Uncategorized';
 const bankLabel = (s,k) => get(s.accounts,k)?.name||'No account';
 const option = (value,label=value) => ({value:String(value),label:String(label)});
 const choices = (names) => names.map(x=>option(x));
-const categoryOptions = (s,type='',keep='',blank='Uncategorized') => [option('',blank),...s.categories.filter(c=>(!c.archived||c.id===keep)&&(!type||c.type===type)).map(c=>option(c.id,(c.parent?categoryLabel(s,c.parent)+' / ':'')+c.name))];
-const accountOptions = (s,keep='',blank='No account') => [option('',blank),...s.accounts.filter(a=>!a.archived||a.id===keep).map(a=>option(a.id,a.name+' · '+a.currency))];
+const categoryOption = (s, category, markArchived=false) => {
+  const prefix=category.parent?categoryLabel(s,category.parent)+' / ':'';
+  const suffix=markArchived&&category.archived?' (Archived)':'';
+  return Object.assign(option(category.id,prefix+category.name+suffix),{categoryType:category.type});
+};
+const categoryOptions = (s,type='',keep='',blank='Uncategorized',includeArchived=false) => [option('',blank),
+  ...s.categories.filter(c=>(includeArchived||!c.archived||c.id===keep)&&(!type||c.type===type)).map(c=>categoryOption(s,c,includeArchived))];
+const accountOptions = (s,keep='',blank='No account') => [option('',blank),...s.accounts.filter(a=>!a.archived||a.id===keep).map(a=>Object.assign(option(a.id,a.name+' · '+a.currency),{currency:a.currency}))];
 const planOptions = (s,goal='') => [option('','No link'),...s.plans.flatMap(p=>p.items.filter(x=>!x.cancelled&&(goal?x.goal===goal:x.type!=='Savings')).map(x=>option(x.id,p.month+' · '+x.name)))];
 const categoryNameNative = s => String(s||'').trim().replace(/\s+/g,' ');
 function migrateLegacy(old){
@@ -279,7 +285,15 @@ function workspaceView(s,m){
     [action('Edit','account',a.id),action('History','accountHistory',a.id),action('Reconcile','reconcile',a.id),action('Adjust balance','adjust',a.id)])),[action('Add account','account'),action('Transfer money','transaction','','Transfer')]);
   const debts=group('Loans and debts',['Name','Direction','Original principal','Outstanding','Interest rate','Next due','Status'],s.loans.map(l=>row(l.id,[l.name+'\n'+l.type,l.direction,fmt(s,l.principal),fmt(s,outstanding(l)),l.interest/100+'%',l.next||'—',outstanding(l)===0?'Paid':'Open'],
     [action('Edit','loan',l.id),action('Repayment history','loanHistory',l.id),...(l.account?[action('Record repayment','repay',l.id)]:[]),...(l.next&&l.installment&&l.direction==='Owed by me'?[action('Schedule in planning','scheduleLoan',l.id)]:[])])),[action('Add loan','loan')]);
-  const category=group('Categories',['Name','Type','Parent','Status'],s.categories.map(c=>row(c.id,[c.name,c.type,c.parent?categoryLabel(s,c.parent):'—',c.archived?'Archived':'Active'],[action('Edit','category',c.id),action('Earlier','moveCategory',c.id,'-1'),action('Later','moveCategory',c.id,'1')])),[action('Add category','category')]);
+  const usedCategories=referencedCategories(s);
+  const category=group('Categories',['Name','Type','Parent','Status'],s.categories.map((c,index)=>{
+    const order=[];
+    if(index>0)order.push(action('Earlier','moveCategory',c.id,'-1'));
+    if(index<s.categories.length-1)order.push(action('Later','moveCategory',c.id,'1'));
+    const data=row(c.id,[c.name,c.type,c.parent?categoryLabel(s,c.parent):'—',c.archived?'Archived':'Active'],order);
+    data.categoryStatus={archived:c.archived,inUse:usedCategories.has(c.id)};
+    return data;
+  }));
   const tagsList=[...new Set(s.transactions.flatMap(x=>x.tags))];
   const notes=[];
   if(s.settings.reminders){
@@ -307,11 +321,13 @@ function workspaceView(s,m){
       s.budgets.filter(b=>b.month!==m).sort((a,b)=>b.month.localeCompare(a.month)).slice(0,45).map(b=>row(b.id,[b.month,categoryLabel(s,b.category),fmt(s,b.limit),fmt(s,budgetMetrics(s,b).spent),fmt(s,budgetMetrics(s,b).remaining)],[action('Edit','budget',b.id)])))],
     notifications:group('Notifications',['Commitment','Date','Status','Amount'],notes.sort((a,b)=>a.cells[1].localeCompare(b.cells[1])).slice(0,40)),
     chart:reportView(s,m,'Cash flow','','','','').chart, reportKinds,
-    categoryChoices:categoryOptions(s), accountChoices:accountOptions(s)
+    categoryChoices:categoryOptions(s,"","","Uncategorized",true), accountChoices:accountOptions(s), appearance:s.settings.theme||"system"
   };
 }
 const line = (label,key,value='',type='text',opts=[],visibility='',required=false) => ({label,key,value:value??'',type,options:opts,visibility,required});
 const pickField = (label,key,value,opts,visibility='') => line(label,key,value,'selection',opts,visibility);
+const typedCategoryField = (label,key,value,options,scope) => Object.assign(
+  pickField(label,key,value,options),{categoryScope:scope});
 const checkField = (label,key,value,visibility='') => line(label,key,!!value,'check',[],visibility);
 const amountField = (s,label,key,value,c=s.settings.currency,visibility='') => line(label,key,rawFor(s,value,c),'amount',[],visibility);
 const hidden = (key,value) => line('',key,value,'hidden');
@@ -347,12 +363,12 @@ function editor(s,m,kind,k,preset){
       line('Name','name',x.name,'text',[],'',true),pickField('Type','type',x.type,choices(types)),
       pickField('Account','account',x.account,accountOptions(s,x.account,'Choose an account')),amountField(s,'Amount in the selected account currency','amount',x.amount,currency),
       pickField('Receiving account','to',x.to,accountOptions(s,x.to,'Choose an account'),'type:Transfer|Repayment'),
-      amountField(s,'Receiving amount for different currencies','received',x.received,toCurrency,'type:Transfer|Repayment'),
+      Object.assign(amountField(s,'Receiving amount','received',x.received,toCurrency,'type:Transfer'),{currencyScope:'destination'}),
       amountField(s,'Interest portion','interest',x.interest,currency,'type:Repayment'),
       pickField('Loan','loan',x.loan,[option('','Choose a loan'),...s.loans.map(l=>option(l.id,l.name))],'type:Repayment'),
-      line('Recorded exchange rate to '+c,'rate',x.rate===undefined?'1':String(x.rate/1000000),'amount'),
+      Object.assign(line('Recorded exchange rate to '+c,'rate',x.rate===undefined?'1':String(x.rate/1000000),'amount'),{currencyScope:'source'}),
       dateField('Date','date',x.date,true),line('Time (HH:MM)','time',x.time),
-      pickField('Category or subcategory','category',x.category,categoryOptions(s,'',x.category)),
+      typedCategoryField('Category or subcategory','category',x.category,categoryOptions(s,'',x.category),'transaction'),
       pickField('Planned expense','plan',x.plan,planOptions(s),'type:Expense|Repayment'),
       pickField('Original expense','refundOf',x.refundOf,[option('','No link'),...s.transactions.filter(t=>t.type==='Expense'&&t.id!==k).map(t=>option(t.id,t.name+' · '+t.date))],'type:Refund'),
       line('Tags (comma-separated)','tags',x.tags?.join(', ')),line('Description','description',x.description),line('Notes','notes',x.notes,'notes'),
@@ -402,7 +418,7 @@ function editor(s,m,kind,k,preset){
       pickField('Expense type','type',x.type||'Fixed',choices(['Fixed','Variable'])),amountField(s,'Expected amount','expected',x.expected),
       pickField('Frequency','frequency',x.frequency||'Monthly',choices(frequencies)),line('Repeat every N days','interval',x.interval||1,'number',[],'frequency:Custom'),
       dateField('First due date','start',x.start||today,true),dateField('End date','end',x.end),pickField('Payment account','account',x.account,accountOptions(s,x.account)),
-      pickField('Category','category',x.category,categoryOptions(s,'',x.category)),pickField('Priority','priority',x.priority||'Essential',choices(priorities)),
+      typedCategoryField('Category','category',x.category,categoryOptions(s,'',x.category),'schedule'),pickField('Priority','priority',x.priority||'Essential',choices(priorities)),
       line('Remind days ahead','reminder',x.reminder??7,'number'),line('Trial expiration (YYYY-MM-DD)','trial',x.trial,'date',[],'kind:Subscription'),
       pickField('Transaction type','postType',x.postType||'Expense',choices(['Expense','Income']),'kind:Transaction'),
       checkField('Post scheduled transactions when Ledger opens','auto',x.auto,'kind:Transaction'),checkField('Pause schedule','paused',x.paused),
@@ -439,18 +455,21 @@ function editor(s,m,kind,k,preset){
       pickField('Liability or receivable account','account',x.account,accountOptions(s,x.account)),line('Notes','notes',x.notes,'notes')],remove('loans',k));
   }
   if(kind==='category'){
-    x=get(s.categories,k)||{type:'Expense',color:options.colors[0],icon:'tag'};
+    x=get(s.categories,k)||{type:preset==='Income'?'Income':'Expense',color:options.colors[0],icon:'tag'};
+    const inUse=!!k&&referencedCategories(s).has(k);
     return editing(k?'Edit category':'Add category','category',[hidden('id',k),line('Name','name',x.name,'text',[],'',true),
-      pickField('Type','type',x.type,choices(['Expense','Income'])),pickField('Parent category','parent',x.parent,
-      [option('','No parent'),...s.categories.filter(c=>!c.parent&&!c.archived&&c.id!==k).map(c=>option(c.id,c.type+' · '+c.name))]),
-      pickField('Icon','icon',x.icon,iconsList),pickField('Color','color',x.color,colorsList),checkField('Archive category','archived',x.archived)],remove('categories',k));
+      pickField('Type','type',x.type,choices(['Expense','Income'])),typedCategoryField('Parent category','parent',x.parent,
+      [option('','No parent'),...s.categories.filter(c=>!c.parent&&(!c.archived||c.id===x.parent)&&c.id!==k).map(c=>categoryOption(s,c))],'parent'),
+      pickField('Icon','icon',x.icon,iconsList),pickField('Color','color',x.color,colorsList),checkField('Archive category','archived',x.archived)],
+      inUse?null:remove('categories',k), inUse?'This category is linked to other records. Archive it to keep its history.':'');
   }
   if(kind==='settings'){
     x=s.settings;
     return editing('Local preferences','settings',[line('Display name','name',x.name),pickField('Base currency','currency',c,choices(currencies)),
+      pickField('Appearance','theme',x.theme||'system',[option('system','Follow Omarchy'),option('light','Light'),option('dark','Dark')]),
       line('Number and date locale','locale',x.locale),line('Time zone','timezone',x.timezone),line('First day of each financial month (1–28)','start',x.start,'number'),
       checkField('Show payment and overspending alerts','reminders',x.reminders),line('Reminder lead time (days)','lead',x.lead,'number')],null,
-      'Ledger follows the Omarchy theme. Set a base currency before entering financial records.');
+      'Set a base currency before entering financial records.');
   }
   if(kind==='goalHistory'){
     const g=get(s.goals,k);

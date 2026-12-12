@@ -10,7 +10,8 @@ Ledger is a native Qt Quick app for Omarchy. It stores financial records locally
 
 - **Transactions** and **Accounts & Wallets** track actual money movements, recorded exchange rates, refunds, transfers, and balances. Transfers and principal repayments stay outside expense totals.
 - **Recurring Expenses**, **Bills & Subscriptions**, **Budgets**, **Savings Goals**, and **Loans & Debts** each have their own pages. Budgets are independent of monthly plans. The reports page can export CSV.
-- **Settings** provides data import, backup, and restore. Use **Load sample data** in an empty workspace to explore. Clearing a sample workspace removes the sample records and changes made while exploring.
+- **Categories & Tags** manages income and expense categories, subcategories, and tags. Edit or reorder categories, archive categories referenced by existing records, or delete unused categories. Use **Add category** inside transaction, budget, and planned expense forms to keep your work in progress.
+- **Settings** provides appearance preferences, data import, backup, and restore. Use **Load sample data** in an empty workspace to explore. Clearing a sample workspace removes the sample records and changes made while exploring.
 
 ## Existing Ledger data
 
@@ -23,6 +24,7 @@ Reminders are shown in Ledger. Explicitly configured automatic transactions are 
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+N | Add a transaction |
+| Ctrl+Shift+C | Add a category |
 | Ctrl+P | Open Monthly Planning |
 | [ / ] | Change month in Monthly Planning |
 | J / K | Move between expense groups in Monthly Planning |

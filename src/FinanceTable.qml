@@ -7,6 +7,8 @@ LedgerFrame {
     id: card
     required property var group
     property bool selectRows: false
+    property Component inlineActions
+    property real inlineActionsWidth: 0
     property real firstWeight: 2.4
     readonly property bool hasRowActions: (group.rows || []).some(row => (row.actions || []).length > 0)
     property var selected: ({})
@@ -72,6 +74,7 @@ LedgerFrame {
                 delegate: LedgerButton {
                     required property var modelData
                     colors: card.colors
+                    objectName: "groupAction_" + modelData.name
                     text: modelData.label
                     onClicked: card.operated(modelData)
                 }
@@ -112,6 +115,14 @@ LedgerFrame {
                     ToolTip.text: modelData
                     HoverHandler { id: hover }
                 }
+            }
+            Label {
+                visible: !!card.inlineActions
+                Layout.preferredWidth: card.inlineActionsWidth
+                text: qsTr("Actions")
+                color: card.colors.muted
+                font.family: card.colors.family
+                font.pixelSize: 12
             }
             Item { visible: card.hasRowActions; Layout.preferredWidth: 38 }
         }
@@ -172,6 +183,13 @@ LedgerFrame {
                                 HoverHandler { id: cellHover }
                             }
                         }
+                    }
+                    Loader {
+                        visible: !!card.inlineActions
+                        active: visible
+                        Layout.preferredWidth: card.inlineActionsWidth
+                        sourceComponent: card.inlineActions
+                        property var recordData: record.modelData
                     }
                     ToolButton {
                         id: menuButton

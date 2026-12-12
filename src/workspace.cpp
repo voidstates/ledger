@@ -215,10 +215,8 @@ QVariantMap Workspace::form(const QString &kind, const QString &record, const QS
 QVariantMap Workspace::report(const QString &kind, const QString &from, const QString &to,
                               const QString &category, const QString &account) {
     const auto result = call("reportView", {m_state, js(m_month), js(kind), js(from), js(to), js(category), js(account)});
-    if (result.isError()) {
-        fail(result.property("message").toString());
-        return {};
-    }
+    if (result.isError())
+        return {{"error", result.property("message").toString()}};
     return result.toVariant().toMap();
 }
 
