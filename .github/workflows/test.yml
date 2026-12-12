@@ -56,15 +56,24 @@ jobs:
           cache: true
 
       - name: Build
+        id: build
         run: |
           cmake -S . -B build -A x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Release --parallel
 
       - name: Test
-        run: ctest --test-dir build --build-config Release --output-on-failure --no-tests=error
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:QT_FORCE_STDERR_LOGGING = '1'
+          $testLog = Join-Path $env:RUNNER_TEMP 'ledger-qt-tests.txt'
+          $test = Start-Process -FilePath build/Release/ledger_tests.exe -ArgumentList '-o', "$testLog,txt" -Wait -PassThru
+          if (Test-Path $testLog) { Get-Content $testLog }
+          exit $test.ExitCode
 
       - name: Package Ledger
+        id: package
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           cmake --install build --config Release --prefix stage
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -73,6 +82,7 @@ jobs:
           if (!(Test-Path stage/platforms/qwindows.dll)) { throw "The Windows platform plugin is missing." }
 
       - name: Check the packaged Windows app opens
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: |
           $env:LEDGER_DATA_DIR = Join-Path $env:RUNNER_TEMP 'ledger-smoke-data'
           $env:OMARCHY_LOOK_SCREENSHOT = Join-Path $env:RUNNER_TEMP 'ledger-smoke.png'
