@@ -24,13 +24,13 @@ int main(int argc, char *argv[]) {
     if (!args.isEmpty() && args != QStringList{"open"}) {
         QCoreApplication app(argc, argv);
         app.setApplicationName("ledger");
-        app.setApplicationVersion("1.1.0");
+        app.setApplicationVersion("1.2.0");
         return runCommand(args);
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("ledger");
-    app.setApplicationVersion("1.1.0");
+    app.setApplicationVersion("1.2.0");
 
     // Matches the window to ledger.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -67,6 +67,11 @@ int main(int argc, char *argv[]) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());
+        // Select a workspace before invoking shortcuts in an offscreen preview.
+        bool hasPage = false;
+        const int page = qEnvironmentVariableIntValue("LEDGER_LOOK_PAGE", &hasPage);
+        if (hasPage)
+            QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "selectPage", Q_ARG(QVariant, page));
         const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
         for (int i = 0; i < keys.size(); ++i) {
             QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {

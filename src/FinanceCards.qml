@@ -5,55 +5,47 @@ import QtQuick.Layouts
 GridLayout {
     id: grid
     required property var metrics
-    required property color surface
-    required property color line
-    required property color muted
+    required property LedgerPalette colors
+    Layout.topMargin: 7
     columns: width < 810 ? 2 : 4
     columnSpacing: 10
-    rowSpacing: 10
+    rowSpacing: 16
 
     Repeater {
         model: grid.metrics || []
-        delegate: Rectangle {
+        delegate: LedgerFrame {
             id: tile
             required property var modelData
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             Layout.minimumWidth: 0
             Layout.preferredHeight: 81
-            radius: theme.radius
-            color: grid.surface
-            border.color: grid.line
+            colors: grid.colors
+            legend: modelData.label
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 10
                 spacing: 2
                 Label {
-                    text: tile.modelData.label
-                    Layout.fillWidth: true
-                    color: grid.muted
-                    elide: Text.ElideRight
-                    font.pixelSize: 13
-                }
-                Label {
                     text: tile.modelData.value
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    font.pixelSize: 21
+                    font.family: grid.colors.family
+                    font.pixelSize: 23
                     fontSizeMode: Text.HorizontalFit
                     minimumPixelSize: 13
                     font.weight: Font.DemiBold
-                    color: tile.modelData.tone === "negative" ? theme.colors.red || theme.foreground
-                           : tile.modelData.tone === "positive" ? theme.colors.green || theme.foreground : theme.foreground
+                    color: grid.colors.amountTone(tile.modelData.tone || "")
                 }
                 Label {
                     visible: text.length > 0
                     text: tile.modelData.detail || ""
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    color: grid.muted
+                    color: grid.colors.muted
+                    font.family: grid.colors.family
                     font.pixelSize: 11
                 }
             }

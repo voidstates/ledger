@@ -11,30 +11,28 @@ ApplicationWindow {
     minimumHeight: 640
     visible: true
     title: "Ledger"
-    color: planningPage ? planCanvas : theme.background
-    Material.theme: theme.light ? Material.Light : Material.Dark
-    Material.background: theme.background
-    Material.foreground: theme.foreground
-    Material.accent: theme.accent
+    color: appColors.canvas
+    font.family: appColors.family
+    Material.theme: appColors.light ? Material.Light : Material.Dark
+    Material.background: appColors.canvas
+    Material.foreground: appColors.ink
+    Material.accent: appColors.accent
 
+    LedgerPalette { id: appColors; desktopTheme: theme }
     readonly property var model: workspace.view
-    readonly property color surface: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.045))
-    readonly property color rail: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.075))
-    readonly property color line: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.21))
-    readonly property color muted: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.77))
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property var pages: [
-        { key: "dashboard", title: qsTr("Dashboard"), mark: "▦", group: qsTr("Overview"), subtitle: qsTr("Balances, spending, and upcoming commitments.") },
+        { key: "dashboard", title: qsTr("Dashboard"), mark: "▦", subtitle: qsTr("Balances, spending, and upcoming commitments.") },
         { key: "planning", title: qsTr("Monthly Planning"), mark: "▤", subtitle: qsTr("Forecast commitments and track what remains to be paid.") },
         { key: "transactions", title: qsTr("Transactions"), mark: "↕", subtitle: qsTr("Manage income, expenses, transfers, and refunds.") },
         { key: "accounts", title: qsTr("Accounts & Wallets"), mark: "▣", subtitle: qsTr("Balances, assets, liabilities, and reconciliation.") },
-        { key: "recurring", title: qsTr("Recurring Expenses"), mark: "⟳", planTitle: qsTr("Recurring"), group: qsTr("Financial management"), subtitle: qsTr("Schedules that generate upcoming commitments.") },
+        { key: "recurring", title: qsTr("Recurring Expenses"), mark: "⟳", compactTitle: qsTr("Recurring"), subtitle: qsTr("Schedules that generate upcoming commitments.") },
         { key: "budgets", title: qsTr("Budgets"), mark: "▥", subtitle: qsTr("Set category spending limits and see how much remains.") },
         { key: "goals", title: qsTr("Savings Goals"), mark: "◎", subtitle: qsTr("Track progress and plan savings allocations.") },
         { key: "loans", title: qsTr("Loans & Debts"), mark: "◈", subtitle: qsTr("Track principal, interest, and repayments.") },
-        { key: "bills", title: qsTr("Bills & Subscriptions"), mark: "▧", planTitle: qsTr("Bills & subs"), subtitle: qsTr("Review payment schedules, renewals, and trials.") },
-        { key: "reports", title: qsTr("Reports & Analytics"), mark: "↗", planTitle: qsTr("Reports"), group: qsTr("Insights"), subtitle: qsTr("Compare financial performance across periods and accounts.") },
-        { key: "categories", title: qsTr("Categories & Tags"), mark: "◇", group: qsTr("Preferences"), subtitle: qsTr("Organize income, spending, and transaction tags.") },
+        { key: "bills", title: qsTr("Bills & Subscriptions"), mark: "▧", compactTitle: qsTr("Bills & subs"), subtitle: qsTr("Review payment schedules, renewals, and trials.") },
+        { key: "reports", title: qsTr("Reports & Analytics"), mark: "↗", compactTitle: qsTr("Reports"), subtitle: qsTr("Compare financial performance across periods and accounts.") },
+        { key: "categories", title: qsTr("Categories & Tags"), mark: "◇", subtitle: qsTr("Organize income, spending, and transaction tags.") },
         { key: "settings", title: qsTr("Settings"), mark: "⚙", subtitle: qsTr("Local preferences, data import, and backups.") }
     ]
     property int currentPage: 0
@@ -44,11 +42,6 @@ ApplicationWindow {
     readonly property bool splitDashboard: width >= 1040
     readonly property string page: pages[currentPage].key
     readonly property bool planningPage: page === "planning"
-    readonly property color planCanvas: Qt.tint(theme.light ? "#f4f6ff" : "#191b26", Qt.alpha(theme.background, 0.20))
-    readonly property color planInk: theme.light ? theme.foreground : Qt.tint("#c5cff8", Qt.alpha(theme.foreground, 0.28))
-    readonly property color planEdge: theme.light ? Qt.tint(planCanvas, Qt.alpha(planInk, 0.33)) : "#424a69"
-    readonly property color planMuted: Qt.tint(planCanvas, Qt.alpha(planInk, 0.74))
-    readonly property color planBlue: theme.light ? "#345cb0" : "#83a9ff"
     property var transactionSelection: ({})
     property string transactionSearch: ""
     property string transactionType: ""
@@ -79,6 +72,8 @@ ApplicationWindow {
     readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened
 
     function selectPage(i) {
+        if (i < 0 || i >= pages.length)
+            return
         currentPage = i
         scroller.ScrollBar.vertical.position = 0
         if (page === "reports")
@@ -321,48 +316,74 @@ ApplicationWindow {
 
     component PlainLabel: Label {
         textFormat: Text.PlainText
-        color: theme.foreground
+        font.family: appColors.family
+        color: appColors.ink
     }
-    component ActionButton: Button {
-        Material.roundedScale: theme.radius
+    component ActionButton: LedgerButton {
+        colors: appColors
     }
     component PrimaryButton: ActionButton {
-        id: control
-        contentItem: PlainLabel {
-            text: control.text
-            font: control.font
-            color: control.enabled ? theme.accentForeground : win.muted
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        background: Rectangle {
-            implicitHeight: 36
-            radius: theme.radius
-            color: control.enabled ? (control.down || control.activeFocus ? Qt.tint(theme.accent, Qt.alpha(theme.background, 0.22)) : theme.accent) : win.line
-        }
+        emphasized: true
     }
-    component Surface: Rectangle {
-        color: win.surface
-        border.color: win.line
-        radius: theme.radius
+    component Surface: LedgerFrame {
+        colors: appColors
     }
     component WindowDialog: Dialog {
+        id: dialogControl
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
         padding: 18
-        Material.roundedScale: theme.radius
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.54) }
-        background: Rectangle {
-            color: theme.background
-            border.color: win.line
-            radius: theme.radius
+        background: LedgerFrame {
+            colors: appColors
+            emphasized: true
+        }
+        header: PlainLabel {
+            text: dialogControl.title
+            leftPadding: 18
+            rightPadding: 18
+            topPadding: 13
+            bottomPadding: 8
+            font.pixelSize: 18
+            font.weight: Font.DemiBold
+            color: appColors.accent
+            elide: Text.ElideRight
         }
     }
-    component FilterSelect: ComboBox {
+    component InputFrame: Rectangle {
+        property bool focused: false
+        implicitHeight: 34
+        implicitWidth: 130
+        color: appColors.canvas
+        border.color: focused ? appColors.accent : appColors.edge
+        border.width: focused ? 2 : 1
+    }
+    component LedgerInput: TextField {
+        id: input
+        font.family: appColors.family
+        color: appColors.ink
+        placeholderTextColor: appColors.muted
+        selectionColor: appColors.accent
+        selectedTextColor: appColors.accentText
+        background: InputFrame { focused: input.activeFocus }
+    }
+    component LedgerNotes: TextArea {
+        id: input
+        font.family: appColors.family
+        color: appColors.ink
+        selectionColor: appColors.accent
+        selectedTextColor: appColors.accentText
+        background: InputFrame { focused: input.activeFocus }
+    }
+    component LedgerSelect: ComboBox {
+        id: selector
+        font.family: appColors.family
+        background: InputFrame { focused: selector.activeFocus || selector.popup.visible }
+    }
+    component FilterSelect: LedgerSelect {
         textRole: "label"
         valueRole: "value"
-        Material.roundedScale: theme.radius
         Layout.preferredWidth: 150
     }
 
@@ -375,57 +396,21 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            Rectangle {
-                Layout.preferredWidth: win.compactSidebar ? 64 : win.planningPage ? 218 : 231
-                Layout.leftMargin: win.planningPage ? 12 : 0
-                Layout.rightMargin: win.planningPage ? 12 : 0
-                Layout.topMargin: win.planningPage ? 19 : 0
-                Layout.bottomMargin: win.planningPage ? 18 : 0
+            LedgerFrame {
+                Layout.preferredWidth: win.compactSidebar ? 64 : 218
+                Layout.leftMargin: 12
+                Layout.rightMargin: 12
+                Layout.topMargin: 19
+                Layout.bottomMargin: 18
                 Layout.fillHeight: true
-                color: win.planningPage ? win.planCanvas : win.rail
-                border.width: win.planningPage ? 2 : 0
-                border.color: win.planEdge
-                PlainLabel {
-                    visible: win.planningPage && !win.compactSidebar
-                    x: win.rightToLeft ? parent.width - width - 10 : 10
-                    y: -height / 2
-                    text: "ledger"
-                    leftPadding: 6
-                    rightPadding: 6
-                    color: win.planBlue
-                    font.family: "monospace"
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                    background: Rectangle { color: win.planCanvas }
-                }
+                colors: appColors
+                legend: win.compactSidebar ? "▥" : "ledger"
+
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 11
                     spacing: 8
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 52
-                        visible: !win.planningPage
-                        Rectangle {
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 40
-                            color: theme.accent
-                            radius: Math.min(8, theme.radius)
-                            PlainLabel {
-                                anchors.centerIn: parent
-                                text: "▥"
-                                color: theme.accentForeground
-                                font.pixelSize: 23
-                            }
-                        }
-                        ColumnLayout {
-                            visible: !win.compactSidebar
-                            spacing: 0
-                            PlainLabel { text: "Ledger"; font.pixelSize: 24; font.weight: Font.DemiBold }
-                            PlainLabel { text: qsTr("Personal finance"); color: win.muted; font.pixelSize: 12 }
-                        }
-                        Item { Layout.fillWidth: true }
-                    }
+
                     ScrollView {
                         id: navigation
                         Layout.fillWidth: true
@@ -435,78 +420,52 @@ ApplicationWindow {
                         ColumnLayout {
                             width: navigation.availableWidth
                             spacing: 3
+
                             Repeater {
                                 model: win.pages
-                                delegate: ColumnLayout {
-                                    id: navEntry
+                                delegate: ItemDelegate {
+                                    id: navButton
                                     required property int index
                                     required property var modelData
+                                    objectName: "nav_" + modelData.key
                                     Layout.fillWidth: true
-                                    spacing: 2
-                                    PlainLabel {
-                                        visible: !!navEntry.modelData.group && !win.compactSidebar && !win.planningPage
-                                        topPadding: navEntry.index === 0 ? 5 : 12
-                                        bottomPadding: 4
-                                        leftPadding: 7
-                                        text: navEntry.modelData.group || ""
-                                        color: win.muted
-                                        font.pixelSize: 11
-                                        font.weight: Font.DemiBold
+                                    Layout.preferredHeight: 33
+                                    highlighted: win.currentPage === index
+                                    Accessible.name: modelData.title
+                                    ToolTip.visible: hovered && (win.compactSidebar || caption.truncated)
+                                    ToolTip.text: modelData.title
+                                    onClicked: win.selectPage(index)
+
+                                    background: Rectangle {
+                                        color: navButton.highlighted ? appColors.accent
+                                               : navButton.hovered || navButton.activeFocus ? appColors.hover : "transparent"
+                                        border.color: navButton.activeFocus ? appColors.accent : "transparent"
                                     }
-                                    ItemDelegate {
-                                        id: navButton
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: win.planningPage ? 33 : 36
-                                        highlighted: win.currentPage === navEntry.index
-                                        Accessible.name: navEntry.modelData.title
-                                        ToolTip.visible: win.compactSidebar && hovered
-                                        ToolTip.text: navEntry.modelData.title
-                                        Material.roundedScale: theme.radius
-                                        onClicked: win.selectPage(navEntry.index)
-                                        background: Rectangle {
-                                            radius: win.planningPage ? 0 : theme.radius
-                                            color: navButton.highlighted ? (win.planningPage ? win.planBlue : theme.accent)
-                                                   : navButton.hovered || navButton.activeFocus ? win.line : "transparent"
-                                        }
-                                        contentItem: RowLayout {
-                                            spacing: 8
-                                            PlainLabel {
-                                                visible: !win.planningPage || win.compactSidebar
-                                                Layout.preferredWidth: 19
-                                                horizontalAlignment: Text.AlignHCenter
-                                                text: navEntry.modelData.mark
-                                                font.pixelSize: 17
-                                                color: win.planningPage ? (navButton.highlighted ? win.planCanvas : win.planInk) : (navButton.highlighted ? theme.accentForeground : win.muted)
-                                            }
-                                            PlainLabel {
-                                                visible: !win.compactSidebar
-                                                Layout.fillWidth: true
-                                                text: win.planningPage ? (navEntry.modelData.planTitle || navEntry.modelData.title) : navEntry.modelData.title
-                                                elide: Text.ElideRight
-                                                color: win.planningPage ? (navButton.highlighted ? (theme.light ? "white" : win.planCanvas) : win.planInk)
-                                                       : (navButton.highlighted ? theme.accentForeground : theme.foreground)
-                                                font.family: win.planningPage ? "monospace" : Qt.application.font.family
-                                                font.pixelSize: win.planningPage ? 14 : navButton.font.pixelSize
-                                                fontSizeMode: win.planningPage ? Text.HorizontalFit : Text.FixedSize
-                                                minimumPixelSize: 11
-                                                ToolTip.visible: truncated && navButton.hovered
-                                                ToolTip.text: text
-                                            }
-                                        }
+                                    contentItem: PlainLabel {
+                                        id: caption
+                                        text: win.compactSidebar ? navButton.modelData.mark
+                                              : navButton.modelData.compactTitle || navButton.modelData.title
+                                        elide: Text.ElideRight
+                                        color: navButton.highlighted ? appColors.accentText : appColors.ink
+                                        font.pixelSize: win.compactSidebar ? 17 : 14
+                                        fontSizeMode: Text.HorizontalFit
+                                        minimumPixelSize: 11
+                                        horizontalAlignment: win.compactSidebar ? Text.AlignHCenter : Text.AlignLeft
+                                        verticalAlignment: Text.AlignVCenter
                                     }
                                 }
                             }
                         }
                     }
                     PlainLabel {
-                        visible: win.planningPage && !win.compactSidebar
+                        visible: !win.compactSidebar
                         Layout.fillWidth: true
                         leftPadding: 6
                         bottomPadding: 4
-                        color: win.planMuted
-                        font.family: "monospace"
+                        color: appColors.muted
                         font.pixelSize: 12
-                        text: qsTr("Ctrl+N  new transaction\nJ / K   move between sections\n[ / ]   change month")
+                        text: win.planningPage ? qsTr("Ctrl+N  new transaction\nJ / K   move between sections\n[ / ]   change month")
+                                              : qsTr("Ctrl+N  new transaction\nCtrl+P  monthly planning\nF1      shortcuts")
                         wrapMode: Text.WordWrap
                     }
                     ActionButton {
@@ -524,13 +483,12 @@ ApplicationWindow {
                     }
                 }
             }
-            Rectangle { visible: !win.planningPage; Layout.fillHeight: true; Layout.preferredWidth: 1; color: win.line }
 
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.margins: 18
-                Layout.leftMargin: win.planningPage ? 0 : 18
+                Layout.leftMargin: 0
                 LayoutMirroring.enabled: win.rightToLeft
                 LayoutMirroring.childrenInherit: true
                 spacing: 11
@@ -541,7 +499,7 @@ ApplicationWindow {
                     PlainLabel {
                         Layout.fillWidth: true
                         text: win.model.name || qsTr("Local workspace")
-                        color: win.muted
+                        color: appColors.muted
                         font.pixelSize: 13
                         elide: Text.ElideRight
                     }
@@ -567,7 +525,7 @@ ApplicationWindow {
                     }
                 }
 
-                Rectangle { visible: !win.planningPage; Layout.fillWidth: true; Layout.preferredHeight: 1; color: win.line }
+                Rectangle { visible: !win.planningPage; Layout.fillWidth: true; Layout.preferredHeight: 1; color: appColors.edge }
 
                 RowLayout {
                     visible: !win.planningPage
@@ -587,7 +545,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: win.pages[win.currentPage].subtitle
                             wrapMode: Text.WordWrap
-                            color: win.muted
+                            color: appColors.muted
                         }
                     }
                     RowLayout {
@@ -597,14 +555,13 @@ ApplicationWindow {
                             Accessible.name: qsTr("Previous month")
                             onClicked: workspace.shiftMonth(-1)
                         }
-                        TextField {
+                        LedgerInput {
                             id: monthField
                             objectName: "financeMonth"
                             Layout.preferredWidth: 98
                             text: workspace.month
                             placeholderText: qsTr("Month")
                             Accessible.name: qsTr("Financial month")
-                            Material.roundedScale: theme.radius
                             onAccepted: {
                                 workspace.selectMonth(text)
                                 text = workspace.month
@@ -625,7 +582,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     visible: !!workspace.error || !!win.feedback
                     text: workspace.error || win.feedback
-                    color: workspace.error ? theme.colors.red || theme.foreground : win.muted
+                    color: workspace.error ? appColors.negative : appColors.muted
                     wrapMode: Text.WordWrap
                     Accessible.role: Accessible.AlertMessage
                 }
@@ -645,15 +602,13 @@ ApplicationWindow {
                         Surface {
                             visible: !!win.model.demo && !win.planningPage
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 50
+                            Layout.topMargin: 7
+                            Layout.preferredHeight: 48
+                            legend: qsTr("Sample workspace")
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.margins: 8
-                                PlainLabel {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Sample workspace")
-                                    font.weight: Font.DemiBold
-                                }
+                                Item { Layout.fillWidth: true }
                                 ActionButton {
                                     text: qsTr("Clear sample data")
                                     onClicked: win.confirmAction(qsTr("Clear sample data?"), qsTr("This clears all records in the sample workspace."), () => win.execute("clearDemo", {}))
@@ -663,7 +618,7 @@ ApplicationWindow {
                         RowLayout {
                             visible: win.page === "dashboard" && workspace.ready
                             Layout.fillWidth: true
-                            PlainLabel { Layout.fillWidth: true; text: win.model.monthLabel || ""; color: win.muted }
+                            PlainLabel { Layout.fillWidth: true; text: win.model.monthLabel || ""; color: appColors.muted }
                             ActionButton {
                                 visible: !win.model.hasRecords
                                 text: qsTr("Load sample data")
@@ -676,14 +631,7 @@ ApplicationWindow {
                             visible: win.planningPage
                             Layout.fillWidth: true
                             model: visible ? win.model : ({})
-                            canvas: win.planCanvas
-                            ink: win.planInk
-                            muted: win.planMuted
-                            edge: win.planEdge
-                            accent: win.planBlue
-                            positive: theme.light ? "#386923" : "#a0d174"
-                            caution: theme.light ? "#8c581d" : "#e6b36b"
-                            negative: theme.light ? "#ab304e" : "#ff7793"
+                            colors: appColors
                             rightToLeft: win.rightToLeft
                             onMonthRequested: {
                                 planMonthInput.text = workspace.month
@@ -703,9 +651,7 @@ ApplicationWindow {
                             visible: metrics.length > 0
                             Layout.fillWidth: true
                             metrics: win.stats()
-                            surface: win.surface
-                            line: win.line
-                            muted: win.muted
+                            colors: appColors
                         }
                         RowLayout {
                             visible: win.page === "dashboard" || (win.page === "reports" && ["Cash flow","Spending trends","Monthly comparison"].includes(win.reportKind))
@@ -716,9 +662,7 @@ ApplicationWindow {
                                 Layout.preferredWidth: 2
                                 Layout.fillHeight: win.splitDashboard && win.page === "dashboard"
                                 points: win.page === "reports" ? win.reportResult.chart || [] : win.model.chart || []
-                                surface: win.surface
-                                line: win.line
-                                muted: win.muted
+                                colors: appColors
                             }
                             FinanceTable {
                                 visible: win.page === "dashboard" && win.splitDashboard && (win.model.dashboardGroups || []).length > 0
@@ -727,9 +671,7 @@ ApplicationWindow {
                                 Layout.alignment: Qt.AlignTop
                                 group: (win.model.dashboardGroups || [])[0] || ({})
                                 firstWeight: 1.15
-                                surface: win.surface
-                                line: win.line
-                                muted: win.muted
+                                colors: appColors
                                 onOperated: operation => win.action(operation)
                             }
                         }
@@ -738,11 +680,10 @@ ApplicationWindow {
                             visible: win.page === "transactions"
                             Layout.fillWidth: true
                             columns: 4
-                            TextField {
+                            LedgerInput {
                                 Layout.fillWidth: true
                                 placeholderText: qsTr("Search transactions")
                                 text: win.transactionSearch
-                                Material.roundedScale: theme.radius
                                 onTextEdited: win.transactionSearch = text
                             }
                             FilterSelect {
@@ -767,16 +708,16 @@ ApplicationWindow {
                                 currentIndex: Math.max(0, indexOfValue(win.transactionCategory))
                                 onActivated: win.transactionCategory = currentValue
                             }
-                            TextField {
+                            LedgerInput {
+                                Layout.fillWidth: true
                                 placeholderText: qsTr("From (YYYY-MM-DD)")
                                 text: win.transactionFrom
-                                Material.roundedScale: theme.radius
                                 onTextEdited: win.transactionFrom = text
                             }
-                            TextField {
+                            LedgerInput {
+                                Layout.fillWidth: true
                                 placeholderText: qsTr("To (YYYY-MM-DD)")
                                 text: win.transactionTo
-                                Material.roundedScale: theme.radius
                                 onTextEdited: win.transactionTo = text
                             }
                             FilterSelect {
@@ -797,26 +738,23 @@ ApplicationWindow {
                             visible: win.page === "reports"
                             Layout.fillWidth: true
                             columns: 3
-                            ComboBox {
+                            LedgerSelect {
                                 Layout.fillWidth: true
                                 Accessible.name: qsTr("Report")
                                 model: win.model.reportKinds || []
-                                Material.roundedScale: theme.radius
                                 currentIndex: Math.max(0, (win.model.reportKinds || []).indexOf(win.reportKind))
                                 onActivated: { win.reportKind = currentText; win.refreshReport() }
                             }
-                            TextField {
+                            LedgerInput {
                                 Layout.fillWidth: true
                                 placeholderText: qsTr("From (YYYY-MM-DD)")
                                 text: win.reportFrom
-                                Material.roundedScale: theme.radius
                                 onTextEdited: win.reportFrom = text
                             }
-                            TextField {
+                            LedgerInput {
                                 Layout.fillWidth: true
                                 placeholderText: qsTr("To (YYYY-MM-DD)")
                                 text: win.reportTo
-                                Material.roundedScale: theme.radius
                                 onTextEdited: win.reportTo = text
                             }
                             FilterSelect {
@@ -849,9 +787,7 @@ ApplicationWindow {
                                 group: modelData
                                 selectRows: win.page === "transactions" && index === 0
                                 selected: win.transactionSelection
-                                surface: win.surface
-                                line: win.line
-                                muted: win.muted
+                                colors: appColors
                                 onOperated: operation => win.action(operation)
                                 onToggled: (key, enabled) => win.selectRecord(key, enabled)
                             }
@@ -860,18 +796,19 @@ ApplicationWindow {
                         Surface {
                             visible: win.page === "settings"
                             Layout.fillWidth: true
-                            implicitHeight: settingsBody.implicitHeight + 26
+                            Layout.topMargin: 7
+                            implicitHeight: settingsBody.implicitHeight + 32
+                            legend: qsTr("Local data")
 
                             ColumnLayout {
                                 id: settingsBody
                                 anchors.fill: parent
                                 anchors.margins: 13
                                 spacing: 8
-                                PlainLabel { text: qsTr("Local data"); font.pixelSize: 17; font.weight: Font.DemiBold }
                                 PlainLabel {
                                     Layout.fillWidth: true
                                     text: qsTr("This workspace is stored on this computer under your Linux account.")
-                                    color: win.muted
+                                    color: appColors.muted
                                     wrapMode: Text.WordWrap
                                 }
                                 Flow {
@@ -904,19 +841,31 @@ ApplicationWindow {
         id: planMonthDialog
         title: qsTr("Choose month")
         width: 340
-        standardButtons: Dialog.Ok | Dialog.Cancel
         onOpened: {
             planMonthInput.forceActiveFocus()
             planMonthInput.selectAll()
-            standardButton(Dialog.Ok).enabled = Qt.binding(() => planMonthInput.acceptableInput)
         }
         onAccepted: if (planMonthInput.acceptableInput) workspace.selectMonth(planMonthInput.text)
-        contentItem: TextField {
-            id: planMonthInput
-            placeholderText: qsTr("Month (YYYY-MM)")
-            validator: RegularExpressionValidator { regularExpression: /^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$/ }
-            Material.roundedScale: theme.radius
-            onAccepted: if (acceptableInput) planMonthDialog.accept()
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+            LedgerInput {
+                id: planMonthInput
+                Layout.fillWidth: true
+                placeholderText: qsTr("Month (YYYY-MM)")
+                validator: RegularExpressionValidator { regularExpression: /^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$/ }
+                onAccepted: if (acceptableInput) planMonthDialog.accept()
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { text: qsTr("Cancel"); onClicked: planMonthDialog.reject() }
+                PrimaryButton {
+                    text: qsTr("Choose month")
+                    enabled: planMonthInput.acceptableInput
+                    onClicked: planMonthDialog.accept()
+                }
+            }
         }
     }
 
@@ -941,15 +890,13 @@ ApplicationWindow {
                 visible: text.length > 0
                 text: win.editorData.detail || ""
                 wrapMode: Text.WordWrap
-                color: win.muted
+                color: appColors.muted
             }
             FinanceCards {
                 visible: win.forecastPreview.length > 0
                 Layout.fillWidth: true
                 metrics: win.forecastPreview
-                surface: win.surface
-                line: win.line
-                muted: win.muted
+                colors: appColors
             }
             ScrollView {
                 id: editorScroll
@@ -985,10 +932,10 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 text: field.modelData.label
                                 wrapMode: Text.WordWrap
-                                color: win.muted
+                                color: appColors.muted
                                 font.pixelSize: 12
                             }
-                            TextField {
+                            LedgerInput {
                                 id: fieldInput
                                 objectName: "financeField_" + field.modelData.key
                                 visible: !["check","selection","notes"].includes(field.modelData.type)
@@ -996,10 +943,9 @@ ApplicationWindow {
                                 text: String(win.fieldValues[field.modelData.key] ?? "")
                                 Accessible.name: field.modelData.label
                                 inputMethodHints: ["amount","number"].includes(field.modelData.type) ? Qt.ImhFormattedNumbersOnly : Qt.ImhNone
-                                Material.roundedScale: theme.radius
                                 onTextEdited: win.setField(field.modelData.key, text)
                             }
-                            ComboBox {
+                            LedgerSelect {
                                 id: fieldChoice
                                 objectName: "financeChoice_" + field.modelData.key
                                 visible: field.modelData.type === "selection"
@@ -1009,7 +955,6 @@ ApplicationWindow {
                                 textRole: "label"
                                 valueRole: "value"
                                 currentIndex: Math.max(0, field.modelData.options.findIndex(choice => choice.value === String(win.fieldValues[field.modelData.key] ?? "")))
-                                Material.roundedScale: theme.radius
                                 onActivated: win.setField(field.modelData.key, currentValue)
                             }
                             CheckBox {
@@ -1019,15 +964,14 @@ ApplicationWindow {
                                 checked: !!win.fieldValues[field.modelData.key]
                                 onToggled: win.setField(field.modelData.key, checked)
                             }
-                            TextArea {
+                            LedgerNotes {
                                 visible: field.modelData.type === "notes"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 75
                                 text: String(win.fieldValues[field.modelData.key] ?? "")
                                 Accessible.name: field.modelData.label
                                 wrapMode: TextEdit.Wrap
-                                Material.roundedScale: theme.radius
-                                onTextChanged: if (activeFocus) win.setField(field.modelData.key, text)
+                                    onTextChanged: if (activeFocus) win.setField(field.modelData.key, text)
                             }
                         }
                     }
@@ -1052,6 +996,7 @@ ApplicationWindow {
                     Menu {
                         id: attachments
                         y: attachmentButton.height
+                        background: LedgerFrame { colors: appColors }
                         Instantiator {
                             model: win.fieldValues.originalAttachments || []
                             delegate: MenuItem {
@@ -1070,7 +1015,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 visible: text.length > 0
                 text: workspace.error || win.feedback
-                color: workspace.error ? theme.colors.red || theme.foreground : win.muted
+                color: workspace.error ? appColors.negative : appColors.muted
                 wrapMode: Text.WordWrap
             }
             RowLayout {
@@ -1124,9 +1069,7 @@ ApplicationWindow {
             FinanceTable {
                 width: detailScroll.availableWidth
                 group: win.detailGroup
-                line: win.line
-                surface: win.surface
-                muted: win.muted
+                colors: appColors
                 onOperated: operation => win.action(operation)
             }
         }
@@ -1135,8 +1078,10 @@ ApplicationWindow {
     WindowDialog {
         id: help
         title: qsTr("Keyboard shortcuts")
-        width: 360
+        width: Math.min(445, win.width - 36)
         contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
             Repeater {
                 model: [
                     ["Ctrl+N",qsTr("Add transaction")],["Ctrl+P",qsTr("Open monthly plan")],["Ctrl+I",qsTr("Add a commitment")],["Ctrl+B",qsTr("Budgets")],
@@ -1144,7 +1089,7 @@ ApplicationWindow {
                 ]
                 delegate: RowLayout {
                     required property var modelData
-                    PlainLabel { Layout.preferredWidth: 120; text: modelData[0]; color: theme.accent }
+                    PlainLabel { Layout.preferredWidth: 188; text: modelData[0]; color: appColors.accent }
                     PlainLabel { Layout.fillWidth: true; text: modelData[1]; wrapMode: Text.WordWrap }
                 }
             }

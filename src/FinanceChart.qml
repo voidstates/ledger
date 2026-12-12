@@ -2,16 +2,11 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Rectangle {
+LedgerFrame {
     id: chart
     required property var points
-    required property color surface
-    required property color line
-    required property color muted
-
-    color: surface
-    border.color: line
-    radius: theme.radius
+    legend: qsTr("Income vs. expenses")
+    Layout.topMargin: 7
     implicitHeight: 210
 
     ColumnLayout {
@@ -20,17 +15,11 @@ Rectangle {
         spacing: 9
         RowLayout {
             Layout.fillWidth: true
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Income vs. expenses")
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
-                color: theme.foreground
-            }
-            Rectangle { Layout.preferredWidth: 10; Layout.preferredHeight: 10; color: theme.accent; radius: 2 }
-            Label { text: qsTr("Income"); color: chart.muted }
-            Rectangle { Layout.preferredWidth: 10; Layout.preferredHeight: 10; color: Qt.tint(theme.accent, Qt.alpha(theme.background, 0.58)); radius: 2 }
-            Label { text: qsTr("Expenses"); color: chart.muted }
+            Item { Layout.fillWidth: true }
+            Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; color: chart.colors.accent }
+            Label { text: qsTr("Income"); color: chart.colors.muted; font.family: chart.colors.family }
+            Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; color: chart.colors.edge }
+            Label { text: qsTr("Expenses"); color: chart.colors.muted; font.family: chart.colors.family }
         }
         Item {
             Layout.fillWidth: true
@@ -45,7 +34,7 @@ Rectangle {
                     delegate: Item {
                         Layout.fillHeight: true
                         Layout.fillWidth: true
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: chart.line }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: chart.colors.edge }
                     }
                 }
             }
@@ -75,22 +64,21 @@ Rectangle {
                                         anchors.bottom: parent.bottom
                                         width: Math.min(21, pair.width / 3)
                                         height: Math.max(0, parent.parent.height * pair.modelData.income / plot.peak)
-                                        radius: Math.min(3, theme.radius)
-                                        color: theme.accent
+                                        color: chart.colors.accent
                                     }
                                     Rectangle {
                                         anchors.bottom: parent.bottom
                                         width: Math.min(21, pair.width / 3)
                                         height: Math.max(0, parent.parent.height * pair.modelData.expenses / plot.peak)
-                                        radius: Math.min(3, theme.radius)
-                                        color: Qt.tint(theme.accent, Qt.alpha(theme.background, 0.58))
+                                        color: chart.colors.edge
                                     }
                                 }
                             }
                             Label {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: modelData.label
-                                color: chart.muted
+                                color: chart.colors.muted
+                                font.family: chart.colors.family
                             }
                         }
                         HoverHandler { id: plotHover }

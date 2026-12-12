@@ -362,6 +362,21 @@ private slots:
         QTRY_VERIFY(editor->property("opened").toBool());
         QTest::keyClick(window,Qt::Key_Escape);
         QTRY_VERIFY(!editor->property("visible").toBool());
+        const QList<QPair<QString, QString>> pages{
+            {"dashboard", "Dashboard"}, {"planning", "Monthly Planning"},
+            {"transactions", "Transactions"}, {"accounts", "Accounts & Wallets"},
+            {"recurring", "Recurring Expenses"}, {"budgets", "Budgets"},
+            {"goals", "Savings Goals"}, {"loans", "Loans & Debts"},
+            {"bills", "Bills & Subscriptions"}, {"reports", "Reports & Analytics"},
+            {"categories", "Categories & Tags"}, {"settings", "Settings"}
+        };
+        for (const auto &[key, title] : pages) {
+            auto *entry = item(window->contentItem(), "nav_" + key);
+            QVERIFY2(entry && entry->isVisible(), qPrintable(key));
+            const auto center = entry->mapToScene({entry->width() / 2, entry->height() / 2});
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+            QTRY_COMPARE(heading->property("text").toString(), title);
+        }
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

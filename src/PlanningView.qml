@@ -7,14 +7,7 @@ ColumnLayout {
     id: view
     objectName: "planningScreen"
     required property var model
-    required property color canvas
-    required property color ink
-    required property color muted
-    required property color edge
-    required property color accent
-    required property color positive
-    required property color caution
-    required property color negative
+    required property LedgerPalette colors
     required property bool rightToLeft
     readonly property var summary: model.planPresentation || ({})
     readonly property bool wide: width >= 790
@@ -60,49 +53,17 @@ ColumnLayout {
     }
 
     component Mono: Label {
-        font.family: "monospace"
+        font.family: view.colors.family
         font.pixelSize: 14
-        color: view.ink
+        color: view.colors.ink
         textFormat: Text.PlainText
     }
 
-    component PlanButton: Button {
-        id: control
-        implicitHeight: 34
-        leftPadding: 9
-        rightPadding: 9
-        topPadding: 3
-        bottomPadding: 3
-        contentItem: Mono {
-            text: control.text
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            color: control.enabled ? view.ink : view.muted
-        }
-        background: Rectangle {
-            border.width: 2
-            border.color: control.activeFocus || control.hovered ? view.accent : view.edge
-            color: control.down ? Qt.tint(view.canvas, Qt.alpha(view.accent, 0.18)) : view.canvas
-        }
+    component PlanButton: LedgerButton {
+        colors: view.colors
     }
-
-    component Frame: Rectangle {
-        id: frame
-        property string legend: ""
-        property bool active: false
-        color: view.canvas
-        border.color: active ? view.accent : view.edge
-        border.width: 2
-        Mono {
-            x: view.rightToLeft ? frame.width - width - 12 : 12
-            y: -height / 2
-            text: frame.legend
-            visible: text.length > 0
-            leftPadding: 6; rightPadding: 6
-            color: view.accent
-            font.weight: Font.DemiBold
-            background: Rectangle { color: view.canvas }
-        }
+    component Frame: LedgerFrame {
+        colors: view.colors
     }
 
     GridLayout {
@@ -131,8 +92,8 @@ ColumnLayout {
                     verticalAlignment: Text.AlignVCenter
                 }
                 background: Rectangle {
-                    color: view.canvas
-                    border.color: chooseMonth.activeFocus || chooseMonth.hovered ? view.edge : "transparent"
+                    color: view.colors.canvas
+                    border.color: chooseMonth.activeFocus || chooseMonth.hovered ? view.colors.edge : "transparent"
                 }
             }
             PlanButton {
@@ -143,13 +104,13 @@ ColumnLayout {
             Mono {
                 visible: !!view.model.hasPlan
                 text: view.model.canEdit ? qsTr("○ draft") : qsTr("✓ finalized")
-                color: view.model.canEdit ? view.caution : view.positive
+                color: view.model.canEdit ? view.colors.caution : view.colors.positive
             }
             Item { Layout.fillWidth: true }
             Mono {
                 visible: view.wide
                 text: (view.model.demo ? qsTr("demo data") + "  |  " : "") + (view.model.currency || "")
-                color: view.muted
+                color: view.colors.muted
             }
             PlanButton {
                 id: alerts
@@ -217,7 +178,7 @@ ColumnLayout {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         text: qsTr("Start a plan for this month to track income and upcoming expenses.")
-        color: view.muted
+        color: view.colors.muted
     }
 
     GridLayout {
@@ -230,10 +191,10 @@ ColumnLayout {
 
         Repeater {
             model: [
-                { title: qsTr("expected income"), value: view.summary.income, detail: qsTr("+ %1 opening = %2").arg(view.summary.opening || "0").arg(view.summary.available || "0"), tone: view.ink },
-                { title: qsTr("planned expenses"), value: view.summary.planned, detail: qsTr("%1 paid so far").arg(view.summary.paid || "0"), tone: view.ink },
-                { title: qsTr("still to pay"), value: view.summary.due, detail: qsTr("on active plan items"), tone: view.caution },
-                { title: qsTr("projected balance"), value: view.summary.projected, detail: qsTr("plan said %1").arg(view.summary.original || "0"), tone: view.summary.negative ? view.negative : view.positive }
+                { title: qsTr("expected income"), value: view.summary.income, detail: qsTr("+ %1 opening = %2").arg(view.summary.opening || "0").arg(view.summary.available || "0"), tone: view.colors.ink },
+                { title: qsTr("planned expenses"), value: view.summary.planned, detail: qsTr("%1 paid so far").arg(view.summary.paid || "0"), tone: view.colors.ink },
+                { title: qsTr("still to pay"), value: view.summary.due, detail: qsTr("on active plan items"), tone: view.colors.caution },
+                { title: qsTr("projected balance"), value: view.summary.projected, detail: qsTr("plan said %1").arg(view.summary.original || "0"), tone: view.summary.negative ? view.colors.negative : view.colors.positive }
             ]
             delegate: Frame {
                 id: metric
@@ -259,7 +220,7 @@ ColumnLayout {
                     Mono {
                         Layout.fillWidth: true
                         text: metric.modelData.detail
-                        color: view.muted
+                        color: view.colors.muted
                         elide: Text.ElideRight
                         font.pixelSize: 12
                         ToolTip.visible: truncated && detailHover.hovered
@@ -280,7 +241,7 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.topMargin: 2
             implicitHeight: Math.max(115, rows.implicitHeight + 31)
-            active: view.activeSection === modelData.kind
+            emphasized: view.activeSection === modelData.kind
             legend: (modelData.kind === "Fixed" ? qsTr("fixed") : modelData.kind === "Variable" ? qsTr("variable")
                      : modelData.kind === "One-time" ? qsTr("one-time") : qsTr("savings")) + " " + modelData.total
             onActiveFocusChanged: if (activeFocus) view.activeSection = modelData.kind
@@ -306,21 +267,21 @@ ColumnLayout {
                             Layout.fillWidth: true
                             Layout.preferredWidth: modelData.weight
                             Layout.minimumWidth: 0
-                            color: view.muted
+                            color: view.colors.muted
                             text: modelData.label
                             elide: Text.ElideRight
                         }
                     }
                     Item { Layout.preferredWidth: 29 }
                 }
-                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: view.edge }
+                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: view.colors.edge }
 
                 Mono {
                     visible: section.modelData.rows.length === 0
                     Layout.fillWidth: true
                     topPadding: 7
                     text: qsTr("No expenses here.")
-                    color: view.muted
+                    color: view.colors.muted
                 }
                 Repeater {
                     model: section.modelData.rows
@@ -361,9 +322,9 @@ ColumnLayout {
                                 height: 26
                                 text: activeFocus && !readOnly ? expense.modelData.inline || expense.modelData.expected : expense.modelData.expected
                                 readOnly: !expense.modelData.inline
-                                font.family: "monospace"
+                                font.family: view.colors.family
                                 font.pixelSize: 14
-                                color: view.ink
+                                color: view.colors.ink
                                 horizontalAlignment: Text.AlignRight
                                 leftPadding: 4
                                 rightPadding: 4
@@ -372,8 +333,8 @@ ColumnLayout {
                                 selectByMouse: true
                                 Accessible.name: qsTr("Expected amount for %1").arg(expense.modelData.name)
                                 background: Rectangle {
-                                    color: view.canvas
-                                    border.color: expected.activeFocus ? view.accent : view.edge
+                                    color: view.colors.canvas
+                                    border.color: expected.activeFocus ? view.colors.accent : view.colors.edge
                                     border.width: 1
                                 }
                                 property string pending: ""
@@ -402,9 +363,9 @@ ColumnLayout {
                             Layout.preferredWidth: 1.6
                             Layout.minimumWidth: 0
                             text: view.statusLabel(expense.modelData)
-                            color: expense.modelData.over || expense.modelData.status === "Overdue" ? view.negative
-                                 : expense.modelData.status === "Paid" ? view.positive
-                                 : expense.modelData.status === "Cancelled" ? view.muted : view.caution
+                            color: expense.modelData.over || expense.modelData.status === "Overdue" ? view.colors.negative
+                                 : expense.modelData.status === "Paid" ? view.colors.positive
+                                 : expense.modelData.status === "Cancelled" ? view.colors.muted : view.colors.caution
                             elide: Text.ElideRight
                             ToolTip.visible: statusHover.hovered
                             ToolTip.text: text + " · " + qsTr("%1 remaining").arg(expense.modelData.remaining)
@@ -424,6 +385,7 @@ ColumnLayout {
                             Menu {
                                 id: menu
                                 y: rowActions.height
+                                background: LedgerFrame { colors: view.colors }
                                 Instantiator {
                                     model: expense.modelData.actions
                                     delegate: MenuItem {
@@ -448,7 +410,7 @@ ColumnLayout {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         font.pixelSize: 13
-        color: view.muted
+        color: view.colors.muted
         text: qsTr("Unplanned this month: %1. Projected = %2 current + %3 income due − %4 to pay.")
             .arg(view.summary.unplanned || "0").arg(view.summary.current || "0")
             .arg(view.summary.pendingIncome || "0").arg(view.summary.due || "0")
@@ -458,17 +420,13 @@ ColumnLayout {
         visible: view.showDetails && !!view.model.hasPlan
         Layout.fillWidth: true
         metrics: view.model.comparisons || []
-        surface: view.canvas
-        line: view.edge
-        muted: view.muted
+        colors: view.colors
     }
     FinanceTable {
         visible: view.showDetails && !!view.model.hasPlan
         Layout.fillWidth: true
         group: view.model.planUpcoming || ({})
-        surface: view.canvas
-        line: view.edge
-        muted: view.muted
+        colors: view.colors
         onOperated: operation => view.operationRequested(operation)
     }
 }

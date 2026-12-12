@@ -4,6 +4,9 @@
         <file>Legacy.qml</file>
         <file>FinanceCards.qml</file>
         <file>PlanningView.qml</file>
+        <file>LedgerPalette.qml</file>
+        <file>LedgerFrame.qml</file>
+        <file>LedgerButton.qml</file>
         <file>FinanceChart.qml</file>
         <file>FinanceTable.qml</file>
         <file>finance.js</file>

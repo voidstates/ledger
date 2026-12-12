@@ -3,12 +3,9 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-Rectangle {
+LedgerFrame {
     id: card
     required property var group
-    required property color surface
-    required property color line
-    required property color muted
     property bool selectRows: false
     property real firstWeight: 2.4
     readonly property bool hasRowActions: (group.rows || []).some(row => (row.actions || []).length > 0)
@@ -16,45 +13,66 @@ Rectangle {
     signal operated(var operation)
     signal toggled(string key, bool enabled)
 
-    implicitHeight: body.implicitHeight + 26
-    color: surface
-    radius: theme.radius
-    border.color: line
+    implicitHeight: body.implicitHeight + 32
+    Layout.topMargin: 7
+    legend: group.title || ""
+
+    function tone(text: string): color {
+        switch (text) {
+        case "Overdue":
+        case "Overspent": return colors.negative
+        case "Paid":
+        case "Finalized":
+        case "On track": return colors.positive
+        case "Draft":
+        case "Pending":
+        case "Partially paid": return colors.caution
+        default: return colors.ink
+        }
+    }
+
+    function numericColumn(index: int): bool {
+        const first = (group.rows || [])[0]
+        return !!first && /^[A-Z]{3} /.test(first.cells[index] || "")
+    }
+
+    function dateColumn(index: int): bool {
+        const first = (group.rows || [])[0]
+        return !!first && /^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(first.cells[index] || "")
+    }
+
+    function columnWeight(index: int): real {
+        if (index === 0)
+            return width < 790 && (group.columns || []).length > 5 ? Math.min(firstWeight, 1.65) : firstWeight
+        if (numericColumn(index))
+            return 1.45
+        return dateColumn(index) ? 1.15 : 1
+    }
 
     ColumnLayout {
         id: body
         anchors.fill: parent
         anchors.margins: 13
-        spacing: 8
+        anchors.topMargin: 19
+        spacing: 4
 
         RowLayout {
+            visible: !!card.group.note || (card.group.ops || []).length > 0
             Layout.fillWidth: true
-            ColumnLayout {
+            Label {
                 Layout.fillWidth: true
-                spacing: 2
-                Label {
-                    Layout.fillWidth: true
-                    text: card.group.title || ""
-                    textFormat: Text.PlainText
-                    font.pixelSize: 17
-                    font.weight: Font.DemiBold
-                    color: theme.foreground
-                }
-                Label {
-                    Layout.fillWidth: true
-                    visible: text.length > 0
-                    text: card.group.note || ""
-                    textFormat: Text.PlainText
-                    wrapMode: Text.WordWrap
-                    color: card.muted
-                }
+                text: card.group.note || ""
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                color: card.colors.muted
+                font.family: card.colors.family
             }
             Repeater {
                 model: card.group.ops || []
-                delegate: Button {
+                delegate: LedgerButton {
                     required property var modelData
+                    colors: card.colors
                     text: modelData.label
-                    Material.roundedScale: theme.radius
                     onClicked: card.operated(modelData)
                 }
             }
@@ -64,7 +82,8 @@ Rectangle {
             Layout.fillWidth: true
             visible: !card.group.rows || card.group.rows.length === 0
             text: qsTr("No records to show.")
-            color: card.muted
+            color: card.colors.muted
+            font.family: card.colors.family
             bottomPadding: 10
         }
 
@@ -79,10 +98,12 @@ Rectangle {
                     required property int index
                     required property string modelData
                     Layout.fillWidth: true
-                    Layout.preferredWidth: index === 0 ? card.firstWeight : 1
+                    Layout.preferredWidth: card.columnWeight(index)
                     Layout.minimumWidth: 0
                     text: modelData
-                    color: card.muted
+                    color: card.colors.muted
+                    font.family: card.colors.family
+                    horizontalAlignment: card.numericColumn(index) ? Text.AlignRight : Text.AlignLeft
                     font.weight: Font.DemiBold
                     font.pixelSize: 12
                     elide: Text.ElideRight
@@ -95,6 +116,13 @@ Rectangle {
             Item { visible: card.hasRowActions; Layout.preferredWidth: 38 }
         }
 
+        Rectangle {
+            visible: (card.group.rows || []).length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: card.colors.edge
+        }
+
         Repeater {
             model: card.group.rows || []
             delegate: ColumnLayout {
@@ -102,7 +130,6 @@ Rectangle {
                 required property var modelData
                 Layout.fillWidth: true
                 spacing: 1
-                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: card.line }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 9
@@ -122,7 +149,7 @@ Rectangle {
                             required property int index
                             required property string modelData
                             Layout.fillWidth: true
-                            Layout.preferredWidth: index === 0 ? card.firstWeight : 1
+                            Layout.preferredWidth: card.columnWeight(index)
                             Layout.minimumWidth: 0
                             implicitHeight: index === 0 && modelData.includes("\n") ? 45 : 35
                             Label {
@@ -130,11 +157,12 @@ Rectangle {
                                 text: slot.modelData
                                 textFormat: Text.PlainText
                                 verticalAlignment: Text.AlignVCenter
-                                color: ["Overdue","Overspent"].includes(slot.modelData) ? theme.colors.red || theme.foreground
-                                       : ["Paid","Finalized","On track"].includes(slot.modelData) ? theme.colors.green || theme.foreground
-                                       : ["Pending","Partially paid"].includes(slot.modelData) ? theme.colors.yellow || theme.foreground
-                                       : theme.foreground
+                                color: card.tone(slot.modelData)
+                                font.family: card.colors.family
+                                horizontalAlignment: card.numericColumn(slot.index) ? Text.AlignRight : Text.AlignLeft
                                 font.pixelSize: slot.index === 0 ? 14 : 13
+                                fontSizeMode: card.numericColumn(slot.index) || card.dateColumn(slot.index) ? Text.HorizontalFit : Text.FixedSize
+                                minimumPixelSize: 10
                                 font.weight: slot.index === 0 ? Font.DemiBold : Font.Normal
                                 elide: Text.ElideRight
                                 wrapMode: Text.WordWrap
@@ -159,11 +187,13 @@ Rectangle {
                         Menu {
                             id: rowMenu
                             y: menuButton.height
+                            background: LedgerFrame { colors: card.colors }
                             Instantiator {
                                 model: record.modelData.actions || []
                                 delegate: MenuItem {
                                     required property var modelData
                                     text: modelData.label
+                                    font.family: card.colors.family
                                     onTriggered: card.operated(modelData)
                                 }
                                 onObjectAdded: (index, object) => rowMenu.insertItem(index, object)
@@ -173,6 +203,7 @@ Rectangle {
                     }
                 }
                 ProgressBar {
+                    id: progress
                     visible: record.modelData.progress !== undefined
                     Layout.fillWidth: true
                     Layout.leftMargin: card.selectRows ? 36 : 0
@@ -180,6 +211,16 @@ Rectangle {
                     value: record.modelData.progress || 0
                     from: 0
                     to: 1
+                    background: Rectangle { implicitHeight: 3; color: card.colors.edge }
+                    contentItem: Item {
+                        implicitHeight: 3
+                        Rectangle {
+                            x: progress.mirrored ? parent.width - width : 0
+                            width: parent.width * progress.position
+                            height: parent.height
+                            color: record.modelData.cells[record.modelData.cells.length - 1] === "Overspent" ? card.colors.negative : card.colors.accent
+                        }
+                    }
                     Accessible.name: qsTr("Progress for %1").arg(record.modelData.cells[0].split("\n")[0])
                 }
             }
