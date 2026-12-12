@@ -339,6 +339,21 @@ private slots:
         QVERIFY(heading);
         QTest::keyClick(window,Qt::Key_P,Qt::ControlModifier);
         QTRY_COMPARE(heading->property("text").toString(), QString("Monthly Planning"));
+        const auto month = ledger.month();
+        QTest::keyClick(window, Qt::Key_BracketRight);
+        QTRY_VERIFY(ledger.month() != month);
+        QTest::keyClick(window, Qt::Key_BracketLeft);
+        QTRY_COMPARE(ledger.month(), month);
+        auto *expected = item(window->contentItem(), "planExpectedField");
+        QVERIFY(expected && expected->isVisible());
+        expected->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        for (const auto digit : QByteArray("50123.45"))
+            QTest::keyClick(window, digit);
+        QTest::keyClick(window, Qt::Key_Return);
+        const auto plans = ledger.snapshot().toMap().value("plans").toList();
+        QCOMPARE(plans.first().toMap().value("items").toList().first().toMap().value("expected").toLongLong(), 5012345);
+
         QTest::keyClick(window,Qt::Key_B,Qt::ControlModifier);
         QTRY_COMPARE(heading->property("text").toString(), QString("Budgets"));
         QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);

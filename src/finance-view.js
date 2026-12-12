@@ -120,13 +120,29 @@ const action = (label,name,id='',value='') => ({label,name,id,value});
 const group = (title,columns,rows,ops=[],note='') => ({title,columns,rows,ops,note});
 const metric = (label,value,detail='',tone='') => ({label,value,detail,tone});
 const transactionNames = ['Income','Expense','Transfer','Refund','Adjustment','Repayment'];
-function plannedRows(s,p,m){
+function planNumber(s, n) {
+  const formatted=fmt(s,n).slice(s.settings.currency.length+1);
+  const precision=units(s.settings.currency);
+  return precision && n % (10 ** precision) === 0 ? formatted.slice(0, -(precision+1)) : formatted;
+}
+function planPresentation(s,m,p,summary) {
+  const number=n=>planNumber(s,n);
+  const linkedPaid=summary.items.filter(x=>!x.cancelled&&x.type!=='Savings').reduce((sum,x)=>sum+x.actual,0);
+  const current=summary.updated+summary.commitments-summary.remainingIncome;
+  const previousMonth=shiftMonth(m,-1);
+  return {
+    income:number((p?.salary||0)+(p?.additional||0)), opening:number(p?.opening||0),
+    available:number(summary.available), planned:number(summary.expected), paid:number(linkedPaid),
+    due:number(summary.commitments), projected:number(summary.updated), original:number(summary.projected),
+    unplanned:number(summary.unplanned), current:number(current), pendingIncome:number(summary.remainingIncome),
+    negative:summary.updated<0, previousMonth:native.monthLabel(previousMonth,s.settings.locale)
+  };
+}
+function plannedRows(s,p,m,result){
   if(!p)return [];
-  const result=planMetrics(s,p);
   return expenseTypes.map(type=>{
-    const title={Fixed:'Fixed expenses',Variable:'Variable expenses','One-time':'One-time expenses',Savings:'Savings allocations'}[type];
     const found=result.items.filter(x=>x.type===type);
-    return group(title,['Commitment','Due','Expected','Actual','Remaining','Status'],found.map((x,i)=>{
+    const rows=found.map((x,i)=>{
       const history=type==='Variable'?expenseHistory(s,x,m):null;
       const note=[categoryLabel(s,x.category),x.priority,x.paymentDate?'Last paid '+x.paymentDate:'',history?'Previous '+fmt(s,history.previous)+' · Avg '+fmt(s,history.average):''].filter(Boolean).join(' · ');
       const ops=[];
@@ -138,10 +154,14 @@ function plannedRows(s,p,m){
       if(!x.cancelled&&x.type!=='Savings')ops.push(action('Record payment','pay',x.id));
       if(!x.cancelled&&x.type==='Savings')ops.push(action('Record contribution','allocation',x.id));
       if(x.linked.length)ops.push(action('Linked payments','payments',x.id));
-      const data=row(x.id,[x.name+'\n'+note,x.due||'—',fmt(s,x.expected),fmt(s,x.actual),fmt(s,x.remaining),x.status],ops);
-      data.inline=p.status==='Draft'?rawFor(s,x.expected):'';
-      return data;
-    }),p.status==='Draft'?[action('Add','item','',type)]:[],fmt(s,result.groups[type].expected)+' planned · '+fmt(s,result.groups[type].actual)+' paid');
+      return {
+        id:x.id, name:x.name, due:x.due, expected:planNumber(s,x.expected),
+        actual:planNumber(s,x.actual), remaining:planNumber(s,x.remaining),
+        status:x.status, over:x.status==='Paid'&&x.variance>0?planNumber(s,x.variance):'',
+        detail:note, actions:ops, inline:p.status==='Draft'?rawFor(s,x.expected):''
+      };
+    });
+    return {kind:type,total:planNumber(s,result.groups[type].expected),rows};
   });
 }
 function transactionGroup(s,rows,title='Transactions',ops=[]){
@@ -231,11 +251,6 @@ function workspaceView(s,m){
   const balances=[metric('Available balance',fmt(s,w.available)),metric('Assets',fmt(s,w.assets)),metric('Liabilities',fmt(s,w.liabilities)),metric('Net worth',fmt(s,w.net))];
   const upcomingRows=summary.items.filter(x=>x.remaining>0&&x.due).sort((a,b)=>a.due.localeCompare(b.due)).map(x=>row(x.id,[x.name,x.due,fmt(s,x.remaining),x.status],
     x.type==='Savings'?[action('Record contribution','allocation',x.id)]:[action('Record payment','pay',x.id)]));
-  const planStats=[
-    metric('Available funds',fmt(s,summary.available),'Opening balance and expected income'),
-    metric('Anticipated expenses',fmt(s,summary.expected),'Fixed, variable, and one-time'),
-    metric('Unpaid commitments',fmt(s,summary.commitments),'Active planned expenses'),
-    metric('Projected balance',fmt(s,summary.projected),'Before savings allocations',summary.projected<0?'negative':'positive')];
   const comparisons=[
     metric('Actual expenses',fmt(s,summary.actual)),metric('Unplanned expenses',fmt(s,summary.unplanned)),metric('Expense variance',fmt(s,summary.actual-summary.expected)),
     metric('Expected income outstanding',fmt(s,summary.remainingIncome)),metric('Updated projected balance',fmt(s,summary.updated)),
@@ -283,8 +298,7 @@ function workspaceView(s,m){
       metric('Monthly expenses',fmt(s,actual.expenses),'Net of refunds'),metric('Net savings',fmt(s,actual.net)),
       metric('Net worth',fmt(s,w.net)),metric('Anticipated expenses',fmt(s,summary.expected)),metric('Unpaid commitments',fmt(s,summary.commitments)),metric('Projected balance',fmt(s,summary.projected))],
     dashboardGroups:[spending,recent,transactionGroup(s,latest.slice(0,6),'Recent transactions'),goalGroup],
-    planStats,comparisons,breakdown:expenseTypes.map(t=>({label:t,value:fmt(s,summary.groups[t].expected),
-      ratio:summary.expected+summary.allocations?summary.groups[t].expected/(summary.expected+summary.allocations):0})),planGroups:[...plannedRows(s,p,m),recent],
+    comparisons,planGroups:plannedRows(s,p,m,summary), planPresentation:planPresentation(s,m,p,summary), planUpcoming:recent,
     accounts:[accounts],balances,transactions:transactionGroup(s,[...s.transactions].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time))),
     transactionFilters:s.transactions.map(t=>({id:t.id,category:t.category,account:t.account,to:t.to,type:t.type,date:t.date,converted:transactionBase(s,t),description:(t.description+' '+t.notes+' '+t.tags.join(' ')).toLowerCase(),plan:t.plan||get(s.transactions,t.refundOf)?.plan||''})),
     history:group('Transaction history',['Change','Record','Time'],s.history.filter(x=>/transaction|Csv|Scheduled/i.test(x.action)).slice(0,30).map(x=>row(x.id,[({transaction:'Saved transaction',deleteTransactions:'Deleted transactions',pasteCsv:'Imported CSV',postScheduled:'Posted scheduled transactions'})[x.action]||x.action,x.name||'—',x.at.slice(0,19).replace('T',' ')]))),

@@ -11,7 +11,7 @@ ApplicationWindow {
     minimumHeight: 640
     visible: true
     title: "Ledger"
-    color: theme.background
+    color: planningPage ? planCanvas : theme.background
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.background: theme.background
     Material.foreground: theme.foreground
@@ -28,12 +28,12 @@ ApplicationWindow {
         { key: "planning", title: qsTr("Monthly Planning"), mark: "▤", subtitle: qsTr("Forecast commitments and track what remains to be paid.") },
         { key: "transactions", title: qsTr("Transactions"), mark: "↕", subtitle: qsTr("Manage income, expenses, transfers, and refunds.") },
         { key: "accounts", title: qsTr("Accounts & Wallets"), mark: "▣", subtitle: qsTr("Balances, assets, liabilities, and reconciliation.") },
-        { key: "recurring", title: qsTr("Recurring Expenses"), mark: "⟳", group: qsTr("Financial management"), subtitle: qsTr("Schedules that generate upcoming commitments.") },
+        { key: "recurring", title: qsTr("Recurring Expenses"), mark: "⟳", planTitle: qsTr("Recurring"), group: qsTr("Financial management"), subtitle: qsTr("Schedules that generate upcoming commitments.") },
         { key: "budgets", title: qsTr("Budgets"), mark: "▥", subtitle: qsTr("Set category spending limits and see how much remains.") },
         { key: "goals", title: qsTr("Savings Goals"), mark: "◎", subtitle: qsTr("Track progress and plan savings allocations.") },
         { key: "loans", title: qsTr("Loans & Debts"), mark: "◈", subtitle: qsTr("Track principal, interest, and repayments.") },
-        { key: "bills", title: qsTr("Bills & Subscriptions"), mark: "▧", subtitle: qsTr("Review payment schedules, renewals, and trials.") },
-        { key: "reports", title: qsTr("Reports & Analytics"), mark: "↗", group: qsTr("Insights"), subtitle: qsTr("Compare financial performance across periods and accounts.") },
+        { key: "bills", title: qsTr("Bills & Subscriptions"), mark: "▧", planTitle: qsTr("Bills & subs"), subtitle: qsTr("Review payment schedules, renewals, and trials.") },
+        { key: "reports", title: qsTr("Reports & Analytics"), mark: "↗", planTitle: qsTr("Reports"), group: qsTr("Insights"), subtitle: qsTr("Compare financial performance across periods and accounts.") },
         { key: "categories", title: qsTr("Categories & Tags"), mark: "◇", group: qsTr("Preferences"), subtitle: qsTr("Organize income, spending, and transaction tags.") },
         { key: "settings", title: qsTr("Settings"), mark: "⚙", subtitle: qsTr("Local preferences, data import, and backups.") }
     ]
@@ -43,6 +43,12 @@ ApplicationWindow {
     readonly property bool compactSidebar: sidebarCollapsed || (width < 960 && !expandCompactSidebar)
     readonly property bool splitDashboard: width >= 1040
     readonly property string page: pages[currentPage].key
+    readonly property bool planningPage: page === "planning"
+    readonly property color planCanvas: Qt.tint(theme.light ? "#f4f6ff" : "#191b26", Qt.alpha(theme.background, 0.20))
+    readonly property color planInk: theme.light ? theme.foreground : Qt.tint("#c5cff8", Qt.alpha(theme.foreground, 0.28))
+    readonly property color planEdge: theme.light ? Qt.tint(planCanvas, Qt.alpha(planInk, 0.33)) : "#424a69"
+    readonly property color planMuted: Qt.tint(planCanvas, Qt.alpha(planInk, 0.74))
+    readonly property color planBlue: theme.light ? "#345cb0" : "#83a9ff"
     property var transactionSelection: ({})
     property string transactionSearch: ""
     property string transactionType: ""
@@ -70,7 +76,7 @@ ApplicationWindow {
     property var detailGroup: ({})
     property var detailTitle: ""
     readonly property bool textInputFocused: !!activeFocusItem && activeFocusItem.cursorPosition !== undefined
-    readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened
+    readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened
 
     function selectPage(i) {
         currentPage = i
@@ -238,7 +244,7 @@ ApplicationWindow {
     function groups() {
         switch (page) {
         case "dashboard": return splitDashboard ? (model.dashboardGroups || []).slice(1) : model.dashboardGroups || []
-        case "planning": return model.hasPlan ? model.planGroups || [] : []
+        case "planning": return []
         case "transactions": return [filteredTransactions(), model.history || {}]
         case "reports": return reportResult.group ? [reportResult.group] : []
         default: return model[page] || []
@@ -247,7 +253,6 @@ ApplicationWindow {
     function stats() {
         switch (page) {
         case "dashboard": return model.dashboard || []
-        case "planning": return model.hasPlan ? model.planStats || [] : []
         case "accounts": return model.balances || []
         case "reports": return reportResult.metrics || []
         default: return []
@@ -293,6 +298,10 @@ ApplicationWindow {
     Timer { id: feedbackTimer; interval: 4200; onTriggered: win.feedback = "" }
     Shortcut { sequence: "Ctrl+N"; enabled: !win.inDialog; onActivated: win.openEditor("transaction", "", "") }
     Shortcut { sequence: "Ctrl+I"; enabled: !win.inDialog && win.page === "planning" && !!win.model.canEdit; onActivated: win.openEditor("item", "", "Fixed") }
+    Shortcut { sequence: "["; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: workspace.shiftMonth(-1) }
+    Shortcut { sequence: "]"; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: workspace.shiftMonth(1) }
+    Shortcut { sequence: "J"; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: planner.selectRelative(1) }
+    Shortcut { sequence: "K"; enabled: win.planningPage && !win.inDialog && !win.textInputFocused; onActivated: planner.selectRelative(-1) }
     Shortcut { sequence: "Ctrl+B"; enabled: !win.inDialog; onActivated: win.selectPage(5) }
     Shortcut { sequence: "Ctrl+P"; enabled: !win.inDialog; onActivated: win.selectPage(1) }
     Shortcut { sequence: "Ctrl+S"; enabled: editDialog.opened && !confirm.opened; onActivated: win.saveEditor() }
@@ -367,9 +376,28 @@ ApplicationWindow {
             spacing: 0
 
             Rectangle {
-                Layout.preferredWidth: win.compactSidebar ? 66 : 231
+                Layout.preferredWidth: win.compactSidebar ? 64 : win.planningPage ? 218 : 231
+                Layout.leftMargin: win.planningPage ? 12 : 0
+                Layout.rightMargin: win.planningPage ? 12 : 0
+                Layout.topMargin: win.planningPage ? 19 : 0
+                Layout.bottomMargin: win.planningPage ? 18 : 0
                 Layout.fillHeight: true
-                color: win.rail
+                color: win.planningPage ? win.planCanvas : win.rail
+                border.width: win.planningPage ? 2 : 0
+                border.color: win.planEdge
+                PlainLabel {
+                    visible: win.planningPage && !win.compactSidebar
+                    x: win.rightToLeft ? parent.width - width - 10 : 10
+                    y: -height / 2
+                    text: "ledger"
+                    leftPadding: 6
+                    rightPadding: 6
+                    color: win.planBlue
+                    font.family: "monospace"
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                    background: Rectangle { color: win.planCanvas }
+                }
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 11
@@ -377,6 +405,7 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 52
+                        visible: !win.planningPage
                         Rectangle {
                             Layout.preferredWidth: 40
                             Layout.preferredHeight: 40
@@ -415,7 +444,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     PlainLabel {
-                                        visible: !!navEntry.modelData.group && !win.compactSidebar
+                                        visible: !!navEntry.modelData.group && !win.compactSidebar && !win.planningPage
                                         topPadding: navEntry.index === 0 ? 5 : 12
                                         bottomPadding: 4
                                         leftPadding: 7
@@ -427,7 +456,7 @@ ApplicationWindow {
                                     ItemDelegate {
                                         id: navButton
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 36
+                                        Layout.preferredHeight: win.planningPage ? 33 : 36
                                         highlighted: win.currentPage === navEntry.index
                                         Accessible.name: navEntry.modelData.title
                                         ToolTip.visible: win.compactSidebar && hovered
@@ -435,31 +464,50 @@ ApplicationWindow {
                                         Material.roundedScale: theme.radius
                                         onClicked: win.selectPage(navEntry.index)
                                         background: Rectangle {
-                                            radius: theme.radius
-                                            color: navButton.highlighted ? theme.accent
+                                            radius: win.planningPage ? 0 : theme.radius
+                                            color: navButton.highlighted ? (win.planningPage ? win.planBlue : theme.accent)
                                                    : navButton.hovered || navButton.activeFocus ? win.line : "transparent"
                                         }
                                         contentItem: RowLayout {
                                             spacing: 8
                                             PlainLabel {
+                                                visible: !win.planningPage || win.compactSidebar
                                                 Layout.preferredWidth: 19
                                                 horizontalAlignment: Text.AlignHCenter
                                                 text: navEntry.modelData.mark
                                                 font.pixelSize: 17
-                                                color: navButton.highlighted ? theme.accentForeground : win.muted
+                                                color: win.planningPage ? (navButton.highlighted ? win.planCanvas : win.planInk) : (navButton.highlighted ? theme.accentForeground : win.muted)
                                             }
                                             PlainLabel {
                                                 visible: !win.compactSidebar
                                                 Layout.fillWidth: true
-                                                text: navEntry.modelData.title
+                                                text: win.planningPage ? (navEntry.modelData.planTitle || navEntry.modelData.title) : navEntry.modelData.title
                                                 elide: Text.ElideRight
-                                                color: navButton.highlighted ? theme.accentForeground : theme.foreground
+                                                color: win.planningPage ? (navButton.highlighted ? (theme.light ? "white" : win.planCanvas) : win.planInk)
+                                                       : (navButton.highlighted ? theme.accentForeground : theme.foreground)
+                                                font.family: win.planningPage ? "monospace" : Qt.application.font.family
+                                                font.pixelSize: win.planningPage ? 14 : navButton.font.pixelSize
+                                                fontSizeMode: win.planningPage ? Text.HorizontalFit : Text.FixedSize
+                                                minimumPixelSize: 11
+                                                ToolTip.visible: truncated && navButton.hovered
+                                                ToolTip.text: text
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+                    PlainLabel {
+                        visible: win.planningPage && !win.compactSidebar
+                        Layout.fillWidth: true
+                        leftPadding: 6
+                        bottomPadding: 4
+                        color: win.planMuted
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        text: qsTr("Ctrl+N  new transaction\nJ / K   move between sections\n[ / ]   change month")
+                        wrapMode: Text.WordWrap
                     }
                     ActionButton {
                         Layout.fillWidth: true
@@ -476,15 +524,19 @@ ApplicationWindow {
                     }
                 }
             }
-            Rectangle { Layout.fillHeight: true; Layout.preferredWidth: 1; color: win.line }
+            Rectangle { visible: !win.planningPage; Layout.fillHeight: true; Layout.preferredWidth: 1; color: win.line }
 
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.margins: 18
+                Layout.leftMargin: win.planningPage ? 0 : 18
+                LayoutMirroring.enabled: win.rightToLeft
+                LayoutMirroring.childrenInherit: true
                 spacing: 11
 
                 RowLayout {
+                    visible: !win.planningPage
                     Layout.fillWidth: true
                     PlainLabel {
                         Layout.fillWidth: true
@@ -515,9 +567,10 @@ ApplicationWindow {
                     }
                 }
 
-                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: win.line }
+                Rectangle { visible: !win.planningPage; Layout.fillWidth: true; Layout.preferredHeight: 1; color: win.line }
 
                 RowLayout {
+                    visible: !win.planningPage
                     Layout.fillWidth: true
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -590,7 +643,7 @@ ApplicationWindow {
                         spacing: 12
 
                         Surface {
-                            visible: !!win.model.demo
+                            visible: !!win.model.demo && !win.planningPage
                             Layout.fillWidth: true
                             Layout.preferredHeight: 50
                             RowLayout {
@@ -618,39 +671,31 @@ ApplicationWindow {
                             }
                             ActionButton { text: qsTr("Open monthly plan"); onClicked: win.selectPage(1) }
                         }
-                        RowLayout {
-                            visible: win.page === "planning" && workspace.ready
+                        PlanningView {
+                            id: planner
+                            visible: win.planningPage
                             Layout.fillWidth: true
-                            PlainLabel {
-                                Layout.fillWidth: true
-                                text: (win.model.monthLabel || "") + (win.model.planStatus ? " · " + win.model.planStatus : "")
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
+                            model: visible ? win.model : ({})
+                            canvas: win.planCanvas
+                            ink: win.planInk
+                            muted: win.planMuted
+                            edge: win.planEdge
+                            accent: win.planBlue
+                            positive: theme.light ? "#386923" : "#a0d174"
+                            caution: theme.light ? "#8c581d" : "#e6b36b"
+                            negative: theme.light ? "#ab304e" : "#ff7793"
+                            rightToLeft: win.rightToLeft
+                            onMonthRequested: {
+                                planMonthInput.text = workspace.month
+                                planMonthDialog.open()
                             }
-                            ActionButton {
-                                visible: !win.model.hasPlan && !!win.model.previous
-                                text: qsTr("Duplicate previous month")
-                                onClicked: win.execute("planCreate", { month: workspace.month, copy: true })
-                            }
-                            PrimaryButton {
-                                visible: !win.model.hasPlan
-                                text: qsTr("Create monthly plan")
-                                onClicked: win.execute("planCreate", { month: workspace.month })
-                            }
-                            ActionButton {
-                                visible: !!win.model.canEdit
-                                text: qsTr("Expected funds")
-                                onClicked: win.openEditor("funds", "", "")
-                            }
-                            ActionButton {
-                                visible: !!win.model.canEdit
-                                text: qsTr("Generate recurring")
-                                onClicked: win.execute("planGenerate", { month: workspace.month })
-                            }
-                            PrimaryButton {
-                                visible: !!win.model.hasPlan
-                                text: win.model.canEdit ? qsTr("Finalize plan") : qsTr("Revise plan")
-                                onClicked: win.execute("planStatus", { month: workspace.month, status: win.model.canEdit ? "Finalized" : "Draft" })
+                            onEditRequested: (kind, record, preset) => win.openEditor(kind, record, preset)
+                            onMutationRequested: (name, data) => win.execute(name, data)
+                            onOperationRequested: operation => win.action(operation)
+                            onSectionFocused: position => {
+                                const flick = scroller.contentItem
+                                if (position < flick.contentY || position + 90 > flick.contentY + flick.height)
+                                    flick.contentY = Math.max(0, Math.min(position - 4, flick.contentHeight - flick.height))
                             }
                         }
 
@@ -658,14 +703,6 @@ ApplicationWindow {
                             visible: metrics.length > 0
                             Layout.fillWidth: true
                             metrics: win.stats()
-                            surface: win.surface
-                            line: win.line
-                            muted: win.muted
-                        }
-                        FinanceCards {
-                            visible: win.page === "planning" && !!win.model.hasPlan
-                            Layout.fillWidth: true
-                            metrics: win.model.comparisons || []
                             surface: win.surface
                             line: win.line
                             muted: win.muted
@@ -694,42 +731,6 @@ ApplicationWindow {
                                 line: win.line
                                 muted: win.muted
                                 onOperated: operation => win.action(operation)
-                            }
-                        }
-
-                        Surface {
-                            visible: win.page === "planning" && !!win.model.hasPlan
-                            Layout.fillWidth: true
-                            implicitHeight: breakdownLayout.implicitHeight + 24
-                            ColumnLayout {
-                                id: breakdownLayout
-                                anchors.fill: parent
-                                anchors.margins: 12
-                                spacing: 3
-                                PlainLabel { text: qsTr("Commitment breakdown"); font.pixelSize: 17; font.weight: Font.DemiBold }
-                                Repeater {
-                                    model: win.model.breakdown || []
-                                    delegate: RowLayout {
-                                        id: breakdownRow
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        PlainLabel {
-                                            Layout.preferredWidth: 110
-                                            text: breakdownRow.modelData.label
-                                            color: win.muted
-                                        }
-                                        ProgressBar {
-                                            Layout.fillWidth: true
-                                            value: breakdownRow.modelData.ratio
-                                            Accessible.name: breakdownRow.modelData.label
-                                        }
-                                        PlainLabel {
-                                            Layout.preferredWidth: 144
-                                            horizontalAlignment: Text.AlignRight
-                                            text: breakdownRow.modelData.value
-                                        }
-                                    }
-                                }
                             }
                         }
 
@@ -853,7 +854,6 @@ ApplicationWindow {
                                 muted: win.muted
                                 onOperated: operation => win.action(operation)
                                 onToggled: (key, enabled) => win.selectRecord(key, enabled)
-                                onAmountEdited: (key, value) => win.execute("planInline", { month: workspace.month, id: key, expected: value })
                             }
                         }
 
@@ -897,6 +897,26 @@ ApplicationWindow {
                     }
                 }
             }
+        }
+    }
+
+    WindowDialog {
+        id: planMonthDialog
+        title: qsTr("Choose month")
+        width: 340
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: {
+            planMonthInput.forceActiveFocus()
+            planMonthInput.selectAll()
+            standardButton(Dialog.Ok).enabled = Qt.binding(() => planMonthInput.acceptableInput)
+        }
+        onAccepted: if (planMonthInput.acceptableInput) workspace.selectMonth(planMonthInput.text)
+        contentItem: TextField {
+            id: planMonthInput
+            placeholderText: qsTr("Month (YYYY-MM)")
+            validator: RegularExpressionValidator { regularExpression: /^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$/ }
+            Material.roundedScale: theme.radius
+            onAccepted: if (acceptableInput) planMonthDialog.accept()
         }
     }
 

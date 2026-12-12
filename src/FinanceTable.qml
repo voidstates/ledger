@@ -15,7 +15,6 @@ Rectangle {
     property var selected: ({})
     signal operated(var operation)
     signal toggled(string key, bool enabled)
-    signal amountEdited(string key, string value)
 
     implicitHeight: body.implicitHeight + 26
     color: surface
@@ -122,28 +121,11 @@ Rectangle {
                             id: slot
                             required property int index
                             required property string modelData
-                            readonly property bool editable: slot.index === 2 && !!record.modelData.inline
                             Layout.fillWidth: true
                             Layout.preferredWidth: index === 0 ? card.firstWeight : 1
                             Layout.minimumWidth: 0
-                            implicitHeight: slot.editable ? 44 : index === 0 && modelData.includes("\n") ? 45 : 35
-                            TextField {
-                                id: inlineAmount
-                                visible: slot.editable
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: record.modelData.inline || ""
-                                inputMethodHints: Qt.ImhFormattedNumbersOnly
-                                Accessible.name: qsTr("Expected amount for %1").arg(record.modelData.cells[0].split("\n")[0])
-                                Material.roundedScale: theme.radius
-                                onEditingFinished: {
-                                    if (text !== record.modelData.inline)
-                                        card.amountEdited(record.modelData.id, text)
-                                }
-                            }
+                            implicitHeight: index === 0 && modelData.includes("\n") ? 45 : 35
                             Label {
-                                visible: !slot.editable
                                 anchors.fill: parent
                                 text: slot.modelData
                                 textFormat: Text.PlainText

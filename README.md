@@ -5,6 +5,9 @@
 Ledger is a native Qt Quick app for Omarchy. It stores financial records locally and opens from **Super+Space → Ledger**.
 
 - **Monthly Planning** forecasts fixed, variable, and one-time commitments. Set expected funds, generate recurring occurrences, edit expected amounts inline, track linked payments, and finalize or revise the plan.
+
+![Ledger Monthly Planning with sample expenses](share/planning.png)
+
 - **Transactions** and **Accounts & Wallets** track actual money movements, recorded exchange rates, refunds, transfers, and balances. Transfers and principal repayments stay outside expense totals.
 - **Recurring Expenses**, **Bills & Subscriptions**, **Budgets**, **Savings Goals**, and **Loans & Debts** each have their own pages. Budgets are independent of monthly plans. The reports page can export CSV.
 - **Settings** provides data import, backup, and restore. Use **Load sample data** in an empty workspace to explore. Clearing a sample workspace removes the sample records and changes made while exploring.
@@ -21,6 +24,8 @@ Reminders are shown in Ledger. Explicitly configured automatic transactions are 
 | --- | --- |
 | Ctrl+N | Add a transaction |
 | Ctrl+P | Open Monthly Planning |
+| [ / ] | Change month in Monthly Planning |
+| J / K | Move between expense groups in Monthly Planning |
 | Ctrl+I | Add a commitment while editing a monthly plan |
 | Ctrl+B | Open Budgets |
 | Ctrl+S | Save an open record editor |
