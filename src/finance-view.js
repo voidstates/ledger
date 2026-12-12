@@ -17,21 +17,40 @@ function validateWorkspace(s){
   records(s.accounts,250).forEach(x=>chk(short(x.name,100)&&currencies.includes(x.currency)&&safeItem(x.opening)&&safeItem(x.rate)&&x.rate>0));
   const tx=records(s.transactions,60000);
   let consolidated=0;
-  const monthIds=new Set(), planIds=new Set();
+  const namesByMonth=new Set(), expenseIds=new Set(), occurrences=new Set();
+  const monthlyAmounts=new Map();
   arr(s.plans,240).forEach(p=>{
-    chk(validMonth(p.month)&&!monthIds.has(p.month)&&['Draft','Finalized'].includes(p.status)&&[p.salary,p.opening,p.additional].every(safeItem));
-    monthIds.add(p.month);
+    chk(p&&validMonth(p.month));
+    if(p.id===undefined&&p.name===undefined){
+      p.id='plan-'+p.month;
+      p.name='Monthly plan';
+    }
+  });
+  records(s.plans,240).forEach(p=>{
+    chk(short(p.name,100)&&p.name.trim()===p.name&&!!p.name&&['Draft','Finalized'].includes(p.status)&&[p.salary,p.opening,p.additional].every(safeItem));
+    const name=p.month+':'+p.name.toLowerCase();
+    chk(!namesByMonth.has(name));
+    namesByMonth.add(name);
+    let monthlyAmount=(monthlyAmounts.get(p.month)||0)+Math.abs(p.opening)+p.salary+p.additional;
     records(p.items,1000).forEach(x=>{
-      chk(!planIds.has(x.id)&&short(x.name,100)&&['Fixed','Variable','One-time','Savings'].includes(x.type)&&safeItem(x.expected)&&x.expected>=0&&(!x.due||validDate(x.due)));
+      chk(!expenseIds.has(x.id)&&short(x.name,100)&&['Fixed','Variable','One-time','Savings'].includes(x.type)&&safeItem(x.expected)&&x.expected>=0&&(!x.due||validDate(x.due)));
       if(x.account)chk(one(s.accounts,x.account)); if(x.category)chk(one(s.categories,x.category));
-      planIds.add(x.id);
+      if(x.occurrence){
+        const marker=p.month+':'+x.occurrence;
+        chk(!occurrences.has(marker));
+        occurrences.add(marker);
+      }
+      expenseIds.add(x.id);
+      monthlyAmount+=x.expected;
     });arr(p.excluded,1000);
+    chk(Number.isSafeInteger(monthlyAmount)&&monthlyAmount>=0);
+    monthlyAmounts.set(p.month,monthlyAmount);
   });
   const occurring=new Set();
   tx.forEach(t=>{
     chk(short(t.name,100)&&validDate(t.date)&&['Income','Expense','Transfer','Refund','Adjustment','Repayment'].includes(t.type)&&one(s.accounts,t.account)
        &&(!t.to||one(s.accounts,t.to))&&t.currency===s.accounts.find(a=>a.id===t.account).currency&&[t.amount,t.received,t.rate,t.interest].every(safeItem)&&t.rate>0
-       &&(!t.plan||planIds.has(t.plan))&&(!t.category||one(s.categories,t.category))&&(!t.refundOf||tx.find(x=>x.id===t.refundOf)?.type==='Expense'));
+       &&(!t.plan||expenseIds.has(t.plan))&&(!t.category||one(s.categories,t.category))&&(!t.refundOf||tx.find(x=>x.id===t.refundOf)?.type==='Expense'));
     consolidated+=Math.abs(transactionBase(s,t));
     chk(Number.isSafeInteger(consolidated)&&consolidated<=8000000000000000);
     if(t.occurrence){chk(!occurring.has(t.occurrence));occurring.add(t.occurrence);}
@@ -47,7 +66,7 @@ function validateWorkspace(s){
   records(s.budgets,1000).forEach(x=>chk(validMonth(x.month)&&one(s.categories,x.category)&&safeItem(x.limit)&&x.limit>0));
   records(s.goals,250).forEach(x=>{
     chk(short(x.name,100)&&safeItem(x.target)&&x.target>0&&safeItem(x.opening)&&(!x.due||validDate(x.due)));
-    records(x.contributions,5000).forEach(c=>chk(safeItem(c.amount)&&validDate(c.date)&&(!c.plan||planIds.has(c.plan))));
+    records(x.contributions,5000).forEach(c=>chk(safeItem(c.amount)&&validDate(c.date)&&(!c.plan||expenseIds.has(c.plan))));
   });
   records(s.loans,250).forEach(x=>{
     chk(short(x.name,100)&&safeItem(x.principal)&&x.principal>0&&safeItem(x.interest)&&safeItem(x.installment));
@@ -78,7 +97,7 @@ const categoryOption = (s, category, markArchived=false) => {
 const categoryOptions = (s,type='',keep='',blank='Uncategorized',includeArchived=false) => [option('',blank),
   ...s.categories.filter(c=>(includeArchived||!c.archived||c.id===keep)&&(!type||c.type===type)).map(c=>categoryOption(s,c,includeArchived))];
 const accountOptions = (s,keep='',blank='No account') => [option('',blank),...s.accounts.filter(a=>!a.archived||a.id===keep).map(a=>Object.assign(option(a.id,a.name+' · '+a.currency),{currency:a.currency}))];
-const planOptions = (s,goal='') => [option('','No link'),...s.plans.flatMap(p=>p.items.filter(x=>!x.cancelled&&(goal?x.goal===goal:x.type!=='Savings')).map(x=>option(x.id,p.month+' · '+x.name)))];
+const planOptions = (s,goal='') => [option('','No link'),...s.plans.flatMap(p=>p.items.filter(x=>!x.cancelled&&(goal?x.goal===goal:x.type!=='Savings')).map(x=>option(x.id,p.month+' · '+p.name+' · '+x.name)))];
 const categoryNameNative = s => String(s||'').trim().replace(/\s+/g,' ');
 function migrateLegacy(old){
   must(old&&[1,2].includes(old.version)&&Array.isArray(old.entries),'The original Ledger file is invalid.');
@@ -136,17 +155,16 @@ function planNumber(s, n) {
   const precision=units(s.settings.currency);
   return precision && n % (10 ** precision) === 0 ? formatted.slice(0, -(precision+1)) : formatted;
 }
-function planPresentation(s,m,p,summary) {
+function planPresentation(s,p,summary) {
   const number=n=>planNumber(s,n);
   const linkedPaid=summary.items.filter(x=>!x.cancelled&&x.type!=='Savings').reduce((sum,x)=>sum+x.actual,0);
   const current=summary.updated+summary.commitments-summary.remainingIncome;
-  const previousMonth=shiftMonth(m,-1);
   return {
     income:number((p?.salary||0)+(p?.additional||0)), opening:number(p?.opening||0),
     available:number(summary.available), planned:number(summary.expected), paid:number(linkedPaid),
     due:number(summary.commitments), projected:number(summary.updated), original:number(summary.projected),
     unplanned:number(summary.unplanned), current:number(current), pendingIncome:number(summary.remainingIncome),
-    negative:summary.updated<0, previousMonth:native.monthLabel(previousMonth,s.settings.locale)
+    negative:summary.updated<0
   };
 }
 function plannedRows(s,p,m,result){
@@ -167,7 +185,7 @@ function plannedRows(s,p,m,result){
       if(!x.cancelled&&x.type==='Savings')ops.push(action('Record contribution','allocation',x.id));
       if(x.linked.length)ops.push(action('Linked payments','payments',x.id));
       return {
-        id:x.id, name:x.name, due:x.due, expected:planNumber(s,x.expected),
+        id:x.id, planId:p.id, name:x.name, due:x.due, expected:planNumber(s,x.expected),
         actual:planNumber(s,x.actual), remaining:planNumber(s,x.remaining),
         status:x.status, over:x.status==='Paid'&&x.variance>0?planNumber(s,x.variance):'',
         detail:note, actions:ops, inUse:linked.has(x.id), inline:p.status==='Draft'?rawFor(s,x.expected):''
@@ -240,7 +258,7 @@ function reportView(s,m,kind,from,to,category,account){
     }));
   }else if(kind==='Fixed vs. variable'||kind==='Planned vs. actual'){
     result=group(kind,['Month','Fixed','Variable','One-time','Planned','Actual','Variance'],months.map(x=>{
-      const items=(planFor(s,x.month)?.items||[]).filter(i=>!i.cancelled&&i.type!=='Savings'&&(!category||i.category===category)&&(!account||i.account===account));
+      const items=plansFor(s,x.month).flatMap(p=>p.items).filter(i=>!i.cancelled&&i.type!=='Savings'&&(!category||i.category===category)&&(!account||i.account===account));
       const value=t=>items.filter(i=>i.type===t).reduce((a,i)=>a+i.expected,0), plan=items.reduce((a,i)=>a+i.expected,0);
       return row(x.month,[x.month,fmt(s,value('Fixed')),fmt(s,value('Variable')),fmt(s,value('One-time')),fmt(s,plan),fmt(s,x.expenses),fmt(s,x.expenses-plan)]);
     }));
@@ -256,16 +274,26 @@ function reportView(s,m,kind,from,to,category,account){
   return {group:result,metrics:[metric('Income',fmt(s,out.income)),metric('Expenses',fmt(s,out.expenses)),metric('Net savings',fmt(s,out.net)),metric('Unplanned spending',fmt(s,out.unplanned))],
     chart:months.slice(-12).map(x=>({label:x.month.slice(5),income:x.income,expenses:x.expenses,incomeText:fmt(s,x.income),expensesText:fmt(s,x.expenses)}))};
 }
-function workspaceView(s,m){
-  const p=planFor(s,m), summary=planMetrics(s,p), actual=monthTotals(s,m), w=worth(s,dayFor(s));
-  const prev=planFor(s,shiftMonth(m,-1));
+function workspaceView(s,m,selected=''){
+  const monthPlans=plansFor(s,m), p=planFor(s,m,selected)||monthPlans[0];
+  const now=dayFor(s), actual=monthTotals(s,m), w=worth(s,now);
+  const monthly=monthPlanMetrics(s,m,monthPlans,actual,now), single=monthPlans.length<2;
+  const byId=new Map(monthly.items.map(item=>[item.id,item]));
+  const individual=plan=>single?monthly:separatePlanMetrics(plan,monthly,byId);
+  const summary=p?individual(p):monthly;
+  const prev=p&&previousPlan(s,p);
+  const cards=monthPlans.map(plan=>{
+    const totals=individual(plan);
+    return {id:plan.id,name:plan.name,status:plan.status,planned:fmt(s,totals.expected),balance:fmt(s,totals.updated),negative:totals.updated<0};
+  });
   const latest=[...actual.rows].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
   const balances=[metric('Available balance',fmt(s,w.available)),metric('Assets',fmt(s,w.assets)),metric('Liabilities',fmt(s,w.liabilities)),metric('Net worth',fmt(s,w.net))];
-  const upcomingRows=summary.items.filter(x=>x.remaining>0&&x.due).sort((a,b)=>a.due.localeCompare(b.due)).map(x=>row(x.id,[x.name,x.due,fmt(s,x.remaining),x.status],
-    x.type==='Savings'?[action('Record contribution','allocation',x.id)]:[action('Record payment','pay',x.id)]));
+  const upcomingGroup=items=>group('Upcoming payments',['Commitment','Due','Remaining','Status'],
+    items.filter(x=>x.remaining>0&&x.due).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,8).map(x=>row(x.id,[x.name,x.due,fmt(s,x.remaining),x.status],
+      x.type==='Savings'?[action('Record contribution','allocation',x.id)]:[action('Record payment','pay',x.id)])));
   const comparisons=[
-    metric('Actual expenses',fmt(s,summary.actual)),metric('Unplanned expenses',fmt(s,summary.unplanned)),metric('Expense variance',fmt(s,summary.actual-summary.expected)),
-    metric('Expected income outstanding',fmt(s,summary.remainingIncome)),metric('Updated projected balance',fmt(s,summary.updated)),
+    metric(single?'Actual expenses':'Payments in this plan',fmt(s,summary.actual)),metric('Unplanned expenses',fmt(s,summary.unplanned)),metric('Expense variance',fmt(s,summary.actual-summary.expected)),
+    metric(single?'Expected income outstanding':'Expected income in this plan',fmt(s,summary.remainingIncome)),metric('Updated projected balance',fmt(s,summary.updated)),
     metric('Planned savings',fmt(s,summary.allocations)),metric('Balance after savings',fmt(s,summary.afterSavings)),
     ...(prev?[metric('Previous month planned',fmt(s,planMetrics(s,prev).expected))]:[])];
   const budgetList=s.budgets.filter(x=>x.month===m);
@@ -274,7 +302,7 @@ function workspaceView(s,m){
     const r=row(b.id,[categoryLabel(s,b.category),fmt(s,b.limit),fmt(s,x.spent),fmt(s,x.remaining),fmt(s,x.carry),x.remaining<0?'Overspent':'On track'],[action('Edit','budget',b.id)]);
     r.progress=Math.max(0,Math.min(1,x.spent/x.available));return r;
   });
-  const recent=group('Upcoming payments',['Commitment','Due','Remaining','Status'],upcomingRows.slice(0,8));
+  const recent=upcomingGroup(monthly.items);
   const spendingRows=Object.entries(actual.groups).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([c,v])=>{
     const r=row(c,[categoryLabel(s,c),fmt(s,v)]);
     r.progress=actual.expenses>0?Math.min(1,Math.max(0,v/actual.expenses)):0;
@@ -320,12 +348,12 @@ function workspaceView(s,m){
   return {
     monthLabel:native.monthLabel(m,s.settings.locale),today:dayFor(s),demo:s.demo,currency:s.settings.currency,name:s.settings.name,
     hasRecords:!!(s.accounts.length||s.transactions.length||s.plans.length||s.rules.length||s.goals.length||s.budgets.length||s.loans.length||s.savedTags?.length),
-    hasAccounts:!!s.accounts.length,hasPlan:!!p,previous:!!prev,planStatus:p?.status||'', canEdit:p?.status==='Draft',planInUse:!!p&&p.items.some(item=>planLinks.has(item.id)),
+    hasAccounts:!!s.accounts.length,hasPlan:!!p,activePlanId:p?.id||'',planCards:cards,planStatus:p?.status||'', canEdit:p?.status==='Draft',planInUse:!!p&&p.items.some(item=>planLinks.has(item.id)),
     dashboard:[metric('Available balance',fmt(s,w.available)),metric('Monthly income',fmt(s,actual.income),'Actual receipts','positive'),
       metric('Monthly expenses',fmt(s,actual.expenses),'Net of refunds'),metric('Net savings',fmt(s,actual.net)),
-      metric('Net worth',fmt(s,w.net)),metric('Anticipated expenses',fmt(s,summary.expected)),metric('Unpaid commitments',fmt(s,summary.commitments)),metric('Projected balance',fmt(s,summary.projected))],
+      metric('Net worth',fmt(s,w.net)),metric('Anticipated expenses',fmt(s,monthly.expected)),metric('Unpaid commitments',fmt(s,monthly.commitments)),metric('Projected balance',fmt(s,monthly.projected))],
     dashboardGroups:[spending,recent,transactionGroup(s,latest.slice(0,6),'Recent transactions'),goalGroup],
-    comparisons,planGroups:plannedRows(s,p,m,summary), planPresentation:planPresentation(s,m,p,summary), planUpcoming:recent,
+    comparisons,planGroups:plannedRows(s,p,m,summary), planPresentation:planPresentation(s,p,summary), planUpcoming:single?recent:upcomingGroup(summary.items),
     accounts:[accounts],balances,transactions:transactionTable,
     transactionFilters:s.transactions.map(t=>({id:t.id,category:t.category,account:t.account,to:t.to,type:t.type,date:t.date,converted:transactionBase(s,t),description:(t.description+' '+t.notes+' '+t.tags.join(' ')).toLowerCase(),plan:t.plan||get(s.transactions,t.refundOf)?.plan||''})),
     history:group('Transaction history',['Change','Record','Time'],s.history.filter(x=>/transaction|Csv|Scheduled/i.test(x.action)).slice(0,30).map(x=>row(x.id,[({transaction:'Saved transaction',deleteTransactions:'Deleted transactions',pasteCsv:'Imported CSV',postScheduled:'Posted scheduled transactions'})[x.action]||x.action,x.name||'—',x.at.slice(0,19).replace('T',' ')]))),
@@ -348,9 +376,9 @@ const dateField = (label,key,value,required=false) => line(label,key,value,'date
 const remove = (table,id) => id?{action:'delete',data:{table,id}}:null;
 const colorsList=choices(options.colors), iconsList=choices(options.icons);
 const editing = (title,action,fields,destructive=null,detail='',label='Save') => ({title,action,fields,destructive,detail,label});
-function editor(s,m,kind,k,preset){
-  const c=s.settings.currency, today=dayFor(s), p=planFor(s,m);
-  const pitem=()=>s.plans.flatMap(p=>p.items.map(x=>Object.assign({},x,{month:p.month}))).find(x=>x.id===k);
+function editor(s,m,kind,k,preset,selected=''){
+  const c=s.settings.currency, today=dayFor(s), p=planFor(s,m,selected)||planFor(s,m);
+  const pitem=()=>planned(s,k);
   let x;
   if(kind==='transaction'||['pay','repay','adjust'].includes(kind)){
     if(!s.accounts.length)return {redirect:'account',detail:'Add an account before recording transactions.'};
@@ -360,7 +388,7 @@ function editor(s,m,kind,k,preset){
     if(kind==='pay'){
       const item=pitem();
       if(!item)return {};
-      const remaining=planMetrics(s,planFor(s,item.month)).items.find(i=>i.id===k).remaining;
+      const remaining=planMetrics(s,planFor(s,item.month,item.planId)).items.find(i=>i.id===k).remaining;
       const loan=s.loans.find(l=>l.rule&&l.rule===item.rule&&l.account);
       x={name:item.name,type:loan?'Repayment':'Expense',plan:k,account:item.account,category:item.category,date:today,to:loan?.account,loan:loan?.id,
          amount:!item.account||get(s.accounts,item.account)?.currency===c?remaining||undefined:undefined};
@@ -403,23 +431,36 @@ function editor(s,m,kind,k,preset){
     return editing('Reconcile '+x.name,'reconcile',[hidden('id',k),dateField('Statement date','date',today,true),
       amountField(s,'Statement balance','balance',accountBalance(s,x,today),x.currency)],null,'If the balance differs, review transactions or record a balance adjustment.','Reconcile');
   }
+  if(kind==='newPlan'){
+    const previous=plansFor(s,shiftMonth(m,-1));
+    return editing('Create monthly plan','planCreate',[hidden('month',m),line('Plan name','name',defaultPlanName(s,m),'text',[],'',true),
+      ...(previous.length?[pickField('Copy from previous month','copyFrom','',[option('','Start fresh'),...previous.map(plan=>option(plan.id,plan.name))])]:[])],
+      null,'','Create');
+  }
   if(kind==='funds'){
-    if(!p)return {};
-    return editing('Expected funds','planUpdate',[hidden('month',m),amountField(s,'Opening available balance','opening',p.opening),
-      amountField(s,'Expected salary','salary',p.salary),amountField(s,'Additional expected income','additional',p.additional)]);
+    if(!p||p.status!=='Draft')return {};
+    return editing('Edit plan','planUpdate',[hidden('month',m),hidden('planId',p.id),line('Plan name','name',p.name,'text',[],'',true),
+      amountField(s,'Opening available balance','opening',p.opening),amountField(s,'Expected salary','salary',p.salary),
+      amountField(s,'Additional expected income','additional',p.additional)]);
   }
   if(kind==='item'||kind==='amount'){
-    x=p?.items.find(x=>x.id===k)||{type:preset||'Fixed',priority:'Essential'};
-    if(!p||p.status!=='Draft')return {};
-    if(kind==='amount')return editing('Change expected amount','planInline',[hidden('month',m),hidden('id',k),amountField(s,'Expected amount','expected',x.expected)]);
-    const h=x.type==='Variable'?expenseHistory(s,x,m):null;
-    return editing(k?'Edit commitment':'Add commitment','planItem',[hidden('month',m),hidden('id',k),
+    const owner=k?get(s.plans,pitem()?.planId):p;
+    if(!owner||owner.status!=='Draft')return {};
+    x= k?get(owner.items,k):{type:preset||'Fixed',priority:'Essential'};
+    if(!x)return {};
+    const keys=[hidden('month',owner.month),hidden('planId',owner.id),hidden('id',k)];
+    if(kind==='amount')return editing('Change expected amount','planInline',[...keys,amountField(s,'Expected amount','expected',x.expected)]);
+    const h=x.type==='Variable'?expenseHistory(s,x,owner.month):null;
+    const targets=s.plans.filter(plan=>plan.id!==owner.id&&plan.status==='Draft');
+    return editing(k?'Edit commitment':'Add commitment','planItem',[...keys,
       line('Expense name','name',x.name,'text',[],'',true),pickField('Expense type','type',x.type,choices(expenseTypes)),
       amountField(s,'Expected amount','expected',x.expected??h?.suggested),pickField('Category','category',x.category,categoryOptions(s,'Expense',x.category)),
       dateField('Expected payment date','due',x.due),pickField('Payment account','account',x.account,accountOptions(s,x.account)),
       pickField('Priority','priority',x.priority,choices(priorities)),pickField('Savings goal','goal',x.goal,[option('','Choose a goal'),...s.goals.map(g=>option(g.id,g.name))],'type:Savings'),
-      line('Reschedule to month (YYYY-MM)','target','','month',[],'type:One-time'),checkField('Cancel this commitment','cancelled',x.cancelled),line('Notes','notes',x.notes,'notes')],
-      k&&!linkedPlanItems(s).has(k)?{action:'deletePlanItem',data:{month:m,id:k}}:null,h?'Previous month '+fmt(s,h.previous)+' · Historical average '+fmt(s,h.average)+' · Suggested '+fmt(s,h.suggested):'');
+      line('Reschedule to month (YYYY-MM)','target','','month',[],'type:One-time'),
+      ...(targets.length?[pickField('Move to saved plan','targetPlanId','',[option('','No destination plan selected'),...targets.map(plan=>option(plan.id,plan.month+' · '+plan.name))],'type:One-time')]:[]),
+      checkField('Cancel this commitment','cancelled',x.cancelled),line('Notes','notes',x.notes,'notes')],
+      k&&!linkedPlanItems(s).has(k)?{action:'deletePlanItem',data:{month:owner.month,planId:owner.id,id:k}}:null,h?'Previous month '+fmt(s,h.previous)+' · Historical average '+fmt(s,h.average)+' · Suggested '+fmt(s,h.suggested):'');
   }
   if(kind==='rule'||kind==='scheduleTx'){
     const tx=get(s.transactions,k);
@@ -606,7 +647,7 @@ function mutateFromJson(s,action,text) { return mutateWorkspace(s,action,JSON.pa
 
 
 function forecastFunds(s,m,json) {
-  const values=JSON.parse(json), stored=planFor(s,m);
+  const values=JSON.parse(json), stored=planFor(s,values.month||m,values.planId||'');
   if(!stored)return [];
   const planned=Object.assign({},stored,{
     opening:amount(values.opening,s.settings.currency,true),salary:amount(values.salary,s.settings.currency),

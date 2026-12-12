@@ -27,6 +27,7 @@ public:
     QVariantMap view() const { return m_view; }
     Q_INVOKABLE void selectMonth(const QString &month);
     Q_INVOKABLE void shiftMonth(int step);
+    Q_INVOKABLE void selectPlan(const QString &planId);
     Q_INVOKABLE bool reload();
     Q_INVOKABLE bool perform(const QString &action, const QVariantMap &values = {});
     Q_INVOKABLE QVariantMap form(const QString &kind, const QString &record = {}, const QString &preset = {});
@@ -56,7 +57,7 @@ signals:
 private:
     QJSValue call(const QString &method, const QJSValueList &args = {}) const;
     QJSValue js(const QVariant &value) const { return m_engine.toScriptValue(value); }
-    bool save(const QJSValue &next, bool track = true);
+    bool save(const QJSValue &next, bool track = true, const QString &selectedPlan = {});
     bool fail(const QString &message);
     void refresh();
     QString pack(const QVariantMap &values) const;
@@ -70,6 +71,7 @@ private:
     QByteArray m_legacySaved;
     QList<QByteArray> m_undo, m_redo;
     QString m_month;
+    QString m_planId;
     QString m_error;
     QVariantMap m_view;
     bool m_ready = false;

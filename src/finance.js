@@ -78,7 +78,13 @@ function empty() {
     accounts:[],transactions:[],categories:Object.entries(categories).flatMap(([type,names])=>names.map((name,i)=>({id:id(),name,type,parent:'',color:colors[i%colors.length],icon:'tag',archived:false}))),
     plans:[],rules:[],budgets:[],goals:[],loans:[],savedTags:[],history:[],demo:false};
 }
-function planFor(s,m) { return s.plans.find(p=>p.month===m); }
+const plansFor = (s,m) => s.plans.filter(p=>p.month===m);
+function planFor(s,m,planId='') {
+  return s.plans.find(p=>p.month===m&&(!planId||p.id===planId));
+}
+function previousPlan(s,p) {
+  return plansFor(s,shiftMonth(p.month,-1)).find(plan=>plan.name.toLowerCase()===p.name.toLowerCase());
+}
 const dayFor = s => native.today(s.settings.timezone);
 function transactionBase(s,t) { return convert(t.amount,t.rate,t.currency,s.settings.currency); }
 function actualAmount(s,t) {
@@ -130,9 +136,8 @@ function monthTotals(s,m,cat='',acct='') {
   const previous=new Date(end+'T00:00:00Z'); previous.setUTCDate(previous.getUTCDate()-1);
   return range(s,start,previous.toISOString().slice(0,10),cat,acct);
 }
-function planMetrics(s,p,now=dayFor(s)) {
+function planMetrics(s,p,now=dayFor(s),actual=monthTotals(s,p?.month||financialMonth(now,s.settings.start))) {
   const month=p?.month||financialMonth(now,s.settings.start);
-  const actual=monthTotals(s,month);
   const result={available:0,expected:0,projected:0,allocations:0,afterSavings:0,remainingAllocations:0,commitments:0,updated:0,actual:actual.expenses,
     income:actual.income,unplanned:actual.unplanned,remainingIncome:0,groups:Object.fromEntries(expenseTypes.map(t=>[t,{expected:0,actual:0}])),items:[]};
   if(!p) return result;
@@ -162,6 +167,39 @@ function planMetrics(s,p,now=dayFor(s)) {
   result.updated=(month===currentMonth?worth(s,now).available:month>currentMonth?p.opening:worth(s,now).available)+result.remainingIncome-result.commitments;
   return result;
 }
+function monthPlanMetrics(s,m,plans,actual,now) {
+  if(!plans.length)return planMetrics(s,null,now,actual);
+  if(plans.length===1)return planMetrics(s,plans[0],now,actual);
+  const combined={month:m,opening:0,salary:0,additional:0,items:[]};
+  for(const plan of plans){
+    combined.opening+=plan.opening;
+    combined.salary+=plan.salary;
+    combined.additional+=plan.additional;
+    combined.items.push(...plan.items);
+  }
+  return planMetrics(s,combined,now,actual);
+}
+function separatePlanMetrics(p,monthSummary,byId) {
+  const summary={available:p.opening+p.salary+p.additional,expected:0,allocations:0,actual:0,commitments:0,
+    remainingIncome:p.salary+p.additional,unplanned:monthSummary.unplanned,
+    items:p.items.map(item=>byId.get(item.id)),
+    groups:Object.fromEntries(expenseTypes.map(type=>[type,{expected:0,actual:0}]))};
+  for(const item of summary.items){
+    if(item.cancelled)continue;
+    summary.groups[item.type].expected+=item.expected;
+    summary.groups[item.type].actual+=item.actual;
+    if(item.type==='Savings')summary.allocations+=item.expected;
+    else {
+      summary.expected+=item.expected;
+      summary.actual+=item.actual;
+      summary.commitments+=item.remaining;
+    }
+  }
+  summary.projected=summary.available-summary.expected;
+  summary.afterSavings=summary.projected-summary.allocations;
+  summary.updated=summary.available-summary.actual-summary.commitments;
+  return summary;
+}
 function addDays(date,n){const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
 function deltaDays(a,b){return Math.round((Date.parse(a)-Date.parse(b))/86400000);}
 function occurs(r,d){
@@ -186,11 +224,14 @@ function expenseHistory(s,x,m){
   const average=nonzero.length?native.convert(nonzero.reduce((a,n)=>a+n,0),Math.round(1000000/nonzero.length),0,0):0;
   return {previous:history[0],average,suggested:Math.max(0,average||history[0]||x.expected)};
 }
-function generate(s,p){
+function usedOccurrences(s,p){
+  const plans=plansFor(s,p.month).filter(plan=>plan.id!==p.id).concat([p]);
+  return new Set(plans.flatMap(plan=>plan.items.map(item=>item.occurrence).concat(plan.excluded)));
+}
+function generate(s,p,previous=previousPlan(s,p),includeRules=true){
   const [a,b]=monthBounds(p.month,s.settings.start);
-  const previous=planFor(s,shiftMonth(p.month,-1));
-  const already=new Set(p.items.map(x=>x.occurrence).concat(p.excluded||[]));
-  for(const {rule:r,date:d} of upcoming(s,a,deltaDays(b,a))){
+  const already=usedOccurrences(s,p);
+  for(const {rule:r,date:d} of includeRules?upcoming(s,a,deltaDays(b,a)):[]){
     if(r.kind==='Transaction'&&r.postType==='Income')continue;
     const marker=r.id+':'+d;
     if(already.has(marker)) continue;
@@ -239,9 +280,31 @@ function categoryFor(s,k,type){
   must(c && (!type||c.type===type),'Choose a category that matches this transaction.');
   return c.id;
 }
-const planned = (s,k) => s.plans.flatMap(p=>p.items.map(x=>Object.assign({},x,{month:p.month}))).find(x=>x.id===k);
-const findPlan = (s,m) => { const p=planFor(s,monthKey(m)); must(p,'Create this monthly plan first.'); return p; };
-function newPlan(s,m){return {month:m,status:'Draft',opening:0,salary:0,additional:0,items:[],excluded:[],finalizedAt:''};}
+function planned(s,k){
+  const plan=s.plans.find(p=>!!get(p.items,k));
+  return plan&&Object.assign({},get(plan.items,k),{month:plan.month,planId:plan.id});
+}
+function findPlan(s,v,itemId=''){
+  const month=monthKey(v.month);
+  const candidates=plansFor(s,month).filter(p=>(!v.planId||p.id===v.planId)&&(!itemId||!!get(p.items,itemId)));
+  must(candidates.length===1,candidates.length?'Choose which monthly plan to update.':'This monthly plan or expense no longer exists.');
+  return candidates[0];
+}
+function checkPlanName(s,month,name,except=''){
+  must(!plansFor(s,month).some(p=>p.id!==except&&p.name.toLowerCase()===name.toLowerCase()),'A plan with this name already exists in this month.');
+  return name;
+}
+function defaultPlanName(s,month){
+  const used=new Set(plansFor(s,month).map(p=>p.name.toLowerCase()));
+  const previous=used.size?[]:plansFor(s,shiftMonth(month,-1));
+  if(previous.length===1)return previous[0].name;
+  let name='Monthly plan';
+  for(let i=2;used.has(name.toLowerCase());i++)name='Monthly plan '+i;
+  return name;
+}
+function newPlan(s,m,name=defaultPlanName(s,m)){
+  return {id:id(),name,month:m,status:'Draft',opening:0,salary:0,additional:0,items:[],excluded:[],finalizedAt:''};
+}
 function tx(s,v,importNew=false) {
   const tId=importNew&&v.id?key(v.id):entryId(s.transactions,v.id);
   const kind=pick(v.type,types,'transaction type');
@@ -432,23 +495,30 @@ function apply(s, action, v={}) {
       ids.forEach(k=>deleteTransaction(s,k));break;
     }
     case 'planCreate':{
-      const m=monthKey(v.month);must(!planFor(s,m),'This month already has a plan.');
-      const p=newPlan(s,m);
-      if(v.copy){
-        const prev=planFor(s,shiftMonth(m,-1));must(prev,'The previous month has no plan to duplicate.');
+      const m=monthKey(v.month), before=plansFor(s,m), priorMonth=shiftMonth(m,-1);
+      const p=newPlan(s,m,v.name===undefined?defaultPlanName(s,m):checkPlanName(s,m,named(v.name)));
+      let previous=previousPlan(s,p);
+      if(v.copyFrom||v.copy){
+        const prev=v.copyFrom?planFor(s,priorMonth,v.copyFrom):plansFor(s,priorMonth).length===1?planFor(s,priorMonth):null;
+        must(prev,'Choose a plan from the previous month to copy.');
         const [oldStart]=monthBounds(prev.month,s.settings.start), [newStart,newEnd]=monthBounds(m,s.settings.start);
+        const already=usedOccurrences(s,p);
         p.salary=prev.salary;p.additional=prev.additional;p.opening=prev.opening;
         for(const x of prev.items.filter(x=>!x.cancelled&&!x.rule)){
           const date=x.due?addDays(newStart,deltaDays(x.due,oldStart)):'';
           const due=date&&date>=newEnd?addDays(newEnd,-1):date;
           const lineage=['Fixed','Variable'].includes(x.type)?x.lineage||x.id:'';
-          p.items.push(Object.assign({},x,{id:id(),due,lineage,occurrence:lineage?'carry:'+lineage:''}));
+          const occurrence=lineage?'carry:'+lineage:'';
+          if(occurrence&&already.has(occurrence))continue;
+          p.items.push(Object.assign({},x,{id:id(),due,lineage,occurrence}));
         }
+        previous=prev;
       }
-      generate(s,p);s.plans.push(p);break;
+      if(!before.length||v.copyFrom||v.copy)generate(s,p,previous,!before.length);
+      s.plans.push(p);break;
     }
     case 'deletePlan':{
-      const p=findPlan(s,v.month);
+      const p=findPlan(s,v);
       must(p.status==='Draft','Revise the finalized plan before deleting it.');
       const linked=linkedPlanItems(s);
       must(!p.items.some(item=>linked.has(item.id)),'Unlink recorded payments and contributions before deleting this plan.');
@@ -456,18 +526,19 @@ function apply(s, action, v={}) {
       break;
     }
     case 'planUpdate':{
-      const p=findPlan(s,v.month);
+      const p=findPlan(s,v);
       must(p.status==='Draft','Revise the finalized plan before editing.');
+      if(v.name!==undefined)p.name=checkPlanName(s,p.month,named(v.name),p.id);
       p.opening=amt(v.opening,true);p.salary=amt(v.salary);p.additional=amt(v.additional);break;
     }
     case 'planGenerate':{
-      const p=findPlan(s,v.month);must(p.status==='Draft','Revise the finalized plan before editing.');generate(s,p);break;
+      const p=findPlan(s,v);must(p.status==='Draft','Revise the finalized plan before editing.');generate(s,p);break;
     }
     case 'planStatus':{
-      const p=findPlan(s,v.month);p.status=pick(v.status,['Draft','Finalized'],'plan status');if(p.status==='Finalized')p.finalizedAt=new Date().toISOString();break;
+      const p=findPlan(s,v);p.status=pick(v.status,['Draft','Finalized'],'plan status');if(p.status==='Finalized')p.finalizedAt=new Date().toISOString();break;
     }
     case 'planItem':{
-      const p=findPlan(s,v.month);must(p.status==='Draft','Revise the finalized plan before editing.');
+      const p=findPlan(s,v,v.id);must(p.status==='Draft','Revise the finalized plan before editing.');
       const k=entryId(p.items,v.id);const old=get(p.items,k);
       const type=pick(v.type,expenseTypes,'expense type');const due=date(v.due,true);
       const goal=type==='Savings'?get(s.goals,v.goal):null;
@@ -475,12 +546,20 @@ function apply(s, action, v={}) {
       must(!old||type===old.type||(!s.transactions.some(t=>t.plan===k)&&!s.goals.some(g=>g.contributions.some(t=>t.plan===k))),'Keep the type of an item with linked payments.');
       const x={id:k,name:named(v.name),type,expected:amt(v.expected),category:categoryFor(s,v.category,'Expense'),account:accountFor(s,v.account,true)?.id||'',
         due,priority:pick(v.priority,priorities,'priority'),notes:text(v.notes,2000),cancelled:!!v.cancelled,goal:goal?.id||'',rule:old?.rule||'',occurrence:old?.occurrence||'',lineage:old?.lineage||''};
-      if(v.target&&v.target!==p.month){
+      if(v.targetPlanId||(v.target&&v.target!==p.month)){
         must(type==='One-time'&&!old?.rule,'Only manual one-time expenses can be rescheduled.');
-        const m=monthKey(v.target);
-        must(!due||financialMonth(due,s.settings.start)===m,'Choose a due date in the destination month.');
-        const target=planFor(s,m)||newPlan(s,m);must(target.status==='Draft','Revise the destination plan before rescheduling.');
-        if(!planFor(s,m)) s.plans.push(target);
+        let target;
+        if(v.targetPlanId){
+          target=get(s.plans,v.targetPlanId);
+          must(target&&(!v.target||v.target===target.month),'Choose a destination plan in the requested month.');
+        }else{
+          const m=monthKey(v.target), candidates=plansFor(s,m);
+          must(candidates.length<=1,'Choose a destination plan for this month.');
+          target=candidates[0]||newPlan(s,m);
+        }
+        must(target.id!==p.id&&target.status==='Draft','Choose a different draft plan for this expense.');
+        must(!due||financialMonth(due,s.settings.start)===target.month,'Choose a due date in the destination month.');
+        if(!get(s.plans,target.id))s.plans.push(target);
         p.items=p.items.filter(i=>i.id!==k);target.items.push(x);
       }else{
         must(!due||financialMonth(due,s.settings.start)===p.month,'Choose a due date within the selected financial month.');
@@ -488,17 +567,17 @@ function apply(s, action, v={}) {
       }break;
     }
     case 'planInline':{
-      const p=findPlan(s,v.month);const x=get(p.items,v.id);must(x&&p.status==='Draft','Revise the plan before changing an amount.');x.expected=amt(v.expected);break;
+      const p=findPlan(s,v,v.id);const x=get(p.items,v.id);must(x&&p.status==='Draft','Revise the plan before changing an amount.');x.expected=amt(v.expected);break;
     }
     case 'planMove':{
-      const p=findPlan(s,v.month); const i=p.items.findIndex(x=>x.id===v.id);
+      const p=findPlan(s,v,v.id); const i=p.items.findIndex(x=>x.id===v.id);
       must(i!==-1&&p.status==='Draft','Revise the plan before moving an expense.');
       const group=p.items.map((x,j)=>x.type===p.items[i].type?j:-1).filter(j=>j!==-1);
       const j=group[group.indexOf(i)+whole(v.offset,-1,1,'position')];
       if(j!==undefined)[p.items[i],p.items[j]]=[p.items[j],p.items[i]];break;
     }
     case 'deletePlanItem':{
-      const p=findPlan(s,v.month);const x=get(p.items,v.id);must(x&&p.status==='Draft','Revise the plan before deleting an expense.');
+      const p=findPlan(s,v,v.id);const x=get(p.items,v.id);must(x&&p.status==='Draft','Revise the plan before deleting an expense.');
       must(!linkedPlanItems(s).has(x.id),'Unlink the recorded payments and contributions first.');
       if(x.occurrence)p.excluded.push(x.occurrence);p.items=p.items.filter(i=>i.id!==x.id);break;
     }

@@ -348,6 +348,93 @@ private slots:
         QCOMPARE(ledger.snapshot().toMap().value("categories"), snapshot.value("categories"));
     }
 
+    void multiplePlansKeepForecastsAndPaymentsSeparate() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("workspace.json");
+        const auto legacyPath = dir.filePath("ledger.json");
+        Workspace ledger(path, legacyPath);
+        QVERIFY2(ledger.perform("loadDemo"), qPrintable(ledger.error()));
+        auto older = QJsonDocument::fromVariant(ledger.snapshot()).object();
+        auto plans = older.value("plans").toArray();
+        auto oldPlan = plans.at(0).toObject();
+        oldPlan.remove("id");
+        oldPlan.remove("name");
+        plans[0] = oldPlan;
+        older["plans"] = plans;
+        QVERIFY2(ledger.perform("pasteBackup", {{"text", QJsonDocument(older).toJson(QJsonDocument::Compact)}}), qPrintable(ledger.error()));
+        const auto month = oldPlan.value("month").toString();
+        ledger.selectMonth(month);
+        const auto firstId = ledger.view().value("activePlanId").toString();
+        QCOMPARE(firstId, "plan-" + month);
+        const auto original = ledger.snapshot().toMap();
+        QCOMPARE(original.value("transactions"), older.value("transactions").toVariant());
+        const auto mainPlan = original.value("plans").toList().first().toMap();
+        QVERIFY(!mainPlan.value("items").toList().isEmpty());
+
+        QVERIFY2(ledger.perform("planCreate", {{"month", month}, {"name", "Travel"}}), qPrintable(ledger.error()));
+        const auto secondId = ledger.view().value("activePlanId").toString();
+        QVERIFY(!secondId.isEmpty() && secondId != firstId);
+        QCOMPARE(ledger.view().value("planCards").toList().size(), 2);
+        QVERIFY(!ledger.perform("planCreate", {{"month", month}, {"name", "travel"}}));
+        QVERIFY(!ledger.perform("planStatus", {{"month", month}, {"status", "Finalized"}}));
+        QVERIFY2(ledger.perform("planGenerate", {{"month", month}, {"planId", secondId}}), qPrintable(ledger.error()));
+        QVERIFY(ledger.snapshot().toMap().value("plans").toList().last().toMap().value("items").toList().isEmpty());
+
+        QVERIFY2(ledger.perform("planUpdate", {{"month", month}, {"planId", secondId}, {"name", "Weekend trip"},
+            {"opening", "1000"}, {"salary", "0"}, {"additional", "0"}}), qPrintable(ledger.error()));
+        QVERIFY2(ledger.perform("planItem", {{"month", month}, {"planId", secondId}, {"name", "Rail tickets"},
+            {"type", "One-time"}, {"expected", "100"}, {"priority", "Important"}}), qPrintable(ledger.error()));
+        const auto planRecords = ledger.snapshot().toMap().value("plans").toList();
+        QCOMPARE(planRecords.first().toMap(), mainPlan);
+        const auto expense = planRecords.last().toMap().value("items").toList().first().toMap().value("id").toString();
+        QVERIFY(!ledger.perform("planInline", {{"month", month}, {"planId", firstId}, {"id", expense}, {"expected", "10"}}));
+        const auto account = original.value("accounts").toList().first().toMap().value("id");
+        QVERIFY2(ledger.perform("transaction", {{"name", "Deposit for rail tickets"}, {"type", "Expense"}, {"amount", "40"},
+            {"date", month + "-10"}, {"account", account}, {"plan", expense}}), qPrintable(ledger.error()));
+        QCOMPARE(ledger.view().value("planPresentation").toMap().value("paid").toString(), QStringLiteral("40"));
+        QCOMPARE(ledger.view().value("planPresentation").toMap().value("due").toString(), QStringLiteral("60"));
+        QCOMPARE(ledger.view().value("planPresentation").toMap().value("projected").toString(), QStringLiteral("900"));
+        QVERIFY(!ledger.perform("deletePlan", {{"month", month}, {"planId", secondId}}));
+        const auto payment = ledger.form("pay", expense).value("fields").toList();
+        const auto amount = std::find_if(payment.cbegin(), payment.cend(), [](const QVariant &field) {
+            return field.toMap().value("key").toString() == QStringLiteral("amount");
+        });
+        QVERIFY(amount != payment.cend());
+        QCOMPARE(amount->toMap().value("value").toString(), QStringLiteral("60.00"));
+
+        const auto metric = [&ledger](const QString &title) {
+            const auto values = ledger.view().value("dashboard").toList();
+            for (const auto &value : values)
+                if (value.toMap().value("label") == title)
+                    return value.toMap().value("value").toString();
+            return QString{};
+        };
+        const auto combinedExpenses = metric("Anticipated expenses");
+        qint64 plannedExpenses = 10000;
+        for (const auto &record : mainPlan.value("items").toList()) {
+            const auto expense = record.toMap();
+            if (expense.value("type").toString() != "Savings" && !expense.value("cancelled").toBool())
+                plannedExpenses += expense.value("expected").toLongLong();
+        }
+        const auto locale = original.value("settings").toMap().value("locale").toString();
+        QCOMPARE(combinedExpenses, ledger.money(plannedExpenses, "LKR", 2, locale));
+        const auto report = ledger.report("Planned vs. actual", month + "-01", month + "-28", "", "");
+        const auto reportRows = report.value("group").toMap().value("rows").toList();
+        QCOMPARE(reportRows.size(), 1);
+        QCOMPARE(reportRows.first().toMap().value("cells").toList().at(4).toString(), combinedExpenses);
+        ledger.selectPlan(firstId);
+        QCOMPARE(ledger.view().value("activePlanId").toString(), firstId);
+        QCOMPARE(metric("Anticipated expenses"), combinedExpenses);
+        QVERIFY(ledger.view().value("planPresentation").toMap().value("paid").toString() != QStringLiteral("40"));
+
+        Workspace reopened(path, legacyPath);
+        QCOMPARE(reopened.snapshot(), ledger.snapshot());
+        reopened.selectMonth(month);
+        reopened.selectPlan(secondId);
+        QCOMPARE(reopened.view().value("planCards").toList().last().toMap().value("name").toString(), QStringLiteral("Weekend trip"));
+        QCOMPARE(reopened.view().value("activePlanId").toString(), secondId);
+    }
+
     void tagsAndPlansPreserveFinancialLinks() {
         QTemporaryDir dir;
         const auto path = dir.filePath("workspace.json");
@@ -720,8 +807,21 @@ private slots:
         QVERIFY(addPlan);
         addPlan->parentItem()->ensurePolished();
         clickNamed("addMonthlyPlan");
-        QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
+        QTRY_VERIFY(editor->property("opened").toBool());
+        changeName("qa first plan");
         QTRY_VERIFY(ledger.view().value("hasPlan").toBool());
+        const auto firstPlan = ledger.view().value("activePlanId").toString();
+        QVERIFY(item(window->contentItem(), "planCard_" + firstPlan));
+        clickNamed("addMonthlyPlan");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        changeName("qa second plan");
+        const auto secondPlan = ledger.view().value("activePlanId").toString();
+        QVERIFY(secondPlan != firstPlan);
+        QCOMPARE(ledger.view().value("planCards").toList().size(), 2);
+        clickNamed("planCard_" + secondPlan);
+        QCOMPARE(ledger.view().value("activePlanId").toString(), secondPlan);
+        clickNamed("planCard_" + firstPlan);
+        QCOMPARE(ledger.view().value("activePlanId").toString(), firstPlan);
         auto *addExpense = item(window->contentItem(), "addPlanExpense");
         QVERIFY(addExpense);
         addExpense->parentItem()->ensurePolished();
@@ -732,7 +832,7 @@ private slots:
         const auto selectedPlan = [&ledger] {
             const auto plans = ledger.snapshot().toMap().value("plans").toList();
             for (const auto &plan : plans)
-                if (plan.toMap().value("month").toString() == ledger.month())
+                if (plan.toMap().value("id").toString() == ledger.view().value("activePlanId").toString())
                     return plan.toMap();
             return QVariantMap{};
         };
@@ -747,7 +847,9 @@ private slots:
         QCOMPARE(selectedPlan().value("items").toList().size(), before - 1);
         clickPlanMenu("deleteMonthlyPlan");
         confirmRemoval();
-        QVERIFY(!ledger.view().value("hasPlan").toBool());
+        QCOMPARE(ledger.view().value("activePlanId").toString(), secondPlan);
+        QCOMPARE(ledger.view().value("planCards").toList().size(), 1);
+        QVERIFY(!item(window->contentItem(), "planCard_" + firstPlan));
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

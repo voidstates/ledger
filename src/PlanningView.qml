@@ -11,6 +11,8 @@ ColumnLayout {
     required property bool rightToLeft
     readonly property var summary: model.planPresentation || ({})
     readonly property bool wide: width >= 790
+    readonly property var cards: model.planCards || []
+    readonly property string selectedPlanId: model.activePlanId || ""
     property bool showDetails: false
     property string activeSection: "Fixed"
     signal monthRequested()
@@ -100,11 +102,6 @@ ColumnLayout {
                 Accessible.name: qsTr("Next month")
                 onClicked: workspace.shiftMonth(1)
             }
-            Mono {
-                visible: !!view.model.hasPlan
-                text: view.model.canEdit ? qsTr("○ draft") : qsTr("✓ finalized")
-                color: view.model.canEdit ? view.colors.caution : view.colors.positive
-            }
             Item { Layout.fillWidth: true }
             Mono {
                 visible: view.wide
@@ -112,91 +109,169 @@ ColumnLayout {
                 color: view.colors.muted
             }
             PlanButton {
+                objectName: "addMonthlyPlan"
+                enabled: workspace.ready
+                emphasized: true
+                text: qsTr("Create monthly plan")
+                onClicked: view.editRequested("newPlan", "", "")
+            }
+            PlanButton {
                 id: alerts
                 text: qsTr("Alerts (%1)").arg((view.model.notifications?.rows || []).length)
                 onClicked: view.editRequested("notifications", "", "")
             }
         }
+    }
 
-        Flow {
-            Layout.fillWidth: true
-            spacing: 8
-            PlanButton {
-                visible: !!view.model.hasPlan
-                enabled: !!view.model.canEdit
-                objectName: "addPlanExpense"
-                text: qsTr("+ Add expense")
-                onClicked: view.editRequested("item", "", "Fixed")
-            }
-            PlanButton {
-                visible: !view.model.hasPlan && !!view.model.previous
-                text: qsTr("Duplicate %1").arg(view.summary.previousMonth || "")
-                onClicked: view.mutationRequested("planCreate", { month: workspace.month, copy: true })
-            }
-            PlanButton {
-                visible: !view.model.hasPlan
-                enabled: workspace.ready
-                objectName: "addMonthlyPlan"
-                text: qsTr("Create monthly plan")
-                onClicked: view.mutationRequested("planCreate", { month: workspace.month })
-            }
-            PlanButton {
-                visible: !!view.model.hasPlan
-                text: view.model.canEdit ? qsTr("Finalize plan") : qsTr("Revise plan")
-                onClicked: view.mutationRequested("planStatus", { month: workspace.month, status: view.model.canEdit ? "Finalized" : "Draft" })
-            }
-            PlanButton {
-                id: optionsButton
-                objectName: "monthlyPlanOptions"
-                visible: !!view.model.hasPlan
-                text: "⋯"
-                Accessible.name: qsTr("Plan options")
-                ToolTip.visible: hovered && !optionsMenu.opened
-                ToolTip.text: qsTr("Plan options")
-                onClicked: optionsMenu.open()
-                Menu {
-                    id: optionsMenu
-                    objectName: "monthlyPlanMenu"
-                    x: optionsButton.mirrored ? optionsButton.width - width : 0
-                    y: optionsButton.height
-                    implicitWidth: 216
-                    margins: 4
-                    padding: 4
-                    background: LedgerFrame { colors: view.colors }
-                    MenuItem {
-                        objectName: "editMonthlyPlan"
-                        text: qsTr("Edit plan")
-                        implicitHeight: 32
-                        enabled: !!view.model.canEdit
-                        Accessible.description: enabled ? "" : qsTr("Revise this plan to make changes.")
-                        onTriggered: view.editRequested("funds", "", "")
+    GridLayout {
+        visible: view.cards.length > 0
+        Layout.fillWidth: true
+        columns: view.width >= 900 ? 3 : view.width >= 480 ? 2 : 1
+        columnSpacing: 10
+        rowSpacing: 8
+
+        Repeater {
+            model: view.cards
+            delegate: Button {
+                id: planCard
+                required property var modelData
+                readonly property bool selected: modelData.id === view.selectedPlanId
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
+                objectName: "planCard_" + modelData.id
+                padding: 12
+                text: modelData.name
+                Accessible.description: selected ? qsTr("Selected plan") : ""
+                onClicked: workspace.selectPlan(modelData.id)
+
+                background: Frame {
+                    emphasized: planCard.selected || planCard.activeFocus
+                    color: planCard.hovered || planCard.selected ? view.colors.hover : view.colors.canvas
+                }
+                contentItem: ColumnLayout {
+                    spacing: 5
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Mono {
+                            Layout.fillWidth: true
+                            text: planCard.modelData.name
+                            color: planCard.selected ? view.colors.accent : view.colors.ink
+                            font.bold: true
+                            elide: Text.ElideRight
+                            ToolTip.visible: truncated && planCard.hovered
+                            ToolTip.text: text
+                        }
+                        Mono {
+                            text: planCard.modelData.status === "Draft" ? qsTr("○ draft") : qsTr("✓ finalized")
+                            color: planCard.modelData.status === "Draft" ? view.colors.caution : view.colors.positive
+                            font.pixelSize: 12
+                        }
                     }
-                    MenuItem {
-                        objectName: "deleteMonthlyPlan"
-                        text: qsTr("Delete plan")
-                        implicitHeight: 32
-                        enabled: !!view.model.canEdit && !view.model.planInUse
-                        Accessible.description: enabled ? "" : view.model.canEdit
-                            ? qsTr("Unlink recorded payments and contributions first.")
-                            : qsTr("Revise this plan to make changes.")
-                        onTriggered: view.operationRequested({ name: "deletePlan" })
-                    }
-                    MenuItem {
-                        text: qsTr("Generate recurring")
-                        implicitHeight: 32
-                        enabled: !!view.model.canEdit
-                        onTriggered: view.mutationRequested("planGenerate", { month: workspace.month })
-                    }
-                    MenuItem {
-                        text: view.showDetails ? qsTr("Hide plan details") : qsTr("Show plan details")
-                        implicitHeight: 32
-                        onTriggered: view.showDetails = !view.showDetails
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Repeater {
+                            model: [
+                                { label: qsTr("Expenses"), value: planCard.modelData.planned, tone: view.colors.ink },
+                                { label: qsTr("projected balance"), value: planCard.modelData.balance,
+                                  tone: planCard.modelData.negative ? view.colors.negative : view.colors.positive }
+                            ]
+                            delegate: ColumnLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.minimumWidth: 0
+                                spacing: 2
+                                Mono {
+                                    Layout.fillWidth: true
+                                    text: modelData.label
+                                    elide: Text.ElideRight
+                                    color: view.colors.muted
+                                    font.pixelSize: 11
+                                }
+                                Mono {
+                                    Layout.fillWidth: true
+                                    text: modelData.value
+                                    color: modelData.tone
+                                    font.pixelSize: 13
+                                    minimumPixelSize: 10
+                                    fontSizeMode: Text.HorizontalFit
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
+    Flow {
+        visible: view.cards.length > 0
+        Layout.fillWidth: true
+        spacing: 8
+        PlanButton {
+            visible: !!view.model.hasPlan
+            enabled: !!view.model.canEdit
+            objectName: "addPlanExpense"
+            text: qsTr("+ Add expense")
+            onClicked: view.editRequested("item", "", "Fixed")
+        }
+        PlanButton {
+            visible: !!view.model.hasPlan
+            text: view.model.canEdit ? qsTr("Finalize plan") : qsTr("Revise plan")
+            onClicked: view.mutationRequested("planStatus", { month: workspace.month, planId: view.selectedPlanId, status: view.model.canEdit ? "Finalized" : "Draft" })
+        }
+        PlanButton {
+            id: optionsButton
+            objectName: "monthlyPlanOptions"
+            visible: !!view.model.hasPlan
+            text: "⋯"
+            Accessible.name: qsTr("Plan options")
+            ToolTip.visible: hovered && !optionsMenu.opened
+            ToolTip.text: qsTr("Plan options")
+            onClicked: optionsMenu.open()
+            Menu {
+                id: optionsMenu
+                objectName: "monthlyPlanMenu"
+                x: optionsButton.mirrored ? optionsButton.width - width : 0
+                y: optionsButton.height
+                implicitWidth: 216
+                margins: 4
+                padding: 4
+                background: LedgerFrame { colors: view.colors }
+                MenuItem {
+                    objectName: "editMonthlyPlan"
+                    text: qsTr("Edit plan")
+                    implicitHeight: 32
+                    enabled: !!view.model.canEdit
+                    Accessible.description: enabled ? "" : qsTr("Revise this plan to make changes.")
+                    onTriggered: view.editRequested("funds", "", "")
+                }
+                MenuItem {
+                    objectName: "deleteMonthlyPlan"
+                    text: qsTr("Delete plan")
+                    implicitHeight: 32
+                    enabled: !!view.model.canEdit && !view.model.planInUse
+                    Accessible.description: enabled ? "" : view.model.canEdit
+                        ? qsTr("Unlink recorded payments and contributions first.")
+                        : qsTr("Revise this plan to make changes.")
+                    onTriggered: view.operationRequested({ name: "deletePlan", planId: view.selectedPlanId })
+                }
+                MenuItem {
+                    text: qsTr("Generate recurring")
+                    implicitHeight: 32
+                    enabled: !!view.model.canEdit
+                    onTriggered: view.mutationRequested("planGenerate", { month: workspace.month, planId: view.selectedPlanId })
+                }
+                MenuItem {
+                    text: view.showDetails ? qsTr("Hide plan details") : qsTr("Show plan details")
+                    implicitHeight: 32
+                    onTriggered: view.showDetails = !view.showDetails
+                }
+            }
+        }
+    }
     Mono {
         visible: !view.model.hasPlan && workspace.ready
         Layout.fillWidth: true
@@ -367,7 +442,7 @@ ColumnLayout {
                                     const value = pending
                                     pending = ""
                                     if (!readOnly && value.length > 0 && value !== expense.modelData.inline)
-                                        view.mutationRequested("planInline", { month: workspace.month, id: expense.modelData.id, expected: value })
+                                        view.mutationRequested("planInline", { month: workspace.month, planId: expense.modelData.planId, id: expense.modelData.id, expected: value })
                                 }
                                 onActiveFocusChanged: if (activeFocus) view.activeSection = section.modelData.kind
                             }
@@ -400,7 +475,7 @@ ColumnLayout {
                             readonly property var actions: view.model.canEdit
                                 ? [{ label: qsTr("Edit"), name: "item", id: expense.modelData.id, value: section.modelData.kind },
                                    { label: qsTr("Delete"), name: "deleteCommitment", id: expense.modelData.id,
-                                     value: expense.modelData.name, disabledReason: expense.modelData.inUse
+                                     value: expense.modelData.name, planId: expense.modelData.planId, disabledReason: expense.modelData.inUse
                                          ? qsTr("Unlink recorded payments and contributions first.") : "" }].concat(expense.modelData.actions)
                                 : expense.modelData.actions
                             objectName: "rowOptions_" + expense.modelData.id
@@ -452,9 +527,12 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         font.pixelSize: 13
         color: view.colors.muted
-        text: qsTr("Unplanned this month: %1. Projected = %2 current + %3 income due − %4 to pay.")
-            .arg(view.summary.unplanned || "0").arg(view.summary.current || "0")
-            .arg(view.summary.pendingIncome || "0").arg(view.summary.due || "0")
+        text: view.cards.length > 1
+            ? qsTr("Plan balance = %1 assigned funds − %2 paid − %3 to pay.")
+                .arg(view.summary.available || "0").arg(view.summary.paid || "0").arg(view.summary.due || "0")
+            : qsTr("Unplanned this month: %1. Projected = %2 current + %3 income due − %4 to pay.")
+                .arg(view.summary.unplanned || "0").arg(view.summary.current || "0")
+                .arg(view.summary.pendingIncome || "0").arg(view.summary.due || "0")
     }
 
     FinanceCards {

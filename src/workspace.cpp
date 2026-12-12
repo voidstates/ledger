@@ -102,11 +102,12 @@ bool Workspace::reload() {
 }
 
 void Workspace::refresh() {
-    const auto result = call("workspaceView", {m_state, js(m_month)});
+    const auto result = call("workspaceView", {m_state, js(m_month), js(m_planId)});
     if (result.isError()) {
         fail(result.toString() + " (" + result.property("lineNumber").toString() + ")");
         return;
     }
+    m_planId = result.property("activePlanId").toString();
     m_view = result.toVariant().toMap();
     emit changed();
 }
@@ -122,7 +123,17 @@ void Workspace::shiftMonth(int step) {
     selectMonth(call("shiftMonth", {js(m_month), js(step)}).toString());
 }
 
-bool Workspace::save(const QJSValue &next, bool track) {
+void Workspace::selectPlan(const QString &planId) {
+    if (m_planId == planId)
+        return;
+    const auto plan = call("planFor", {m_state, js(m_month), js(planId)});
+    if (plan.isObject() && !planId.isEmpty()) {
+        m_planId = planId;
+        refresh();
+    }
+}
+
+bool Workspace::save(const QJSValue &next, bool track, const QString &selectedPlan) {
     const auto checked = call("validateWorkspace", {next});
     if (checked.isError())
         return fail(checked.property("message").toString());
@@ -159,6 +170,8 @@ bool Workspace::save(const QJSValue &next, bool track) {
     }
     m_saved = bytes;
     m_state = next;
+    if (!selectedPlan.isEmpty())
+        m_planId = selectedPlan;
     m_error.clear();
     refresh();
     return true;
@@ -205,11 +218,16 @@ bool Workspace::perform(const QString &action, const QVariantMap &values) {
         emit changed();
         return true;
     }
-    return save(next);
+    QString selectedPlan;
+    if (action == "planCreate" && values.value("month").toString() == m_month) {
+        const auto plans = next.property("plans");
+        selectedPlan = plans.property(plans.property("length").toUInt() - 1).property("id").toString();
+    }
+    return save(next, true, selectedPlan);
 }
 
 QVariantMap Workspace::form(const QString &kind, const QString &record, const QString &preset) {
-    return call("editor", {m_state, js(m_month), js(kind), js(record), js(preset)}).toVariant().toMap();
+    return call("editor", {m_state, js(m_month), js(kind), js(record), js(preset), js(m_planId)}).toVariant().toMap();
 }
 
 QVariantMap Workspace::report(const QString &kind, const QString &from, const QString &to,

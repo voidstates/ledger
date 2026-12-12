@@ -262,14 +262,18 @@ ApplicationWindow {
             return
         case "deleteCommitment": {
             const month = workspace.month
+            const planId = op.planId
             confirmAction(qsTr("Delete %1?").arg(value), qsTr("This removes the expense from the monthly plan."),
-                () => execute("deletePlanItem", { month: month, id: id }))
+                () => execute("deletePlanItem", { month: month, planId: planId, id: id }))
             return
         }
         case "deletePlan": {
             const month = workspace.month
-            confirmAction(qsTr("Delete this monthly plan?"), qsTr("This removes the forecast and planned expenses for %1.").arg(model.monthLabel),
-                () => execute("deletePlan", { month: month }))
+            const planId = op.planId
+            const plan = (model.planCards || []).find(card => card.id === planId)
+            if (plan)
+                confirmAction(qsTr("Delete %1?").arg(plan.name), qsTr("This removes the forecast and planned expenses for this plan."),
+                    () => execute("deletePlan", { month: month, planId: planId }))
             return
         }
         case "moveItem":
@@ -1130,8 +1134,9 @@ ApplicationWindow {
     WindowDialog {
         id: editDialog
         objectName: "financeEditor"
-        width: Math.min(["category", "tag"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
-        height: Math.min(win.editorData.action === "tag" ? 230 : win.editorData.action === "category" ? 405 : 695, win.height - 85)
+        width: Math.min(["category", "tag", "planCreate"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
+        height: Math.min(win.editorData.action === "tag" ? 230 : win.editorData.action === "planCreate" ? 300
+                       : win.editorData.action === "category" ? 405 : 695, win.height - 85)
         title: win.editorData.action === "tag" ? (win.fieldValues.previous ? qsTr("Edit tag") : qsTr("Add tag")) : win.editorData.title || ""
         closePolicy: Popup.NoAutoClose
         onOpened: {
@@ -1164,7 +1169,7 @@ ApplicationWindow {
                 clip: true
                 GridLayout {
                     width: editorScroll.availableWidth
-                    columns: 2
+                    columns: win.editorData.action === "planCreate" ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 9
                     Repeater {
