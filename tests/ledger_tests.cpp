@@ -487,6 +487,29 @@ private slots:
             const auto center = control->mapToScene({control->width() / 2, control->height() / 2});
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
         };
+        const auto clickNamed = [&](const QString &name) {
+            auto *button = item(window->contentItem(), name);
+            QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(name));
+            click(button);
+        };
+        const auto clickMenu = [&](const QString &buttonName, const QString &menuName, const QString &actionName) {
+            auto *button = item(window->contentItem(), buttonName);
+            QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(buttonName));
+            auto *menu = button->findChild<QObject *>(menuName);
+            QVERIFY2(menu, qPrintable(menuName));
+            QVERIFY(!menu->property("opened").toBool());
+            click(button);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            auto *option = item(window->contentItem(), actionName);
+            QVERIFY2(option && option->isVisible() && option->isEnabled() && option->width() > 0, qPrintable(actionName));
+            click(option);
+        };
+        const auto clickRowMenu = [&](const QString &record, const QString &action) {
+            clickMenu("rowOptions_" + record, "rowMenu_" + record, "menuAction_" + action);
+        };
+        const auto clickPlanMenu = [&](const QString &action) {
+            clickMenu("monthlyPlanOptions", "monthlyPlanMenu", action);
+        };
         click(item(window->contentItem(), "nav_categories"));
         auto *addCategory = item(window->contentItem(), "addCategoryButton");
         QVERIFY(addCategory);
@@ -518,9 +541,7 @@ private slots:
         search->forceActiveFocus();
         for (const char c : QByteArray("qa category"))
             QTest::keyClick(window, c);
-        auto *editCategory = item(window->contentItem(), "categoryEdit_" + categoryId);
-        QVERIFY(editCategory);
-        click(editCategory);
+        clickRowMenu(categoryId, "category");
         QTRY_VERIFY(editor->property("opened").toBool());
         nameField = item(window->contentItem(), "financeField_name");
         QVERIFY(nameField);
@@ -535,18 +556,12 @@ private slots:
         QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
         QTRY_VERIFY(!editor->property("visible").toBool());
         QCOMPARE(category().value("name").toString(), QStringLiteral("qa category renamed"));
-        auto *archiveCategory = item(window->contentItem(), "categoryArchive_" + categoryId);
-        QVERIFY(archiveCategory);
-        click(archiveCategory);
+        clickRowMenu(categoryId, "categoryArchive");
         QVERIFY(category().value("archived").toBool());
-        archiveCategory = item(window->contentItem(), "categoryArchive_" + categoryId);
-        QVERIFY(archiveCategory);
-        click(archiveCategory);
+        clickRowMenu(categoryId, "categoryArchive");
         QVERIFY(!category().value("archived").toBool());
 
-        auto *deleteCategory = item(window->contentItem(), "categoryDelete_" + categoryId);
-        QVERIFY(deleteCategory && deleteCategory->isEnabled());
-        click(deleteCategory);
+        clickRowMenu(categoryId, "deleteTableRecord");
         auto *confirmation = window->findChild<QObject *>("financeConfirmation");
         QVERIFY(confirmation);
         QTRY_VERIFY(confirmation->property("opened").toBool());
@@ -600,11 +615,6 @@ private slots:
         QVERIFY(addedBudget != budgets.cend());
         QCOMPARE(addedBudget->toMap().value("limit").toLongLong(), 123456);
 
-        const auto clickNamed = [&](const QString &name) {
-            auto *button = item(window->contentItem(), name);
-            QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(name));
-            click(button);
-        };
         const auto changeName = [&](const QByteArray &name) {
             auto *field = item(window->contentItem(), "financeField_name");
             QVERIFY(field && field->isVisible());
@@ -628,10 +638,10 @@ private slots:
         clickNamed("addTagButton");
         QTRY_VERIFY(editor->property("opened").toBool());
         changeName("qa tag");
-        clickNamed("tagEdit_qa tag");
+        clickRowMenu("qa tag", "tag");
         QTRY_VERIFY(editor->property("opened").toBool());
         changeName("qa edited tag");
-        clickNamed("tagDelete_qa edited tag");
+        clickRowMenu("qa edited tag", "deleteTableRecord");
         confirmRemoval();
         QVERIFY(!ledger.view().value("tagChoices").toList().contains("qa edited tag"));
 
@@ -641,27 +651,27 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!editor->property("visible").toBool());
         const auto firstTransaction = ledger.view().value("transactions").toMap().value("rows").toList().first().toMap().value("id").toString();
-        clickNamed("transactionEdit_" + firstTransaction);
+        clickRowMenu(firstTransaction, "transaction");
         QTRY_VERIFY(editor->property("opened").toBool());
         changeName("qa edited transaction");
-        clickNamed("transactionDelete_" + firstTransaction);
+        clickRowMenu(firstTransaction, "deleteTableRecord");
         confirmRemoval();
-        QVERIFY(!item(window->contentItem(), "transactionEdit_" + firstTransaction));
+        QVERIFY(!item(window->contentItem(), "rowOptions_" + firstTransaction));
 
         clickNamed("nav_accounts");
         clickNamed("groupAction_account");
         QTRY_VERIFY(editor->property("opened").toBool());
         changeName("qa account");
         const auto createdAccount = ledger.snapshot().toMap().value("accounts").toList().last().toMap().value("id").toString();
-        clickNamed("accountEdit_" + createdAccount);
+        clickRowMenu(createdAccount, "account");
         QTRY_VERIFY(editor->property("opened").toBool());
         changeName("qa edited account");
-        clickNamed("accountDelete_" + createdAccount);
+        clickRowMenu(createdAccount, "deleteTableRecord");
         confirmRemoval();
-        QVERIFY(!item(window->contentItem(), "accountEdit_" + createdAccount));
+        QVERIFY(!item(window->contentItem(), "rowOptions_" + createdAccount));
 
         clickNamed("nav_planning");
-        clickNamed("editMonthlyPlan");
+        clickPlanMenu("editMonthlyPlan");
         QTRY_VERIFY(editor->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!editor->property("visible").toBool());
@@ -687,15 +697,15 @@ private slots:
             return QVariantMap{};
         };
         const auto commitment = selectedPlan().value("items").toList().first().toMap().value("id").toString();
-        clickNamed("commitmentEdit_" + commitment);
+        clickRowMenu(commitment, "item");
         QTRY_VERIFY(editor->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!editor->property("visible").toBool());
         const auto before = selectedPlan().value("items").toList().size();
-        clickNamed("commitmentDelete_" + commitment);
+        clickRowMenu(commitment, "deleteCommitment");
         confirmRemoval();
         QCOMPARE(selectedPlan().value("items").toList().size(), before - 1);
-        clickNamed("deleteMonthlyPlan");
+        clickPlanMenu("deleteMonthlyPlan");
         confirmRemoval();
         QVERIFY(!ledger.view().value("hasPlan").toBool());
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));

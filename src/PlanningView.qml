@@ -58,12 +58,6 @@ ColumnLayout {
         textFormat: Text.PlainText
     }
 
-    TextMetrics {
-        id: expenseButtonWidth
-        font.family: view.colors.family
-        font.pixelSize: 14
-        text: qsTr("Edit") + qsTr("Delete")
-    }
     component PlanButton: LedgerButton {
         colors: view.colors
     }
@@ -152,44 +146,50 @@ ColumnLayout {
                 onClicked: view.mutationRequested("planStatus", { month: workspace.month, status: view.model.canEdit ? "Finalized" : "Draft" })
             }
             PlanButton {
-                objectName: "editMonthlyPlan"
-                visible: !!view.model.hasPlan
-                enabled: !!view.model.canEdit
-                text: qsTr("Edit plan")
-                onClicked: view.editRequested("funds", "", "")
-            }
-            Item {
-                visible: !!view.model.hasPlan
-                width: deletePlanButton.implicitWidth
-                height: deletePlanButton.implicitHeight
-                PlanButton {
-                    id: deletePlanButton
-                    anchors.fill: parent
-                    objectName: "deleteMonthlyPlan"
-                    enabled: !!view.model.canEdit && !view.model.planInUse
-                    text: qsTr("Delete plan")
-                    onClicked: view.operationRequested({ name: "deletePlan" })
-                }
-                HoverHandler { id: planDeleteHover }
-                ToolTip.visible: planDeleteHover.hovered && !deletePlanButton.enabled
-                ToolTip.text: view.model.canEdit ? qsTr("Unlink recorded payments and contributions first.")
-                                                 : qsTr("Revise this plan to make changes.")
-            }
-            PlanButton {
                 id: optionsButton
+                objectName: "monthlyPlanOptions"
                 visible: !!view.model.hasPlan
-                text: qsTr("Plan options")
+                text: "⋯"
+                Accessible.name: qsTr("Plan options")
+                ToolTip.visible: hovered && !optionsMenu.opened
+                ToolTip.text: qsTr("Plan options")
                 onClicked: optionsMenu.open()
                 Menu {
                     id: optionsMenu
+                    objectName: "monthlyPlanMenu"
+                    x: optionsButton.mirrored ? optionsButton.width - width : 0
                     y: optionsButton.height
+                    implicitWidth: 216
+                    margins: 4
+                    padding: 4
+                    background: LedgerFrame { colors: view.colors }
+                    MenuItem {
+                        objectName: "editMonthlyPlan"
+                        text: qsTr("Edit plan")
+                        implicitHeight: 32
+                        enabled: !!view.model.canEdit
+                        Accessible.description: enabled ? "" : qsTr("Revise this plan to make changes.")
+                        onTriggered: view.editRequested("funds", "", "")
+                    }
+                    MenuItem {
+                        objectName: "deleteMonthlyPlan"
+                        text: qsTr("Delete plan")
+                        implicitHeight: 32
+                        enabled: !!view.model.canEdit && !view.model.planInUse
+                        Accessible.description: enabled ? "" : view.model.canEdit
+                            ? qsTr("Unlink recorded payments and contributions first.")
+                            : qsTr("Revise this plan to make changes.")
+                        onTriggered: view.operationRequested({ name: "deletePlan" })
+                    }
                     MenuItem {
                         text: qsTr("Generate recurring")
+                        implicitHeight: 32
                         enabled: !!view.model.canEdit
                         onTriggered: view.mutationRequested("planGenerate", { month: workspace.month })
                     }
                     MenuItem {
                         text: view.showDetails ? qsTr("Hide plan details") : qsTr("Show plan details")
+                        implicitHeight: 32
                         onTriggered: view.showDetails = !view.showDetails
                     }
                 }
@@ -296,13 +296,6 @@ ColumnLayout {
                             elide: Text.ElideRight
                         }
                     }
-                    Mono {
-                        visible: !!view.model.canEdit
-                        Layout.preferredWidth: expenseButtonWidth.advanceWidth + 42
-                        color: view.colors.muted
-                        text: qsTr("Actions")
-                        elide: Text.ElideRight
-                    }
                     Item { Layout.preferredWidth: 29 }
                 }
                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: view.colors.edge }
@@ -402,40 +395,19 @@ ColumnLayout {
                             ToolTip.text: text + " · " + qsTr("%1 remaining").arg(expense.modelData.remaining)
                             HoverHandler { id: statusHover }
                         }
-                        RowLayout {
-                            visible: !!view.model.canEdit
-                            Layout.preferredWidth: expenseButtonWidth.advanceWidth + 42
-                            spacing: 6
-                            PlanButton {
-                                objectName: "commitmentEdit_" + expense.modelData.id
-                                text: qsTr("Edit")
-                                Accessible.name: qsTr("Edit %1").arg(expense.modelData.name)
-                                onClicked: view.editRequested("item", expense.modelData.id, section.modelData.kind)
-                            }
-                            Item {
-                                Layout.preferredWidth: deleteExpenseButton.implicitWidth
-                                Layout.preferredHeight: deleteExpenseButton.implicitHeight
-                                PlanButton {
-                                    id: deleteExpenseButton
-                                    anchors.fill: parent
-                                    objectName: "commitmentDelete_" + expense.modelData.id
-                                    text: qsTr("Delete")
-                                    Accessible.name: qsTr("Delete %1").arg(expense.modelData.name)
-                                    enabled: !expense.modelData.inUse
-                                    onClicked: view.operationRequested({ name: "deleteCommitment", id: expense.modelData.id,
-                                                                         value: expense.modelData.name })
-                                }
-                                HoverHandler { id: expenseDeleteHover }
-                                ToolTip.visible: expenseDeleteHover.hovered && !deleteExpenseButton.enabled
-                                ToolTip.text: qsTr("Unlink recorded payments and contributions first.")
-                            }
-                        }
                         ToolButton {
                             id: rowActions
+                            readonly property var actions: view.model.canEdit
+                                ? [{ label: qsTr("Edit"), name: "item", id: expense.modelData.id, value: section.modelData.kind },
+                                   { label: qsTr("Delete"), name: "deleteCommitment", id: expense.modelData.id,
+                                     value: expense.modelData.name, disabledReason: expense.modelData.inUse
+                                         ? qsTr("Unlink recorded payments and contributions first.") : "" }].concat(expense.modelData.actions)
+                                : expense.modelData.actions
+                            objectName: "rowOptions_" + expense.modelData.id
                             Layout.preferredWidth: 29
                             Layout.preferredHeight: 28
                             text: "⋯"
-                            visible: expense.modelData.actions.length > 0
+                            visible: actions.length > 0
                             Accessible.name: qsTr("Actions for %1").arg(expense.modelData.name)
                             onClicked: {
                                 view.activeSection = section.modelData.kind
@@ -443,13 +415,23 @@ ColumnLayout {
                             }
                             Menu {
                                 id: menu
+                                objectName: "rowMenu_" + expense.modelData.id
+                                x: rowActions.mirrored ? 0 : rowActions.width - width
                                 y: rowActions.height
+                                implicitWidth: 216
+                                margins: 4
+                                padding: 4
                                 background: LedgerFrame { colors: view.colors }
                                 Instantiator {
-                                    model: expense.modelData.actions
+                                    model: rowActions.actions
                                     delegate: MenuItem {
                                         required property var modelData
+                                        objectName: "menuAction_" + modelData.name
                                         text: modelData.label
+                                        enabled: !modelData.disabledReason
+                                        Accessible.description: modelData.disabledReason || ""
+                                        implicitHeight: 32
+                                        font.family: view.colors.family
                                         onTriggered: view.operationRequested(modelData)
                                     }
                                     onObjectAdded: (index, item) => menu.insertItem(index, item)

@@ -253,6 +253,13 @@ ApplicationWindow {
             transactionSearch = value
             selectPage(2)
             return
+        case "deleteTableRecord":
+            deleteTableRecord(op.kind, op.record)
+            return
+        case "categoryArchive":
+            execute("categoryArchive", { id: id, archived: op.archived },
+                op.archived ? qsTr("Category archived.") : qsTr("Category restored."))
+            return
         case "deleteCommitment": {
             const month = workspace.month
             confirmAction(qsTr("Delete %1?").arg(value), qsTr("This removes the expense from the monthly plan."),
@@ -315,10 +322,25 @@ ApplicationWindow {
         const rows = group.rows.filter(row => row.cells.join(" ").toLocaleLowerCase().includes(query))
         return [Object.assign({}, group, { rows: rows })]
     }
-    function deleteCategory(record) {
-        confirmAction(qsTr("Delete %1?").arg(record.cells[0]), qsTr("This removes the category from Ledger."), () => {
-            execute("delete", { table: "categories", id: record.id }, qsTr("Category deleted."))
-        })
+    function recordMenu(kind, record) {
+        const other = record.actions || []
+        if (!kind)
+            return other
+        const items = [{ label: qsTr("Edit"), name: kind, id: record.id }]
+        let blocked = ""
+        if (kind === "category" && record.categoryStatus) {
+            const archived = !record.categoryStatus.archived
+            items.push({ label: archived ? qsTr("Archive") : qsTr("Restore"), name: "categoryArchive",
+                         id: record.id, archived: archived })
+            if (record.categoryStatus.inUse)
+                blocked = qsTr("Archive this category to keep its linked records.")
+        } else if (record.inUse) {
+            blocked = kind === "account" ? qsTr("Archive this account to keep its financial history.")
+                                         : qsTr("Remove the linked refunds first.")
+        }
+        items.splice(1, 0, { label: qsTr("Delete"), name: "deleteTableRecord", kind: kind,
+                             record: record, disabledReason: blocked })
+        return items.concat(other)
     }
     function deleteTableRecord(kind, record) {
         const title = qsTr("Delete %1?").arg(record.cells[0].split("\n")[0])
@@ -332,6 +354,10 @@ ApplicationWindow {
         case "account":
             confirmAction(title, qsTr("This removes the account from Ledger."),
                 () => execute("delete", { table: "accounts", id: record.id }))
+            break
+        case "category":
+            confirmAction(title, qsTr("This removes the category from Ledger."), () =>
+                execute("delete", { table: "categories", id: record.id }, qsTr("Category deleted.")))
             break
         case "tag":
             confirmAction(title, qsTr("This removes the tag from all transactions that use it."),
@@ -924,12 +950,10 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 group: modelData
                                 selectRows: win.page === "transactions" && index === 0
-                                readonly property bool categoryTable: win.page === "categories" && !win.showTags
-                                rowKind: win.page === "categories" && win.showTags ? "tag"
-                                       : index === 0 && win.page === "transactions" ? "transaction"
-                                       : index === 0 && win.page === "accounts" ? "account" : ""
-                                inlineActions: categoryTable ? categoryActions : rowKind ? manageRecordActions : null
-                                inlineActionsWidth: categoryTable ? categoryButtonsWidth.advanceWidth + 68 : recordButtonsWidth.advanceWidth + 44
+                                readonly property string recordKind: win.page === "categories" ? (win.showTags ? "tag" : "category")
+                                                                   : index === 0 && win.page === "transactions" ? "transaction"
+                                                                   : index === 0 && win.page === "accounts" ? "account" : ""
+                                menuActions: recordKind ? record => win.recordMenu(recordKind, record) : null
                                 selected: win.transactionSelection
                                 colors: appColors
                                 onOperated: operation => win.action(operation)
@@ -977,93 +1001,6 @@ ApplicationWindow {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    TextMetrics {
-        id: recordButtonsWidth
-        font.family: appColors.family
-        font.pixelSize: 14
-        text: qsTr("Edit") + qsTr("Delete")
-    }
-    Component {
-        id: manageRecordActions
-        RowLayout {
-            id: recordCommands
-            readonly property var record: recordData
-            readonly property string kind: recordKind
-            readonly property string name: record.cells[0].split("\n")[0]
-            spacing: 6
-            ActionButton {
-                objectName: recordCommands.kind + "Edit_" + recordCommands.record.id
-                text: qsTr("Edit")
-                Accessible.name: qsTr("Edit %1").arg(recordCommands.name)
-                onClicked: win.openEditor(recordCommands.kind, recordCommands.record.id, "")
-            }
-            Item {
-                Layout.preferredWidth: removeRecordButton.implicitWidth
-                Layout.preferredHeight: removeRecordButton.implicitHeight
-                ActionButton {
-                    id: removeRecordButton
-                    anchors.fill: parent
-                    objectName: recordCommands.kind + "Delete_" + recordCommands.record.id
-                    text: qsTr("Delete")
-                    Accessible.name: qsTr("Delete %1").arg(recordCommands.name)
-                    enabled: !recordCommands.record.inUse
-                    onClicked: win.deleteTableRecord(recordCommands.kind, recordCommands.record)
-                }
-                HoverHandler { id: blockedDelete }
-                ToolTip.visible: blockedDelete.hovered && !removeRecordButton.enabled
-                ToolTip.text: recordCommands.kind === "account" ? qsTr("Archive this account to keep its financial history.")
-                                                                : qsTr("Remove the linked refunds first.")
-            }
-        }
-    }
-
-    TextMetrics {
-        id: categoryButtonsWidth
-        font.family: appColors.family
-        font.pixelSize: 14
-        text: qsTr("Edit") + qsTr("Archive") + qsTr("Delete")
-    }
-    Component {
-        id: categoryActions
-        RowLayout {
-            id: commands
-            readonly property var record: recordData
-            spacing: 6
-
-            ActionButton {
-                objectName: "categoryEdit_" + commands.record.id
-                text: qsTr("Edit")
-                Accessible.name: qsTr("Edit %1").arg(commands.record.cells[0])
-                onClicked: win.openEditor("category", commands.record.id, "")
-            }
-            ActionButton {
-                objectName: "categoryArchive_" + commands.record.id
-                text: commands.record.categoryStatus.archived ? qsTr("Restore") : qsTr("Archive")
-                onClicked: {
-                    const archived = !commands.record.categoryStatus.archived
-                    win.execute("categoryArchive", { id: commands.record.id, archived: archived },
-                        archived ? qsTr("Category archived.") : qsTr("Category restored."))
-                }
-            }
-            Item {
-                Layout.fillWidth: true
-                Layout.preferredWidth: deleteButton.implicitWidth
-                Layout.preferredHeight: deleteButton.implicitHeight
-                ActionButton {
-                    id: deleteButton
-                    anchors.fill: parent
-                    objectName: "categoryDelete_" + commands.record.id
-                    text: qsTr("Delete")
-                    enabled: !commands.record.categoryStatus.inUse
-                    onClicked: win.deleteCategory(commands.record)
-                }
-                HoverHandler { id: deleteHover }
-                ToolTip.visible: deleteHover.hovered && !deleteButton.enabled
-                ToolTip.text: qsTr("Archive this category to keep its linked records.")
             }
         }
     }

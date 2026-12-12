@@ -7,11 +7,10 @@ LedgerFrame {
     id: card
     required property var group
     property bool selectRows: false
-    property string rowKind: ""
-    property Component inlineActions
-    property real inlineActionsWidth: 0
+    property var menuActions: null
     property real firstWeight: 2.4
-    readonly property bool hasRowActions: (group.rows || []).some(row => (row.actions || []).length > 0)
+    readonly property bool hasRowActions: (group.rows || []).length > 0
+        && (!!menuActions || group.rows.some(row => (row.actions || []).length > 0))
     property var selected: ({})
     signal operated(var operation)
     signal toggled(string key, bool enabled)
@@ -117,14 +116,6 @@ LedgerFrame {
                     HoverHandler { id: hover }
                 }
             }
-            Label {
-                visible: !!card.inlineActions
-                Layout.preferredWidth: card.inlineActionsWidth
-                text: qsTr("Actions")
-                color: card.colors.muted
-                font.family: card.colors.family
-                font.pixelSize: 12
-            }
             Item { visible: card.hasRowActions; Layout.preferredWidth: 38 }
         }
 
@@ -140,6 +131,7 @@ LedgerFrame {
             delegate: ColumnLayout {
                 id: record
                 required property var modelData
+                readonly property var actions: card.menuActions ? card.menuActions(modelData) : modelData.actions || []
                 Layout.fillWidth: true
                 spacing: 1
                 RowLayout {
@@ -185,18 +177,11 @@ LedgerFrame {
                             }
                         }
                     }
-                    Loader {
-                        visible: !!card.inlineActions
-                        active: visible
-                        Layout.preferredWidth: card.inlineActionsWidth
-                        sourceComponent: card.inlineActions
-                        property var recordData: record.modelData
-                        property string recordKind: card.rowKind
-                    }
                     ToolButton {
                         id: menuButton
+                        objectName: "rowOptions_" + record.modelData.id
                         visible: card.hasRowActions
-                        enabled: !!record.modelData.actions && record.modelData.actions.length > 0
+                        enabled: record.actions.length > 0
                         opacity: enabled ? 1 : 0
                         Layout.preferredWidth: 38
                         text: "⋯"
@@ -206,13 +191,22 @@ LedgerFrame {
                         onClicked: rowMenu.open()
                         Menu {
                             id: rowMenu
+                            objectName: "rowMenu_" + record.modelData.id
+                            x: menuButton.mirrored ? 0 : menuButton.width - width
                             y: menuButton.height
+                            implicitWidth: 216
+                            margins: 4
+                            padding: 4
                             background: LedgerFrame { colors: card.colors }
                             Instantiator {
-                                model: record.modelData.actions || []
+                                model: record.actions
                                 delegate: MenuItem {
                                     required property var modelData
+                                    objectName: "menuAction_" + modelData.name
                                     text: modelData.label
+                                    enabled: !modelData.disabledReason
+                                    Accessible.description: modelData.disabledReason || ""
+                                    implicitHeight: 32
                                     font.family: card.colors.family
                                     onTriggered: card.operated(modelData)
                                 }
