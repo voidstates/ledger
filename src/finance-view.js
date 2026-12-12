@@ -53,6 +53,11 @@ function validateWorkspace(s){
     chk(short(x.name,100)&&safeItem(x.principal)&&x.principal>0&&safeItem(x.interest)&&safeItem(x.installment));
     records(x.payments,5000).forEach(p=>chk(safeItem(p.principal)&&safeItem(p.interest)&&validDate(p.date)&&one(tx,p.transaction)));
   });
+  if(s.savedTags!==undefined){
+    const saved=arr(s.savedTags,60000);
+    chk(new Set(saved).size===saved.length);
+    saved.forEach(tag=>chk(short(tag,500)&&tag.trim()===tag&&!!tag&&!/[\r\n,]/.test(tag)));
+  }
   arr(s.history,300);
   return s;
 }
@@ -146,6 +151,7 @@ function planPresentation(s,m,p,summary) {
 }
 function plannedRows(s,p,m,result){
   if(!p)return [];
+  const linked=linkedPlanItems(s);
   return expenseTypes.map(type=>{
     const found=result.items.filter(x=>x.type===type);
     const rows=found.map((x,i)=>{
@@ -153,7 +159,7 @@ function plannedRows(s,p,m,result){
       const note=[categoryLabel(s,x.category),x.priority,x.paymentDate?'Last paid '+x.paymentDate:'',history?'Previous '+fmt(s,history.previous)+' · Avg '+fmt(s,history.average):''].filter(Boolean).join(' · ');
       const ops=[];
       if(p.status==='Draft'){
-        ops.push(action('Edit','item',x.id,type),action('Change amount','amount',x.id));
+        ops.push(action('Change amount','amount',x.id));
         if(i>0)ops.push(action('Earlier','moveItem',x.id,'-1'));
         if(i+1<found.length)ops.push(action('Later','moveItem',x.id,'1'));
       }
@@ -164,7 +170,7 @@ function plannedRows(s,p,m,result){
         id:x.id, name:x.name, due:x.due, expected:planNumber(s,x.expected),
         actual:planNumber(s,x.actual), remaining:planNumber(s,x.remaining),
         status:x.status, over:x.status==='Paid'&&x.variance>0?planNumber(s,x.variance):'',
-        detail:note, actions:ops, inline:p.status==='Draft'?rawFor(s,x.expected):''
+        detail:note, actions:ops, inUse:linked.has(x.id), inline:p.status==='Draft'?rawFor(s,x.expected):''
       };
     });
     return {kind:type,total:planNumber(s,result.groups[type].expected),rows};
@@ -174,7 +180,7 @@ function transactionGroup(s,rows,title='Transactions',ops=[]){
   return group(title,['Transaction','Date','Account','Category','Type','Amount','Planning'],rows.map(t=>row(t.id,
     [t.name+(t.tags.length?'\n'+t.tags.join(' · '):''),t.date+(t.time?' '+t.time:''),bankLabel(s,t.account)+(t.to?' → '+bankLabel(s,t.to):''),
     categoryLabel(s,t.category),t.type,fmt(s,t.amount,t.currency),t.plan||get(s.transactions,t.refundOf)?.plan?'Linked':['Expense','Refund'].includes(t.type)?'Unplanned':'—'],
-    [action('Edit','transaction',t.id),action('Schedule','scheduleTx',t.id)])),ops);
+    [action('Edit','transaction',t.id),...(['Income','Expense'].includes(t.type)?[action('Schedule','scheduleTx',t.id)]:[])])),ops);
 }
 function occurrenceGroups(s,bills){
   const filtered=s.rules.filter(r=>!bills||['Bill','Subscription'].includes(r.kind));
@@ -281,8 +287,8 @@ function workspaceView(s,m){
   });
   const goalGroup=group('Savings goals',['Goal','Saved','Target','Remaining','Monthly needed','Estimated completion','Status'],goals,[action('Add goal','goal')]);
   const accounts=group('Accounts and wallets',['Account','Type','Current balance','Opening balance','Reconciled','Status'],
-    s.accounts.map(a=>row(a.id,[a.name+'\n'+a.currency,a.type,fmt(s,accountBalance(s,a),a.currency),fmt(s,a.opening,a.currency),a.reconciled||'—',a.archived?'Archived':'Active'],
-    [action('Edit','account',a.id),action('History','accountHistory',a.id),action('Reconcile','reconcile',a.id),action('Adjust balance','adjust',a.id)])),[action('Add account','account'),action('Transfer money','transaction','','Transfer')]);
+    s.accounts.map(a=>Object.assign(row(a.id,[a.name+'\n'+a.currency,a.type,fmt(s,accountBalance(s,a),a.currency),fmt(s,a.opening,a.currency),a.reconciled||'—',a.archived?'Archived':'Active'],
+    [action('History','accountHistory',a.id),action('Reconcile','reconcile',a.id),action('Adjust balance','adjust',a.id)]),{inUse:accountInUse(s,a.id)})),[action('Add account','account'),action('Transfer money','transaction','','Transfer')]);
   const debts=group('Loans and debts',['Name','Direction','Original principal','Outstanding','Interest rate','Next due','Status'],s.loans.map(l=>row(l.id,[l.name+'\n'+l.type,l.direction,fmt(s,l.principal),fmt(s,outstanding(l)),l.interest/100+'%',l.next||'—',outstanding(l)===0?'Paid':'Open'],
     [action('Edit','loan',l.id),action('Repayment history','loanHistory',l.id),...(l.account?[action('Record repayment','repay',l.id)]:[]),...(l.next&&l.installment&&l.direction==='Owed by me'?[action('Schedule in planning','scheduleLoan',l.id)]:[])])),[action('Add loan','loan')]);
   const usedCategories=referencedCategories(s);
@@ -294,7 +300,14 @@ function workspaceView(s,m){
     data.categoryStatus={archived:c.archived,inUse:usedCategories.has(c.id)};
     return data;
   }));
-  const tagsList=[...new Set(s.transactions.flatMap(x=>x.tags))];
+  const tagsList=tagNames(s).sort((a,b)=>a.localeCompare(b));
+  const refundSources=new Set(s.transactions.map(t=>t.refundOf));
+  const planLinks=linkedPlanItems(s);
+  const transactionTable=transactionGroup(s,[...s.transactions].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)));
+  for(const record of transactionTable.rows){
+    record.actions=record.actions.filter(op=>op.name!=='transaction');
+    record.inUse=refundSources.has(record.id);
+  }
   const notes=[];
   if(s.settings.reminders){
     const today=dayFor(s), cutoff=addDays(today,s.settings.lead);
@@ -306,22 +319,22 @@ function workspaceView(s,m){
   }
   return {
     monthLabel:native.monthLabel(m,s.settings.locale),today:dayFor(s),demo:s.demo,currency:s.settings.currency,name:s.settings.name,
-    hasRecords:!!(s.accounts.length||s.transactions.length||s.plans.length||s.rules.length||s.goals.length||s.budgets.length||s.loans.length),
-    hasAccounts:!!s.accounts.length,hasPlan:!!p,previous:!!prev,planStatus:p?.status||'', canEdit:p?.status==='Draft',
+    hasRecords:!!(s.accounts.length||s.transactions.length||s.plans.length||s.rules.length||s.goals.length||s.budgets.length||s.loans.length||s.savedTags?.length),
+    hasAccounts:!!s.accounts.length,hasPlan:!!p,previous:!!prev,planStatus:p?.status||'', canEdit:p?.status==='Draft',planInUse:!!p&&p.items.some(item=>planLinks.has(item.id)),
     dashboard:[metric('Available balance',fmt(s,w.available)),metric('Monthly income',fmt(s,actual.income),'Actual receipts','positive'),
       metric('Monthly expenses',fmt(s,actual.expenses),'Net of refunds'),metric('Net savings',fmt(s,actual.net)),
       metric('Net worth',fmt(s,w.net)),metric('Anticipated expenses',fmt(s,summary.expected)),metric('Unpaid commitments',fmt(s,summary.commitments)),metric('Projected balance',fmt(s,summary.projected))],
     dashboardGroups:[spending,recent,transactionGroup(s,latest.slice(0,6),'Recent transactions'),goalGroup],
     comparisons,planGroups:plannedRows(s,p,m,summary), planPresentation:planPresentation(s,m,p,summary), planUpcoming:recent,
-    accounts:[accounts],balances,transactions:transactionGroup(s,[...s.transactions].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time))),
+    accounts:[accounts],balances,transactions:transactionTable,
     transactionFilters:s.transactions.map(t=>({id:t.id,category:t.category,account:t.account,to:t.to,type:t.type,date:t.date,converted:transactionBase(s,t),description:(t.description+' '+t.notes+' '+t.tags.join(' ')).toLowerCase(),plan:t.plan||get(s.transactions,t.refundOf)?.plan||''})),
     history:group('Transaction history',['Change','Record','Time'],s.history.filter(x=>/transaction|Csv|Scheduled/i.test(x.action)).slice(0,30).map(x=>row(x.id,[({transaction:'Saved transaction',deleteTransactions:'Deleted transactions',pasteCsv:'Imported CSV',postScheduled:'Posted scheduled transactions'})[x.action]||x.action,x.name||'—',x.at.slice(0,19).replace('T',' ')]))),
-    recurring:occurrenceGroups(s,false),bills:occurrenceGroups(s,true),goals:[goalGroup],loans:[debts],categories:[category,group('Transaction tags',['Tag'],tagsList.map((t,i)=>row(String(i),[t],[action('Find transactions','tagSearch','',t)])))],
+    recurring:occurrenceGroups(s,false),bills:occurrenceGroups(s,true),goals:[goalGroup],loans:[debts],categories:[category,group('Transaction tags',['Tag'],tagsList.map(t=>row(t,[t],[action('Find transactions','tagSearch','',t)])))],
     budgets:[group('Spending limits',['Category','Limit','Spent','Remaining','Rollover','Status'],budgetRows,[action('Add limit','budget')]),group('Budget history',['Month','Category','Limit','Spent','Remaining'],
       s.budgets.filter(b=>b.month!==m).sort((a,b)=>b.month.localeCompare(a.month)).slice(0,45).map(b=>row(b.id,[b.month,categoryLabel(s,b.category),fmt(s,b.limit),fmt(s,budgetMetrics(s,b).spent),fmt(s,budgetMetrics(s,b).remaining)],[action('Edit','budget',b.id)])))],
     notifications:group('Notifications',['Commitment','Date','Status','Amount'],notes.sort((a,b)=>a.cells[1].localeCompare(b.cells[1])).slice(0,40)),
     chart:reportView(s,m,'Cash flow','','','','').chart, reportKinds,
-    categoryChoices:categoryOptions(s,"","","Uncategorized",true), accountChoices:accountOptions(s), appearance:s.settings.theme||"system"
+    categoryChoices:categoryOptions(s,"","","Uncategorized",true), accountChoices:accountOptions(s), appearance:s.settings.theme||"system",tagChoices:tagsList
   };
 }
 const line = (label,key,value='',type='text',opts=[],visibility='',required=false) => ({label,key,value:value??'',type,options:opts,visibility,required});
@@ -383,7 +396,7 @@ function editor(s,m,kind,k,preset){
      pickField('Type','type',x.type,choices(accountTypes)),pickField('Currency','currency',x.currency,choices(currencies)),
      amountField(s,'Opening balance in account currency','opening',x.opening,x.currency),dateField('Opening date','opened',x.opened),
      line('Recorded exchange rate to '+c,'rate',x.rate===undefined?'1':String(x.rate/1000000),'amount'),
-     pickField('Color','color',x.color,colorsList),pickField('Icon','icon',x.icon,iconsList),checkField('Archive account','archived',x.archived)],remove('accounts',k));
+     pickField('Color','color',x.color,colorsList),pickField('Icon','icon',x.icon,iconsList),checkField('Archive account','archived',x.archived)],k&&accountInUse(s,k)?null:remove('accounts',k));
   }
   if(kind==='reconcile'){
     x=get(s.accounts,k);if(!x)return {};
@@ -406,7 +419,7 @@ function editor(s,m,kind,k,preset){
       dateField('Expected payment date','due',x.due),pickField('Payment account','account',x.account,accountOptions(s,x.account)),
       pickField('Priority','priority',x.priority,choices(priorities)),pickField('Savings goal','goal',x.goal,[option('','Choose a goal'),...s.goals.map(g=>option(g.id,g.name))],'type:Savings'),
       line('Reschedule to month (YYYY-MM)','target','','month',[],'type:One-time'),checkField('Cancel this commitment','cancelled',x.cancelled),line('Notes','notes',x.notes,'notes')],
-      k?{action:'deletePlanItem',data:{month:m,id:k}}:null,h?'Previous month '+fmt(s,h.previous)+' · Historical average '+fmt(s,h.average)+' · Suggested '+fmt(s,h.suggested):'');
+      k&&!linkedPlanItems(s).has(k)?{action:'deletePlanItem',data:{month:m,id:k}}:null,h?'Previous month '+fmt(s,h.previous)+' · Historical average '+fmt(s,h.average)+' · Suggested '+fmt(s,h.suggested):'');
   }
   if(kind==='rule'||kind==='scheduleTx'){
     const tx=get(s.transactions,k);
@@ -453,6 +466,11 @@ function editor(s,m,kind,k,preset){
       line('Annual interest rate (%)','interest',String((x.interest||0)/100),'amount'),dateField('Next repayment','next',x.next),
       amountField(s,'Scheduled repayment','installment',x.installment),pickField('Frequency','frequency',x.frequency,choices(frequencies)),
       pickField('Liability or receivable account','account',x.account,accountOptions(s,x.account)),line('Notes','notes',x.notes,'notes')],remove('loans',k));
+  }
+  if(kind==='tag'){
+    if(k&&!tagNames(s).includes(k))return {};
+    return editing(k?'Edit tag':'Add tag','tag',[hidden('previous',k),line('Name','name',k,'text',[],'',true)],
+      k?{action:'deleteTag',data:{name:k}}:null);
   }
   if(kind==='category'){
     x=get(s.categories,k)||{type:preset==='Income'?'Income':'Expense',color:options.colors[0],icon:'tag'};

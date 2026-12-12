@@ -348,6 +348,44 @@ private slots:
         QCOMPARE(ledger.snapshot().toMap().value("categories"), snapshot.value("categories"));
     }
 
+    void tagsAndPlansPreserveFinancialLinks() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("workspace.json");
+        const auto legacyPath = dir.filePath("ledger.json");
+        Workspace ledger(path, legacyPath);
+        QVERIFY2(ledger.perform("loadDemo"), qPrintable(ledger.error()));
+        const auto sample = ledger.snapshot().toMap();
+        const auto account = sample.value("accounts").toList().first().toMap().value("id");
+        const auto month = ledger.month();
+        QVERIFY(!ledger.perform("delete", {{"table", "accounts"}, {"id", account}}));
+        QVERIFY(!ledger.perform("deletePlan", {{"month", month}}));
+        QCOMPARE(ledger.snapshot().toMap(), sample);
+
+        QVERIFY2(ledger.perform("tag", {{"name", "Testing"}}), qPrintable(ledger.error()));
+        QVERIFY(!ledger.perform("tag", {{"name", "testing"}}));
+        QVERIFY2(ledger.perform("transaction", {{"type", "Expense"}, {"name", "Tagged test expense"},
+            {"account", account}, {"amount", "15"}, {"date", month + "-10"}, {"tags", "Testing, receipt"}}),
+            qPrintable(ledger.error()));
+        Workspace reopened(path, legacyPath);
+        QVERIFY(reopened.view().value("tagChoices").toList().contains("Testing"));
+        QVERIFY2(reopened.perform("tag", {{"previous", "Testing"}, {"name", "Verified"}}), qPrintable(reopened.error()));
+        const auto transaction = [&reopened] { return reopened.snapshot().toMap().value("transactions").toList().last().toMap(); };
+        QCOMPARE(transaction().value("tags").toList(), (QVariantList{"Verified", "receipt"}));
+        QVERIFY2(reopened.perform("deleteTag", {{"name", "Verified"}}), qPrintable(reopened.error()));
+        QCOMPARE(transaction().value("tags").toList(), QVariantList{"receipt"});
+        QCOMPARE(transaction().value("amount").toLongLong(), 1500);
+        QVERIFY(!reopened.view().value("tagChoices").toList().contains("Verified"));
+        QVERIFY2(reopened.undo(), qPrintable(reopened.error()));
+        QCOMPARE(transaction().value("tags").toList(), (QVariantList{"Verified", "receipt"}));
+
+        QVERIFY2(reopened.perform("planCreate", {{"month", "2099-01"}}), qPrintable(reopened.error()));
+        QVERIFY2(reopened.perform("planStatus", {{"month", "2099-01"}, {"status", "Finalized"}}), qPrintable(reopened.error()));
+        QVERIFY(!reopened.perform("deletePlan", {{"month", "2099-01"}}));
+        QVERIFY2(reopened.perform("planStatus", {{"month", "2099-01"}, {"status", "Draft"}}), qPrintable(reopened.error()));
+        QVERIFY2(reopened.perform("deletePlan", {{"month", "2099-01"}}), qPrintable(reopened.error()));
+        QCOMPARE(reopened.snapshot().toMap().value("plans"), sample.value("plans"));
+    }
+
     void localPreferencesAndTransactionValidation() {
         QTemporaryDir dir;
         const auto path = dir.filePath("workspace.json");
@@ -561,6 +599,105 @@ private slots:
         });
         QVERIFY(addedBudget != budgets.cend());
         QCOMPARE(addedBudget->toMap().value("limit").toLongLong(), 123456);
+
+        const auto clickNamed = [&](const QString &name) {
+            auto *button = item(window->contentItem(), name);
+            QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(name));
+            click(button);
+        };
+        const auto changeName = [&](const QByteArray &name) {
+            auto *field = item(window->contentItem(), "financeField_name");
+            QVERIFY(field && field->isVisible());
+            field->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+            for (const char c : name)
+                QTest::keyClick(window, c);
+            clickNamed("saveFinanceEditor");
+            QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
+            QTRY_VERIFY(!editor->property("visible").toBool());
+        };
+        const auto confirmRemoval = [&] {
+            QTRY_VERIFY(confirmation->property("opened").toBool());
+            clickNamed("confirmFinanceAction");
+            QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
+            QTRY_VERIFY(!confirmation->property("visible").toBool());
+        };
+
+        clickNamed("nav_categories");
+        clickNamed("showTagsButton");
+        clickNamed("addTagButton");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        changeName("qa tag");
+        clickNamed("tagEdit_qa tag");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        changeName("qa edited tag");
+        clickNamed("tagDelete_qa edited tag");
+        confirmRemoval();
+        QVERIFY(!ledger.view().value("tagChoices").toList().contains("qa edited tag"));
+
+        clickNamed("nav_transactions");
+        clickNamed("groupAction_transaction");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        const auto firstTransaction = ledger.view().value("transactions").toMap().value("rows").toList().first().toMap().value("id").toString();
+        clickNamed("transactionEdit_" + firstTransaction);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        changeName("qa edited transaction");
+        clickNamed("transactionDelete_" + firstTransaction);
+        confirmRemoval();
+        QVERIFY(!item(window->contentItem(), "transactionEdit_" + firstTransaction));
+
+        clickNamed("nav_accounts");
+        clickNamed("groupAction_account");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        changeName("qa account");
+        const auto createdAccount = ledger.snapshot().toMap().value("accounts").toList().last().toMap().value("id").toString();
+        clickNamed("accountEdit_" + createdAccount);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        changeName("qa edited account");
+        clickNamed("accountDelete_" + createdAccount);
+        confirmRemoval();
+        QVERIFY(!item(window->contentItem(), "accountEdit_" + createdAccount));
+
+        clickNamed("nav_planning");
+        clickNamed("editMonthlyPlan");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        ledger.selectMonth("2099-01");
+        auto *addPlan = item(window->contentItem(), "addMonthlyPlan");
+        QVERIFY(addPlan);
+        addPlan->parentItem()->ensurePolished();
+        clickNamed("addMonthlyPlan");
+        QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
+        QTRY_VERIFY(ledger.view().value("hasPlan").toBool());
+        auto *addExpense = item(window->contentItem(), "addPlanExpense");
+        QVERIFY(addExpense);
+        addExpense->parentItem()->ensurePolished();
+        clickNamed("addPlanExpense");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        const auto selectedPlan = [&ledger] {
+            const auto plans = ledger.snapshot().toMap().value("plans").toList();
+            for (const auto &plan : plans)
+                if (plan.toMap().value("month").toString() == ledger.month())
+                    return plan.toMap();
+            return QVariantMap{};
+        };
+        const auto commitment = selectedPlan().value("items").toList().first().toMap().value("id").toString();
+        clickNamed("commitmentEdit_" + commitment);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        const auto before = selectedPlan().value("items").toList().size();
+        clickNamed("commitmentDelete_" + commitment);
+        confirmRemoval();
+        QCOMPARE(selectedPlan().value("items").toList().size(), before - 1);
+        clickNamed("deleteMonthlyPlan");
+        confirmRemoval();
+        QVERIFY(!ledger.view().value("hasPlan").toBool());
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

@@ -52,6 +52,7 @@ ApplicationWindow {
     property string transactionSort: ""
     property int transactionLimit: 100
     property string categorySearch: ""
+    property bool showTags: false
     property string reportKind: "Cash flow"
     property string reportFrom: ""
     property string reportTo: ""
@@ -252,6 +253,18 @@ ApplicationWindow {
             transactionSearch = value
             selectPage(2)
             return
+        case "deleteCommitment": {
+            const month = workspace.month
+            confirmAction(qsTr("Delete %1?").arg(value), qsTr("This removes the expense from the monthly plan."),
+                () => execute("deletePlanItem", { month: month, id: id }))
+            return
+        }
+        case "deletePlan": {
+            const month = workspace.month
+            confirmAction(qsTr("Delete this monthly plan?"), qsTr("This removes the forecast and planned expenses for %1.").arg(model.monthLabel),
+                () => execute("deletePlan", { month: month }))
+            return
+        }
         case "moveItem":
             execute("planMove", { month: workspace.month, id: id, offset: value })
             return
@@ -287,24 +300,44 @@ ApplicationWindow {
             visibleRows.reverse()
         if (transactionSort === "Amount")
             visibleRows.sort((a,b) => descriptors.get(b.id).converted - descriptors.get(a.id).converted)
-        const ops = visibleRows.length > transactionLimit ? [{ label: qsTr("Show more"), name: "moreTransactions" }] : []
+        const ops = [{ label: qsTr("Add transaction"), name: "transaction" }]
+        if (visibleRows.length > transactionLimit)
+            ops.push({ label: qsTr("Show more"), name: "moreTransactions" })
         return Object.assign({}, model.transactions || {}, { rows: visibleRows.slice(0, transactionLimit), ops: ops })
     }
     function categoryGroups() {
-        const groups = model.categories || []
-        if (groups.length === 0)
-            return groups
+        const group = (model.categories || [])[showTags ? 1 : 0]
+        if (!group)
+            return []
         const query = categorySearch.trim().toLocaleLowerCase()
         if (!query)
-            return groups
-        const categoryTable = groups[0]
-        const matches = categoryTable.rows.filter(row => row.cells.join(" ").toLocaleLowerCase().includes(query))
-        return [Object.assign({}, categoryTable, { rows: matches })].concat(groups.slice(1))
+            return [group]
+        const rows = group.rows.filter(row => row.cells.join(" ").toLocaleLowerCase().includes(query))
+        return [Object.assign({}, group, { rows: rows })]
     }
     function deleteCategory(record) {
         confirmAction(qsTr("Delete %1?").arg(record.cells[0]), qsTr("This removes the category from Ledger."), () => {
             execute("delete", { table: "categories", id: record.id }, qsTr("Category deleted."))
         })
+    }
+    function deleteTableRecord(kind, record) {
+        const title = qsTr("Delete %1?").arg(record.cells[0].split("\n")[0])
+        switch (kind) {
+        case "transaction":
+            confirmAction(title, qsTr("The records will be removed from balances and reports."), () => {
+                if (execute("deleteTransactions", { ids: [record.id] }))
+                    selectRecord(record.id, false)
+            })
+            break
+        case "account":
+            confirmAction(title, qsTr("This removes the account from Ledger."),
+                () => execute("delete", { table: "accounts", id: record.id }))
+            break
+        case "tag":
+            confirmAction(title, qsTr("This removes the tag from all transactions that use it."),
+                () => execute("deleteTag", { name: record.id }))
+            break
+        }
     }
     function groups() {
         switch (page) {
@@ -863,15 +896,23 @@ ApplicationWindow {
                             LedgerInput {
                                 objectName: "categorySearch"
                                 Layout.fillWidth: true
-                                placeholderText: qsTr("Search categories")
+                                placeholderText: win.showTags ? qsTr("Search tags") : qsTr("Search categories")
                                 text: win.categorySearch
                                 onTextEdited: win.categorySearch = text
                             }
+                            ActionButton {
+                                objectName: "showTagsButton"
+                                text: win.showTags ? qsTr("Manage categories") : qsTr("Manage tags")
+                                onClicked: {
+                                    win.categorySearch = ""
+                                    win.showTags = !win.showTags
+                                }
+                            }
                             PrimaryButton {
-                                objectName: "addCategoryButton"
-                                text: qsTr("Add category")
+                                objectName: win.showTags ? "addTagButton" : "addCategoryButton"
+                                text: win.showTags ? qsTr("Add tag") : qsTr("Add category")
                                 enabled: workspace.ready
-                                onClicked: win.openEditor("category", "", "")
+                                onClicked: win.openEditor(win.showTags ? "tag" : "category", "", "")
                             }
                         }
 
@@ -883,8 +924,12 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 group: modelData
                                 selectRows: win.page === "transactions" && index === 0
-                                inlineActions: win.page === "categories" && index === 0 ? categoryActions : null
-                                inlineActionsWidth: categoryButtonsWidth.advanceWidth + 68
+                                readonly property bool categoryTable: win.page === "categories" && !win.showTags
+                                rowKind: win.page === "categories" && win.showTags ? "tag"
+                                       : index === 0 && win.page === "transactions" ? "transaction"
+                                       : index === 0 && win.page === "accounts" ? "account" : ""
+                                inlineActions: categoryTable ? categoryActions : rowKind ? manageRecordActions : null
+                                inlineActionsWidth: categoryTable ? categoryButtonsWidth.advanceWidth + 68 : recordButtonsWidth.advanceWidth + 44
                                 selected: win.transactionSelection
                                 colors: appColors
                                 onOperated: operation => win.action(operation)
@@ -932,6 +977,46 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    TextMetrics {
+        id: recordButtonsWidth
+        font.family: appColors.family
+        font.pixelSize: 14
+        text: qsTr("Edit") + qsTr("Delete")
+    }
+    Component {
+        id: manageRecordActions
+        RowLayout {
+            id: recordCommands
+            readonly property var record: recordData
+            readonly property string kind: recordKind
+            readonly property string name: record.cells[0].split("\n")[0]
+            spacing: 6
+            ActionButton {
+                objectName: recordCommands.kind + "Edit_" + recordCommands.record.id
+                text: qsTr("Edit")
+                Accessible.name: qsTr("Edit %1").arg(recordCommands.name)
+                onClicked: win.openEditor(recordCommands.kind, recordCommands.record.id, "")
+            }
+            Item {
+                Layout.preferredWidth: removeRecordButton.implicitWidth
+                Layout.preferredHeight: removeRecordButton.implicitHeight
+                ActionButton {
+                    id: removeRecordButton
+                    anchors.fill: parent
+                    objectName: recordCommands.kind + "Delete_" + recordCommands.record.id
+                    text: qsTr("Delete")
+                    Accessible.name: qsTr("Delete %1").arg(recordCommands.name)
+                    enabled: !recordCommands.record.inUse
+                    onClicked: win.deleteTableRecord(recordCommands.kind, recordCommands.record)
+                }
+                HoverHandler { id: blockedDelete }
+                ToolTip.visible: blockedDelete.hovered && !removeRecordButton.enabled
+                ToolTip.text: recordCommands.kind === "account" ? qsTr("Archive this account to keep its financial history.")
+                                                                : qsTr("Remove the linked refunds first.")
             }
         }
     }
@@ -1056,9 +1141,9 @@ ApplicationWindow {
     WindowDialog {
         id: editDialog
         objectName: "financeEditor"
-        width: Math.min(win.editorData.action === "category" ? 520 : 650, win.width - 36)
-        height: Math.min(win.editorData.action === "category" ? 405 : 695, win.height - 85)
-        title: win.editorData.title || ""
+        width: Math.min(["category", "tag"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
+        height: Math.min(win.editorData.action === "tag" ? 230 : win.editorData.action === "category" ? 405 : 695, win.height - 85)
+        title: win.editorData.action === "tag" ? (win.fieldValues.previous ? qsTr("Edit tag") : qsTr("Add tag")) : win.editorData.title || ""
         closePolicy: Popup.NoAutoClose
         onOpened: {
             const first = fieldRepeater.itemAt(win.editorData.fields.findIndex(field => win.isVisible(field)))
@@ -1155,6 +1240,24 @@ ApplicationWindow {
                                 valueRole: "value"
                                 currentIndex: Math.max(0, options.findIndex(choice => choice.value === String(win.fieldValues[field.modelData.key] ?? "")))
                                 onActivated: win.setField(field.modelData.key, currentValue)
+                            }
+                            LedgerSelect {
+                                id: savedTagsSelect
+                                visible: field.modelData.key === "tags" && (win.model.tagChoices || []).length > 0
+                                Layout.fillWidth: true
+                                model: [qsTr("Use a saved tag")].concat(win.model.tagChoices || [])
+                                currentIndex: 0
+                                onActivated: index => {
+                                    if (index > 0) {
+                                        const tag = currentText
+                                        const selected = String(win.fieldValues.tags ?? "").split(",").map(name => name.trim()).filter(Boolean)
+                                        if (selected.length >= 20 && !selected.includes(tag))
+                                            win.success(qsTr("A transaction can have up to 20 tags."))
+                                        else if (!selected.includes(tag))
+                                            win.setField("tags", selected.concat([tag]).join(", "))
+                                        currentIndex = 0
+                                    }
+                                }
                             }
                             CheckBox {
                                 visible: field.modelData.type === "check"

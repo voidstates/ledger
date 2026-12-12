@@ -65,7 +65,7 @@ const named = s => { const n=text(s,100); must(n,'Enter a name.'); return n; };
 const key = s => { const n=text(s,70); must(!n || /^[\w-]+$/.test(n),'Invalid record identifier.'); return n; };
 const entryId = (rows,v) => { const k=key(v); must(!k || get(rows,k),'This record no longer exists.'); return k || id(); };
 const upsert = (rows,item) => { const ix=rows.findIndex(x => x.id===item.id); if(ix<0) rows.push(item); else rows[ix]=item; return item; };
-const tags = v => [...new Set(text(v,500).split(',').map(x=>x.trim()).filter(Boolean))].slice(0,20);
+const tags = v => [...new Set(text(v,10200).split(',').map(x=>text(x,500)).filter(Boolean))].slice(0,20);
 const positive = (value,c) => { const n=amount(value,c); must(n>0,'Enter an amount above zero.'); return n; };
 const categories = {
   Expense:['Housing','Utilities','Food & Groceries','Transportation','Healthcare','Shopping','Entertainment','Education','Insurance','Subscriptions','Family','Travel','Personal Care','Loan Interest','Other Expenses'],
@@ -76,7 +76,7 @@ const iconNames = ['wallet','bank','cash','card','chart','target','tag','calenda
 function empty() {
   return {version:1,settings:{name:'',currency:'LKR',locale:'en-LK',theme:'system',timezone:'Asia/Colombo',start:1,reminders:true,lead:7},
     accounts:[],transactions:[],categories:Object.entries(categories).flatMap(([type,names])=>names.map((name,i)=>({id:id(),name,type,parent:'',color:colors[i%colors.length],icon:'tag',archived:false}))),
-    plans:[],rules:[],budgets:[],goals:[],loans:[],history:[],demo:false};
+    plans:[],rules:[],budgets:[],goals:[],loans:[],savedTags:[],history:[],demo:false};
 }
 function planFor(s,m) { return s.plans.find(p=>p.month===m); }
 const dayFor = s => native.today(s.settings.timezone);
@@ -325,9 +325,19 @@ function referencedCategories(s) {
   }
   return result;
 }
+function accountInUse(s,k){
+  return s.transactions.some(t=>t.account===k||t.to===k)||s.rules.some(r=>r.account===k)
+    ||s.goals.some(g=>g.account===k)||s.loans.some(l=>l.account===k)||s.plans.some(p=>p.items.some(x=>x.account===k));
+}
+function linkedPlanItems(s){
+  return new Set(s.transactions.map(t=>t.plan).concat(s.goals.flatMap(g=>g.contributions.map(c=>c.plan))));
+}
+function tagNames(s){
+  return [...new Set((s.savedTags||[]).concat(s.transactions.flatMap(t=>t.tags)))];
+}
 function removeRecord(s,table,k){
   must(get(s[table],k),'This record no longer exists.');
-  if(table==='accounts')must(!s.transactions.some(t=>t.account===k||t.to===k)&&!s.rules.some(r=>r.account===k)&&!s.goals.some(g=>g.account===k)&&!s.loans.some(l=>l.account===k)&&!s.plans.some(p=>p.items.some(x=>x.account===k)),'Archive this account to retain its financial history.');
+  if(table==='accounts')must(!accountInUse(s,k),'Archive this account to retain its financial history.');
   if(table==='categories')must(!referencedCategories(s).has(k),'Archive this category to retain its financial history.');
   if(table==='loans')must(!get(s.loans,k).payments.length,'Remove linked repayments before deleting this loan.');
   if(table==='goals')must(!s.plans.some(p=>p.items.some(x=>x.goal===k))&&!get(s.goals,k).contributions.length,'Archive this goal to retain its contribution and plan history.');
@@ -381,6 +391,23 @@ function apply(s, action, v={}) {
       const i=s.categories.findIndex(x=>x.id===v.id); must(i>=0,'Category not found.'); const j=i+whole(v.offset,-1,1,'position');
       if(j>=0&&j<s.categories.length) [s.categories[i],s.categories[j]]=[s.categories[j],s.categories[i]];break;
     }
+    case 'tag':{
+      const previous=String(v.previous||''), name=String(v.name||'').trim();
+      const existing=tagNames(s);
+      must(name&&name.length<=500&&!/[\r\n,]/.test(name),'Enter a tag of up to 500 characters without commas or line breaks.');
+      must(!previous||existing.includes(previous),'This tag no longer exists.');
+      if(name===previous) break;
+      must(!existing.some(tag=>tag!==previous&&tag.toLowerCase()===name.toLowerCase()),'A tag with this name already exists.');
+      s.savedTags=(s.savedTags||[]).filter(tag=>tag!==previous).concat([name]);
+      if(previous) for(const t of s.transactions) t.tags=t.tags.map(tag=>tag===previous?name:tag);
+      break;
+    }
+    case 'deleteTag':{
+      must(tagNames(s).includes(v.name),'This tag no longer exists.');
+      s.savedTags=(s.savedTags||[]).filter(tag=>tag!==v.name);
+      for(const t of s.transactions) t.tags=t.tags.filter(tag=>tag!==v.name);
+      break;
+    }
     case 'transaction': saveTransaction(s,v); break;
     case 'importTransactions':{
       must(Array.isArray(v.rows)&&v.rows.length<=1000,'Import up to 1,000 rows at a time.');
@@ -419,6 +446,14 @@ function apply(s, action, v={}) {
         }
       }
       generate(s,p);s.plans.push(p);break;
+    }
+    case 'deletePlan':{
+      const p=findPlan(s,v.month);
+      must(p.status==='Draft','Revise the finalized plan before deleting it.');
+      const linked=linkedPlanItems(s);
+      must(!p.items.some(item=>linked.has(item.id)),'Unlink recorded payments and contributions before deleting this plan.');
+      s.plans=s.plans.filter(plan=>plan!==p);
+      break;
     }
     case 'planUpdate':{
       const p=findPlan(s,v.month);
@@ -464,7 +499,7 @@ function apply(s, action, v={}) {
     }
     case 'deletePlanItem':{
       const p=findPlan(s,v.month);const x=get(p.items,v.id);must(x&&p.status==='Draft','Revise the plan before deleting an expense.');
-      must(!s.transactions.some(t=>t.plan===x.id)&&!s.goals.some(g=>g.contributions.some(c=>c.plan===x.id)),'Unlink the recorded payments first.');
+      must(!linkedPlanItems(s).has(x.id),'Unlink the recorded payments and contributions first.');
       if(x.occurrence)p.excluded.push(x.occurrence);p.items=p.items.filter(i=>i.id!==x.id);break;
     }
     case 'rule':{
@@ -530,7 +565,7 @@ function apply(s, action, v={}) {
       const table=pick(v.table,['accounts','categories','rules','budgets','goals','loans'],'record type');removeRecord(s,table,v.id);break;
     }
     case 'loadDemo':{
-      must(!['accounts','transactions','plans','rules','budgets','goals','loans'].some(k=>s[k].length),'Load sample data into an empty workspace.');
+      must(!s.savedTags?.length&&!['accounts','transactions','plans','rules','budgets','goals','loans'].some(k=>s[k].length),'Load sample data into an empty workspace.');
       const sample=demo(s.settings);Object.assign(s,sample);break;
     }
     case 'clearDemo':{

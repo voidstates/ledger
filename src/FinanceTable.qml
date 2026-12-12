@@ -7,6 +7,7 @@ LedgerFrame {
     id: card
     required property var group
     property bool selectRows: false
+    property string rowKind: ""
     property Component inlineActions
     property real inlineActionsWidth: 0
     property real firstWeight: 2.4
@@ -190,6 +191,7 @@ LedgerFrame {
                         Layout.preferredWidth: card.inlineActionsWidth
                         sourceComponent: card.inlineActions
                         property var recordData: record.modelData
+                        property string recordKind: card.rowKind
                     }
                     ToolButton {
                         id: menuButton

@@ -11,7 +11,6 @@ ColumnLayout {
     required property bool rightToLeft
     readonly property var summary: model.planPresentation || ({})
     readonly property bool wide: width >= 790
-    readonly property bool singleLineHeader: width >= 1140
     property bool showDetails: false
     property string activeSection: "Fixed"
     signal monthRequested()
@@ -59,6 +58,12 @@ ColumnLayout {
         textFormat: Text.PlainText
     }
 
+    TextMetrics {
+        id: expenseButtonWidth
+        font.family: view.colors.family
+        font.pixelSize: 14
+        text: qsTr("Edit") + qsTr("Delete")
+    }
     component PlanButton: LedgerButton {
         colors: view.colors
     }
@@ -68,7 +73,7 @@ ColumnLayout {
 
     GridLayout {
         Layout.fillWidth: true
-        columns: view.singleLineHeader ? 2 : 1
+        columns: 1
         rowSpacing: 9
         columnSpacing: 12
         RowLayout {
@@ -119,13 +124,13 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
-            Layout.fillWidth: !view.singleLineHeader
-            Layout.alignment: view.singleLineHeader ? Qt.AlignRight : Qt.AlignLeft
+        Flow {
+            Layout.fillWidth: true
             spacing: 8
             PlanButton {
                 visible: !!view.model.hasPlan
                 enabled: !!view.model.canEdit
+                objectName: "addPlanExpense"
                 text: qsTr("+ Add expense")
                 onClicked: view.editRequested("item", "", "Fixed")
             }
@@ -137,6 +142,7 @@ ColumnLayout {
             PlanButton {
                 visible: !view.model.hasPlan
                 enabled: workspace.ready
+                objectName: "addMonthlyPlan"
                 text: qsTr("Create monthly plan")
                 onClicked: view.mutationRequested("planCreate", { month: workspace.month })
             }
@@ -146,6 +152,30 @@ ColumnLayout {
                 onClicked: view.mutationRequested("planStatus", { month: workspace.month, status: view.model.canEdit ? "Finalized" : "Draft" })
             }
             PlanButton {
+                objectName: "editMonthlyPlan"
+                visible: !!view.model.hasPlan
+                enabled: !!view.model.canEdit
+                text: qsTr("Edit plan")
+                onClicked: view.editRequested("funds", "", "")
+            }
+            Item {
+                visible: !!view.model.hasPlan
+                width: deletePlanButton.implicitWidth
+                height: deletePlanButton.implicitHeight
+                PlanButton {
+                    id: deletePlanButton
+                    anchors.fill: parent
+                    objectName: "deleteMonthlyPlan"
+                    enabled: !!view.model.canEdit && !view.model.planInUse
+                    text: qsTr("Delete plan")
+                    onClicked: view.operationRequested({ name: "deletePlan" })
+                }
+                HoverHandler { id: planDeleteHover }
+                ToolTip.visible: planDeleteHover.hovered && !deletePlanButton.enabled
+                ToolTip.text: view.model.canEdit ? qsTr("Unlink recorded payments and contributions first.")
+                                                 : qsTr("Revise this plan to make changes.")
+            }
+            PlanButton {
                 id: optionsButton
                 visible: !!view.model.hasPlan
                 text: qsTr("Plan options")
@@ -153,11 +183,6 @@ ColumnLayout {
                 Menu {
                     id: optionsMenu
                     y: optionsButton.height
-                    MenuItem {
-                        text: qsTr("Expected funds")
-                        enabled: !!view.model.canEdit
-                        onTriggered: view.editRequested("funds", "", "")
-                    }
                     MenuItem {
                         text: qsTr("Generate recurring")
                         enabled: !!view.model.canEdit
@@ -169,7 +194,6 @@ ColumnLayout {
                     }
                 }
             }
-            Item { visible: !view.singleLineHeader; Layout.fillWidth: true }
         }
     }
 
@@ -272,6 +296,13 @@ ColumnLayout {
                             elide: Text.ElideRight
                         }
                     }
+                    Mono {
+                        visible: !!view.model.canEdit
+                        Layout.preferredWidth: expenseButtonWidth.advanceWidth + 42
+                        color: view.colors.muted
+                        text: qsTr("Actions")
+                        elide: Text.ElideRight
+                    }
                     Item { Layout.preferredWidth: 29 }
                 }
                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: view.colors.edge }
@@ -370,6 +401,34 @@ ColumnLayout {
                             ToolTip.visible: statusHover.hovered
                             ToolTip.text: text + " · " + qsTr("%1 remaining").arg(expense.modelData.remaining)
                             HoverHandler { id: statusHover }
+                        }
+                        RowLayout {
+                            visible: !!view.model.canEdit
+                            Layout.preferredWidth: expenseButtonWidth.advanceWidth + 42
+                            spacing: 6
+                            PlanButton {
+                                objectName: "commitmentEdit_" + expense.modelData.id
+                                text: qsTr("Edit")
+                                Accessible.name: qsTr("Edit %1").arg(expense.modelData.name)
+                                onClicked: view.editRequested("item", expense.modelData.id, section.modelData.kind)
+                            }
+                            Item {
+                                Layout.preferredWidth: deleteExpenseButton.implicitWidth
+                                Layout.preferredHeight: deleteExpenseButton.implicitHeight
+                                PlanButton {
+                                    id: deleteExpenseButton
+                                    anchors.fill: parent
+                                    objectName: "commitmentDelete_" + expense.modelData.id
+                                    text: qsTr("Delete")
+                                    Accessible.name: qsTr("Delete %1").arg(expense.modelData.name)
+                                    enabled: !expense.modelData.inUse
+                                    onClicked: view.operationRequested({ name: "deleteCommitment", id: expense.modelData.id,
+                                                                         value: expense.modelData.name })
+                                }
+                                HoverHandler { id: expenseDeleteHover }
+                                ToolTip.visible: expenseDeleteHover.hovered && !deleteExpenseButton.enabled
+                                ToolTip.text: qsTr("Unlink recorded payments and contributions first.")
+                            }
                         }
                         ToolButton {
                             id: rowActions

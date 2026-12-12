@@ -4,13 +4,13 @@
 
 Ledger is a native Qt Quick app for Omarchy. It stores financial records locally and opens from **Super+Space → Ledger**.
 
-- **Monthly Planning** forecasts fixed, variable, and one-time commitments. Set expected funds, generate recurring occurrences, edit expected amounts inline, track linked payments, and finalize or revise the plan.
+- **Monthly Planning** forecasts fixed, variable, and one-time commitments. Set expected funds, generate recurring occurrences, edit expected amounts inline, track linked payments, and finalize or revise the plan. Draft plans and their expenses have direct edit and delete controls. Unlink related records before deleting a plan or expense with recorded payments.
 
 ![Ledger Monthly Planning with sample expenses](share/planning.png)
 
-- **Transactions** and **Accounts & Wallets** track actual money movements, recorded exchange rates, refunds, transfers, and balances. Transfers and principal repayments stay outside expense totals.
+- **Transactions** and **Accounts & Wallets** track actual money movements, recorded exchange rates, refunds, transfers, and balances. Transfers and principal repayments stay outside expense totals. Use the table buttons to add, edit, and delete records. Archive accounts referenced by financial records.
 - **Recurring Expenses**, **Bills & Subscriptions**, **Budgets**, **Savings Goals**, and **Loans & Debts** each have their own pages. Budgets are independent of monthly plans. The reports page can export CSV.
-- **Categories & Tags** manages income and expense categories, subcategories, and tags. Edit or reorder categories, archive categories referenced by existing records, or delete unused categories. Use **Add category** inside transaction, budget, and planned expense forms to keep your work in progress.
+- **Categories & Tags** manages income and expense categories, subcategories, and tags. Edit or reorder categories, archive categories referenced by existing records, or delete unused categories. Use **Add category** inside transaction, budget, and planned expense forms to keep your work in progress. Select **Manage tags** to add, rename, or delete tags. Renaming or deleting a tag updates every transaction using it.
 - **Settings** provides appearance preferences, data import, backup, and restore. Use **Load sample data** in an empty workspace to explore. Clearing a sample workspace removes the sample records and changes made while exploring.
 
 ## Existing Ledger data
