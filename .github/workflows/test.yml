@@ -64,11 +64,14 @@ jobs:
 
       - name: Test
         run: |
-          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:QT_QPA_PLATFORM = 'windows'
           $env:QT_FORCE_STDERR_LOGGING = '1'
           $testLog = Join-Path $env:RUNNER_TEMP 'ledger-qt-tests.txt'
-          $test = Start-Process -FilePath build/Release/ledger_tests.exe -ArgumentList '-o', "$testLog,txt" -Wait -PassThru
+          $test = Start-Process -FilePath build/Release/ledger_tests.exe -ArgumentList '-o', "$testLog,txt" -PassThru
+          $finished = $test.WaitForExit(120000)
+          if (!$finished) { Stop-Process -Id $test.Id -Force }
           if (Test-Path $testLog) { Get-Content $testLog }
+          if (!$finished) { throw "Qt regression tests timed out." }
           exit $test.ExitCode
 
       - name: Package Ledger

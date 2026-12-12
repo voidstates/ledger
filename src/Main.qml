@@ -777,6 +777,7 @@ ApplicationWindow {
 
                 ScrollView {
                     id: scroller
+                    objectName: "financeScroller"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     contentWidth: availableWidth

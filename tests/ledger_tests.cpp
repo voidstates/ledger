@@ -669,6 +669,20 @@ private slots:
             QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(buttonName));
             auto *menu = button->findChild<QObject *>(menuName);
             QVERIFY2(menu, qPrintable(menuName));
+            auto *scroll = item(window->contentItem(), "financeScroller");
+            QVERIFY(scroll);
+            auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+            QVERIFY(flick);
+            const auto centerY = [&] {
+                return button->mapToItem(flick, {button->width() / 2, button->height() / 2}).y();
+            };
+            if (centerY() < 0 || centerY() >= flick->height()) {
+                const auto position = flick->property("contentY").toReal();
+                const auto start = flick->property("originY").toReal();
+                const auto maximum = start + std::max(0.0, flick->property("contentHeight").toReal() - flick->height());
+                flick->setProperty("contentY", std::clamp(position + centerY() - flick->height() / 2, start, maximum));
+                QTRY_VERIFY(centerY() >= 0 && centerY() < flick->height());
+            }
             QVERIFY(!menu->property("opened").toBool());
             click(button);
             QTRY_VERIFY(menu->property("opened").toBool());
