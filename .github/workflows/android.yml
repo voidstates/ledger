@@ -116,6 +116,7 @@ jobs:
           api-level: 35
           arch: x86_64
           emulator-boot-timeout: 180
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash tests/android-smoke.sh build/Ledger-Android-x86_64.apk
 
