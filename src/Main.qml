@@ -774,6 +774,8 @@ ApplicationWindow {
                         visible: win.phoneLayout
                         text: "☰"
                         Accessible.name: qsTr("Toggle sidebar")
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
                         onClicked: phonePages.open()
                         Menu {
                             id: phonePages
@@ -824,6 +826,8 @@ ApplicationWindow {
                         visible: win.phoneLayout
                         text: "⋯"
                         Accessible.name: qsTr("More actions")
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
                         onClicked: phoneMenu.open()
                         Menu {
                             id: phoneMenu
@@ -836,6 +840,7 @@ ApplicationWindow {
                     }
                     PrimaryButton {
                         text: qsTr("Add transaction")
+                        Layout.preferredHeight: win.phoneLayout ? 44 : implicitHeight
                         enabled: workspace.ready
                         onClicked: win.openEditor("transaction", "", "")
                     }
@@ -948,6 +953,7 @@ ApplicationWindow {
                         PlanningView {
                             id: planner
                             visible: win.planningPage
+                            Layout.minimumWidth: 0
                             Layout.fillWidth: true
                             model: visible ? win.model : ({})
                             colors: appColors

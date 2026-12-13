@@ -198,7 +198,7 @@
   "This removes the forecast and planned expenses for this plan.": "Dette fjerner prognosen og de planlagte udgifter for denne plan.",
   "This removes the tag from all transactions that use it.": "Dette fjerner tagget fra alle transaktioner, der bruger det.",
   "This transaction is no longer in the ledger.": "Posteringen findes ikke længere i regnskabet.",
-  "This workspace is stored on this computer under your user account.": "Dette arbejdsområde er gemt på denne computer under din brugerkonto.",
+  "This workspace is stored on this device.": "Dette arbejdsområde er gemt på denne enhed.",
   "To date": "Til dato",
   "Today": "I dag",
   "Toggle sidebar": "Vis eller skjul sidepanel",

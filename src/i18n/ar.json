@@ -198,7 +198,7 @@
   "This removes the forecast and planned expenses for this plan.": "يؤدي هذا إلى إزالة التوقعات والمصروفات المخططة من هذه الخطة.",
   "This removes the tag from all transactions that use it.": "يؤدي هذا إلى إزالة الوسم من جميع المعاملات التي تستخدمه.",
   "This transaction is no longer in the ledger.": "لم تعد هذه المعاملة موجودة في السجل.",
-  "This workspace is stored on this computer under your user account.": "تُخزَّن مساحة العمل هذه على هذا الكمبيوتر في حساب المستخدم الخاص بك.",
+  "This workspace is stored on this device.": "تُخزَّن مساحة العمل هذه على هذا الجهاز.",
   "To date": "إلى تاريخ",
   "Today": "اليوم",
   "Toggle sidebar": "تبديل الشريط الجانبي",

@@ -59,31 +59,28 @@ LedgerFrame {
         anchors.topMargin: 19
         spacing: 4
 
-        ColumnLayout {
+        GridLayout {
             visible: !!card.group.note || (card.group.ops || []).length > 0
             Layout.fillWidth: true
+            columns: card.narrow ? 1 : (card.group.ops || []).length + 1
             Label {
                 Layout.fillWidth: true
-                visible: !!card.group.note
+                visible: !card.narrow || !!card.group.note
                 text: card.group.note || ""
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 color: card.colors.muted
                 font.family: card.colors.family
             }
-            Flow {
-                Layout.fillWidth: true
-                spacing: 6
-                Repeater {
-                    model: card.group.ops || []
-                    delegate: LedgerButton {
-                        required property var modelData
-                        colors: card.colors
-                        objectName: "groupAction_" + modelData.name
-                        text: modelData.label
-                        implicitHeight: card.narrow ? 44 : 34
-                        onClicked: card.operated(modelData)
-                    }
+            Repeater {
+                model: card.group.ops || []
+                delegate: LedgerButton {
+                    required property var modelData
+                    colors: card.colors
+                    objectName: "groupAction_" + modelData.name
+                    text: modelData.label
+                    Layout.preferredHeight: card.narrow ? 44 : implicitHeight
+                    onClicked: card.operated(modelData)
                 }
             }
         }
