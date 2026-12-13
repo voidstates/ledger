@@ -30,7 +30,7 @@ tar -xzf Ledger-1.10.0-linux-x64.tar.gz -C ~/.local
 
 Open a successful [Android APK build](https://github.com/voidstates/ledger/actions/workflows/android.yml?query=branch%3Aandroid-preview) and download the **Ledger-Android-arm64-v8a** artifact. Extract the artifact ZIP, copy the APK to an ARM64 device running Android 9 or later, and open the APK in Files. Android may ask you to allow installation from Files.
 
-The preview stores records locally. To move a workspace between devices, use **Settings → Export workspace backup**, copy the JSON file, and use **Settings → Restore workspace backup** on the other device. Restoring replaces the active workspace.
+This preview uses an Android debug signature and stores records locally. Export a backup before replacing it with a build signed with a different key. To move a workspace between devices, use **Settings → Export workspace backup**, copy the JSON file, and use **Settings → Restore workspace backup** on the other device. Restoring replaces the active workspace.
 
 ## Existing Ledger data
 
@@ -86,7 +86,8 @@ Use [Qt 6.10 for Android](https://doc.qt.io/qt-6.10/android-getting-started.html
   -DQT_HOST_PATH="$QT_HOST_PATH" \
   -DANDROID_SDK_ROOT="$ANDROID_HOME" \
   -DANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018" \
-  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
+  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+  -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/android-arm64 --target apk
 ```
 
