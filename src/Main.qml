@@ -5,10 +5,11 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1280
-    height: 825
-    minimumWidth: Qt.platform.os === "android" ? 0 : 860
-    minimumHeight: Qt.platform.os === "android" ? 0 : 640
+    width: android ? Screen.width : 1280
+    height: android ? Screen.height : 825
+    minimumWidth: android ? 0 : 860
+    minimumHeight: android ? 0 : 640
+    readonly property bool android: Qt.platform.os === "android"
     readonly property bool phoneLayout: width < 640
     visible: true
     title: "Ledger"
@@ -79,7 +80,8 @@ ApplicationWindow {
         if (i < 0 || i >= pages.length)
             return
         currentPage = i
-        scroller.ScrollBar.vertical.position = 0
+        scroller.contentItem.cancelFlick()
+        scroller.contentItem.contentY = scroller.contentItem.originY
         if (page === "reports")
             refreshReport()
     }
@@ -773,32 +775,15 @@ ApplicationWindow {
                         id: phoneNavigation
                         visible: win.phoneLayout
                         text: "☰"
-                        Accessible.name: qsTr("Toggle sidebar")
+                        Accessible.name: qsTr("Open navigation")
                         Layout.preferredWidth: 44
                         Layout.preferredHeight: 44
+                        objectName: "openPhoneNavigation"
                         onClicked: phonePages.open()
-                        Menu {
-                            id: phonePages
-                            y: phoneNavigation.height
-                            implicitWidth: Math.min(260, win.width - 20)
-                            Instantiator {
-                                model: win.pages
-                                delegate: MenuItem {
-                                    required property int index
-                                    required property var modelData
-                                    text: modelData.title
-                                    checkable: true
-                                    checked: index === win.currentPage
-                                    onTriggered: win.selectPage(index)
-                                }
-                                onObjectAdded: (index, item) => phonePages.insertItem(index, item)
-                                onObjectRemoved: (index, item) => phonePages.removeItem(item)
-                            }
-                        }
                     }
                     PlainLabel {
                         Layout.fillWidth: true
-                        text: win.phoneLayout ? win.pages[win.currentPage].title : win.model.name || qsTr("Local workspace")
+                        text: win.phoneLayout ? (win.planningPage ? win.pages[win.currentPage].title : win.title) : win.model.name || qsTr("Local workspace")
                         color: appColors.muted
                         font.pixelSize: 13
                         elide: Text.ElideRight
@@ -1193,6 +1178,104 @@ ApplicationWindow {
                                 }
                             }
                         }
+                        Surface {
+                            visible: win.android && win.page === "settings"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.topMargin: 7
+                            implicitHeight: updateBody.implicitHeight + 32
+                            legend: qsTr("App updates")
+
+                            ColumnLayout {
+                                id: updateBody
+                                anchors.fill: parent
+                                anchors.margins: 13
+                                spacing: 6
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Installed version %1").arg(Qt.application.version)
+                                    color: appColors.muted
+                                    wrapMode: Text.WordWrap
+                                }
+                                PrimaryButton {
+                                    objectName: "updateLedgerAndroid"
+                                    text: qsTr("Update Ledger")
+                                    Layout.preferredHeight: 44
+                                    onClicked: {
+                                        if (!Qt.openUrlExternally("https://github.com/voidstates/ledger/releases?q=tag%3Aandroid-v"))
+                                            win.success(qsTr("Could not open the release page."))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Drawer {
+        id: phonePages
+        objectName: "phoneNavigationDrawer"
+        edge: win.rightToLeft ? Qt.RightEdge : Qt.LeftEdge
+        width: Math.min(320, win.width - 48)
+        height: win.contentItem.height
+        y: win.contentItem.y
+        dragMargin: 0
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        padding: 10
+        background: Rectangle { color: appColors.canvas; border.color: appColors.edge }
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.54) }
+
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+            RowLayout {
+                Layout.fillWidth: true
+                PlainLabel {
+                    Layout.fillWidth: true
+                    leftPadding: 9
+                    text: win.title
+                    font.pixelSize: 21
+                    font.weight: Font.DemiBold
+                }
+                ActionButton {
+                    Layout.preferredHeight: 44
+                    Layout.preferredWidth: 44
+                    text: "×"
+                    Accessible.name: qsTr("Close")
+                    onClicked: phonePages.close()
+                }
+            }
+            ListView {
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                clip: true
+                model: win.pages
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: ItemDelegate {
+                    id: phonePage
+                    required property int index
+                    required property var modelData
+                    objectName: "phoneNav_" + modelData.key
+                    width: ListView.view.width
+                    height: 48
+                    text: modelData.title
+                    highlighted: index === win.currentPage
+                    onClicked: {
+                        win.selectPage(index)
+                        phonePages.close()
+                    }
+                    contentItem: PlainLabel {
+                        text: phonePage.text
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                        color: phonePage.highlighted ? appColors.accentText : appColors.ink
+                    }
+                    background: Rectangle {
+                        color: phonePage.highlighted ? appColors.accent : phonePage.down ? appColors.down : "transparent"
                     }
                 }
             }

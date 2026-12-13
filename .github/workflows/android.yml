@@ -20,8 +20,10 @@ jobs:
         include:
           - abi: arm64-v8a
             qt_arch: android_arm64_v8a
+            build_type: Release
           - abi: x86_64
             qt_arch: android_x86_64
+            build_type: Debug
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +44,7 @@ jobs:
           python-version: '3.12'
 
       - name: Cache the Qt SDKs
+        if: matrix.abi == 'arm64-v8a'
         id: qt
         uses: actions/cache@v4
         with:
@@ -60,6 +63,7 @@ jobs:
       - name: Configure Ledger
         env:
           QT_ARCH: ${{ matrix.qt_arch }}
+          BUILD_TYPE: ${{ matrix.build_type }}
         run: |
           qt_sdk="$RUNNER_TEMP/ledger-qt/6.10.3"
           "$qt_sdk/$QT_ARCH/bin/qt-cmake" -S . -B build -G Ninja \
@@ -67,19 +71,23 @@ jobs:
             -DANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018" \
             -DQT_HOST_PATH="$qt_sdk/gcc_64" \
             -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
-            -DCMAKE_BUILD_TYPE=Debug
+            -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
 
       - name: Build and verify the APK
         env:
           ABI: ${{ matrix.abi }}
+          BUILD_TYPE: ${{ matrix.build_type }}
         run: |
           cmake --build build --target apk --parallel 2
           shopt -s nullglob
-          apks=(build/android-build/build/outputs/apk/debug/*.apk)
+          apks=(build/android-build/build/outputs/apk/"${BUILD_TYPE,,}"/*.apk)
           test "${#apks[@]}" -eq 1
           apk="${apks[0]}"
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          if [[ "$BUILD_TYPE" == Debug ]]; then
+            "$tools/apksigner" verify --verbose "$apk"
+          fi
           "$tools/aapt" dump badging "$apk" > build/apk-info.txt
           cat build/apk-info.txt
           grep -F "package: name='com.voidstates.ledger'" build/apk-info.txt
@@ -89,7 +97,10 @@ jobs:
 
       - name: Make room for the virtual device
         if: matrix.abi == 'x86_64'
-        run: sdkmanager --uninstall 'ndk;27.2.12479018'
+        run: |
+          sdkmanager --uninstall 'ndk;27.2.12479018'
+          rm -rf -- "$RUNNER_TEMP/ledger-qt" build/android-build
+          df -h .
 
       - name: Enable emulator acceleration
         if: matrix.abi == 'x86_64'
@@ -104,7 +115,6 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          disk-size: 2G
           emulator-boot-timeout: 180
           disable-animations: true
           script: bash tests/android-smoke.sh build/Ledger-Android-x86_64.apk
@@ -112,7 +122,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.abi == 'arm64-v8a'
         with:
-          name: Ledger-Android-arm64-v8a
+          name: Ledger-Android-arm64-unsigned
           path: build/Ledger-Android-arm64-v8a.apk
           if-no-files-found: error
 

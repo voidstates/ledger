@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ledger VERSION 1.10.0 LANGUAGES CXX)
+project(ledger VERSION 1.10.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,7 +42,10 @@ endif()
 
 qt_add_executable(ledger MANUAL_FINALIZATION src/main.cpp src/resources.qrc)
 target_link_libraries(ledger PRIVATE ledger_core)
+target_compile_definitions(ledger PRIVATE "LEDGER_VERSION=\"${PROJECT_VERSION}\"")
 if(ANDROID)
+  math(EXPR ledger_android_version_code
+    "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
   set_target_properties(ledger PROPERTIES
     QT_ANDROID_PACKAGE_NAME com.voidstates.ledger
     QT_ANDROID_APP_NAME Ledger
@@ -50,7 +53,7 @@ if(ANDROID)
     QT_ANDROID_MIN_SDK_VERSION 28
     QT_ANDROID_TARGET_SDK_VERSION 35
     QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
-    QT_ANDROID_VERSION_CODE 11000
+    QT_ANDROID_VERSION_CODE "${ledger_android_version_code}"
     QT_QML_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/src")
 elseif(WIN32)
   set_target_properties(ledger PROPERTIES WIN32_EXECUTABLE TRUE)

@@ -28,9 +28,11 @@ tar -xzf Ledger-1.10.0-linux-x64.tar.gz -C ~/.local
 
 ### Android preview
 
-Open a successful [Android APK build](https://github.com/voidstates/ledger/actions/workflows/android.yml?query=branch%3Aandroid-preview) and download the **Ledger-Android-arm64-v8a** artifact. Extract the artifact ZIP, copy the APK to an ARM64 device running Android 9 or later, and open the APK in Files. Android may ask you to allow installation from Files.
+Download the signed APK from [Ledger Android releases](https://github.com/voidstates/ledger/releases?q=tag%3Aandroid-v) on an ARM64 device running Android 9 or later. Open it in Files to install. In Ledger, use **Settings → Update Ledger** to open the Android releases in your browser and download a newer version.
 
-This preview uses an Android debug signature and stores records locally. Export a backup before replacing it with a build signed with a different key. To move a workspace between devices, use **Settings → Export workspace backup**, copy the JSON file, and use **Settings → Restore workspace backup** on the other device. Restoring replaces the active workspace.
+Before moving from the original debug-signed 1.10.0 preview to the 1.10.1 release, export a workspace backup and verify you can find the JSON file. Android requires a one-time uninstall for that signing-key change. Install the new release and restore the backup. Subsequent releases signed with the same key can install over it.
+
+Ledger stores records locally. To move a workspace between devices, use **Settings → Export workspace backup**, copy the JSON file, and use **Settings → Restore workspace backup** on the other device. Restoring replaces the active workspace.
 
 ## Existing Ledger data
 
@@ -91,7 +93,7 @@ Use [Qt 6.10 for Android](https://doc.qt.io/qt-6.10/android-getting-started.html
 cmake --build build/android-arm64 --target apk
 ```
 
-The APK is written under `build/android-arm64/android-build/build/outputs/apk/`.
+The APK is written under `build/android-arm64/android-build/build/outputs/apk/`. For a release, use `-DCMAKE_BUILD_TYPE=Release`, then run Android’s `apksigner` with the Ledger release keystore and verify the signature. Keep the keystore local and use it for every Android release. Android release tags use the `android-vX.Y.Z` format.
 
 The native executable embeds the finance rules and QML. It uses the desktop portal on Omarchy and native file dialogs on Windows and Android. The calculations store monetary amounts in integer minor units, and cross-currency conversion is rounded in C++.
 

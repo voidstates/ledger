@@ -11,9 +11,16 @@ void PortalFiles::choose(const QString &task, const QString &title,
                          const QString &suggested, const QVariantMap &options)
 {
 #ifdef Q_OS_ANDROID
-    const auto url = suggested.isEmpty()
-        ? QFileDialog::getOpenFileUrl(nullptr, title)
-        : QFileDialog::getSaveFileUrl(nullptr, title, QUrl(suggested));
+    QFileDialog dialog(nullptr, title);
+    if (suggested.isEmpty()) {
+        dialog.setFileMode(QFileDialog::ExistingFile);
+    } else {
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.selectFile(suggested);
+    }
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    const auto url = dialog.selectedUrls().value(0);
     const auto path = url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded);
 #else
     const QDir documents(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));

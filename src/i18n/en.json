@@ -27,6 +27,7 @@
   "All types": "All types",
   "Amount (LKR)": "Amount (LKR)",
   "Another Ledger process is saving. Try again.": "Another Ledger process is saving. Try again.",
+  "App updates": "App updates",
   "Apply filters": "Apply filters",
   "Archive": "Archive",
   "Archive this account to keep its financial history.": "Archive this account to keep its financial history.",
@@ -75,6 +76,7 @@
   "Compare financial performance across periods and accounts.": "Compare financial performance across periods and accounts.",
   "Complete all required fields.": "Complete all required fields.",
   "Confirm": "Confirm",
+  "Could not open the release page.": "Could not open the release page.",
   "Create monthly plan": "Create monthly plan",
   "Ctrl+N  new transaction\nCtrl+P  monthly planning\nF1      shortcuts": "Ctrl+N  new transaction\nCtrl+P  monthly planning\nF1      shortcuts",
   "Ctrl+N  new transaction\nJ / K   move between sections\n[ / ]   change month": "Ctrl+N  new transaction\nJ / K   move between sections\n[ / ]   change month",
@@ -165,6 +167,7 @@
   "No records to show.": "No records to show.",
   "Notifications": "Notifications",
   "Oldest first": "Oldest first",
+  "Open navigation": "Open navigation",
   "Open monthly plan": "Open monthly plan",
   "Organize income, spending, and transaction tags.": "Organize income, spending, and transaction tags.",
   "Plan balance = %1 assigned funds − %2 paid − %3 to pay.": "Plan balance = %1 assigned funds − %2 paid − %3 to pay.",
@@ -267,6 +270,7 @@
   "Undo or redo a change": "Undo or redo a change",
   "Unlink recorded payments and contributions first.": "Unlink recorded payments and contributions first.",
   "Unplanned this month: %1. Projected = %2 current + %3 income due − %4 to pay.": "Unplanned this month: %1. Projected = %2 current + %3 income due − %4 to pay.",
+  "Update Ledger": "Update Ledger",
   "Use a saved tag": "Use a saved tag",
   "YYYY-MM-DD": "YYYY-MM-DD",
   "Your transactions will appear here.": "Your transactions will appear here.",
@@ -291,5 +295,6 @@
   "○ pending": "○ pending",
   "◐ partial": "◐ partial",
   "✓ finalized": "✓ finalized",
+  "Installed version %1": "Installed version %1",
   "✓ paid": "✓ paid"
 }
