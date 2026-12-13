@@ -87,6 +87,10 @@ jobs:
           grep -F "native-code: '$ABI'" build/apk-info.txt
           cp "$apk" "build/Ledger-Android-$ABI.apk"
 
+      - name: Make room for the virtual device
+        if: matrix.abi == 'x86_64'
+        run: sdkmanager --uninstall 'ndk;27.2.12479018'
+
       - name: Enable emulator acceleration
         if: matrix.abi == 'x86_64'
         run: |
@@ -100,6 +104,8 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
+          disk-size: 2G
+          emulator-boot-timeout: 180
           disable-animations: true
           script: bash tests/android-smoke.sh build/Ledger-Android-x86_64.apk
 
