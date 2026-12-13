@@ -432,6 +432,18 @@ function transactionPlanFields(s,expenseId,incomeId){
   return [Object.assign(pickField('Monthly plan','planGroup',selected,choices,visibility),{planSelector:'group',transient:true}),
     Object.assign(pickField('Planned expense','plan',incomeId||expenseId,entries,visibility),{planSelector:'entry',required:true})];
 }
+function repaymentChoices(s,keep){
+  return [option('',''),...s.loans.filter(loan=>outstanding(loan)>0||loan.id===keep).map(loan=>{
+    const remaining=outstanding(loan);
+    const account=get(s.accounts,loan.account);
+    return Object.assign(option(loan.id,loan.name+' · '+fmt(s,remaining)),{
+      from:loan.direction==='Owed to me'&&!account?.archived?loan.account:'',
+      to:loan.direction==='Owed by me'&&!account?.archived?loan.account:'',
+      repaymentName:loan.name+' repayment',
+      suggestedAmount:loan.installment&&remaining>0?rawFor(s,Math.min(loan.installment,remaining)):''
+    });
+  })];
+}
 function editor(s,m,kind,k,preset,selected=''){
   const c=s.settings.currency, today=dayFor(s), p=planFor(s,m,selected)||planFor(s,m);
   const pitem=()=>planned(s,k);
@@ -472,12 +484,12 @@ function editor(s,m,kind,k,preset,selected=''){
     return editing(stored?'Edit transaction':'Add transaction','transaction',[
       hidden('id',stored?.id),hidden('occurrence',x.occurrence),hidden('originalAttachments',stored?.attachments||[]),
       line('Name','name',x.name,'text',[],'',true),pickField('Type','type',x.type,choices(types)),
+      Object.assign(pickField('Loan or debt','loan',x.loan,repaymentChoices(s,x.loan),'type:Repayment'),{required:true}),
       ...transactionPlanFields(s,x.plan,x.incomePlan),
       pickField('Account','account',x.account,accountOptions(s,x.account,'Choose an account')),amountField(s,'Amount','amount',x.amount,currency),
       pickField('Receiving account','to',x.to,accountOptions(s,x.to,'Choose an account'),'type:Transfer|Repayment'),
       Object.assign(amountField(s,'Receiving amount','received',x.received,toCurrency,'type:Transfer'),{currencyScope:'destination'}),
       amountField(s,'Interest portion','interest',x.interest,currency,'type:Repayment'),
-      pickField('Loan','loan',x.loan,[option('','Choose a loan'),...s.loans.map(l=>option(l.id,l.name))],'type:Repayment'),
       Object.assign(line('Recorded exchange rate to '+c,'rate',x.rate===undefined?'1':String(x.rate/1000000),'amount'),{currencyScope:'source'}),
       dateField('Date','date',x.date,true),
       typedCategoryField('Category','category',x.category,categoryOptions(s,'',x.category),'transaction'),

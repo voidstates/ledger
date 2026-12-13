@@ -872,6 +872,20 @@ private slots:
         QVERIFY(fromField->property("text").toString().isEmpty());
 
         const auto firstTransaction = ledger.view().value("transactions").toMap().value("rows").toList().first().toMap().value("id").toString();
+        const auto loanFixtures = ledger.snapshot().toMap();
+        const auto sampleLoanId = loanFixtures.value("loans").toList().first().toMap().value("id").toString();
+        const auto loanAccounts = loanFixtures.value("accounts").toList();
+        const auto cashAccount = loanAccounts.first().toMap().value("id").toString();
+        const auto debtAccount = loanAccounts.last().toMap().value("id").toString();
+        QVariantMap debt{{"name", "Paid-off test loan"}, {"type", "Personal loan"}, {"direction", "Owed by me"},
+                         {"principal", "100"}, {"installment", "50"}, {"frequency", "Monthly"}, {"account", debtAccount}};
+        QVERIFY2(ledger.perform("loan", debt), qPrintable(ledger.error()));
+        const auto closedLoan = ledger.snapshot().toMap().value("loans").toList().last().toMap().value("id").toString();
+        QVERIFY2(ledger.perform("transaction", {{"type", "Repayment"}, {"name", "Test full payoff"}, {"amount", "100"},
+            {"account", cashAccount}, {"to", debtAccount}, {"loan", closedLoan}, {"date", ledger.month() + "-02"}}), qPrintable(ledger.error()));
+        debt.insert("name", "Outstanding test debt");
+        QVERIFY2(ledger.perform("loan", debt), qPrintable(ledger.error()));
+        const auto openLoan = ledger.snapshot().toMap().value("loans").toList().last().toMap().value("id").toString();
         const auto monthPlan = ledger.view().value("activePlanId").toString();
         const auto household = ledger.snapshot().toMap().value("plans").toList().first().toMap();
         const auto expenses = household.value("items").toList();
@@ -963,6 +977,25 @@ private slots:
         const auto incomeReceipt = ledger.snapshot().toMap().value("transactions").toList().last().toMap();
         QCOMPARE(incomeReceipt.value("incomePlan").toString(), incomeEntry);
         QVERIFY(incomeReceipt.value("plan").toString().isEmpty());
+
+        clickNamed("groupAction_transaction");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        choose("financeChoice_type", "Repayment");
+        QCOMPARE(item(window->contentItem(), "financeChoice_type")->property("currentText").toString(), QStringLiteral("Loan & debt"));
+        QVERIFY(visibleItem("financeChoice_loan"));
+        QVERIFY(choiceIndex("financeChoice_loan", sampleLoanId) > 0);
+        QCOMPARE(choiceIndex("financeChoice_loan", closedLoan), -1);
+        choose("financeChoice_loan", openLoan);
+        QCOMPARE(item(window->contentItem(), "financeChoice_to")->property("currentValue").toString(), debtAccount);
+        QCOMPARE(item(window->contentItem(), "financeField_amount")->property("text").toString(), QStringLiteral("50.00"));
+        choose("financeChoice_account", cashAccount);
+        clickNamed("saveFinanceEditor");
+        QVERIFY2(ledger.error().isEmpty(), qPrintable(ledger.error()));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        const auto payment = ledger.snapshot().toMap();
+        const auto repayment = payment.value("transactions").toList().last().toMap();
+        QCOMPARE(repayment.value("loan").toString(), openLoan);
+        QCOMPARE(payment.value("loans").toList().last().toMap().value("payments").toList().first().toMap().value("principal").toLongLong(), 5000);
 
         clickRowMenu(firstTransaction, "transaction");
         QTRY_VERIFY(editor->property("opened").toBool());

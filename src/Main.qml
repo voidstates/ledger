@@ -151,6 +151,13 @@ ApplicationWindow {
         return ""
     }
     function fieldOptions(field, values) {
+        if (editorData.action === "transaction" && field.key === "type")
+            return field.options.map(option => option.value === "Repayment"
+                ? { value: option.value, label: qsTr("Loan & debt") } : option)
+        if (editorData.action === "transaction" && field.key === "loan") {
+            const prompt = field.options.length > 1 ? qsTr("Choose a loan or debt") : qsTr("No outstanding loans or debts")
+            return [{ value: "", label: prompt }].concat(field.options.slice(1))
+        }
         const linkKind = values.type === "Income" ? "income" : "expense"
         if (field.planSelector === "group")
             return field.options.filter(option => !option.value || option[linkKind])
@@ -219,6 +226,23 @@ ApplicationWindow {
             }
             if (key === "plan" && value && !copy.id)
                 fillPlannedPayment(copy, value)
+            if (key === "loan" && value && !copy.id) {
+                const options = editorData.fields.find(field => field.key === "loan")?.options || []
+                const current = options.find(option => option.value === value)
+                const previous = options.find(option => option.value === fieldValues.loan)
+                if (current) {
+                    if (!copy.name || copy.name === previous?.repaymentName)
+                        copy.name = current.repaymentName
+                    if (!copy.amount || copy.amount === previous?.suggestedAmount)
+                        copy.amount = current.suggestedAmount
+                    if (previous?.from && copy.account === previous.from)
+                        copy.account = ""
+                    if (previous?.to && copy.to === previous.to)
+                        copy.to = ""
+                    copy.account = current.from || copy.account
+                    copy.to = current.to || copy.to
+                }
+            }
             if (key === "account" && copy.plan && !copy.id) {
                 const accounts = editorData.fields.find(field => field.key === "account")?.options || []
                 const oldAccount = accounts.find(option => option.value === fieldValues.account)
@@ -1254,6 +1278,7 @@ ApplicationWindow {
                             Layout.preferredWidth: 1
                             Layout.minimumWidth: 0
                             Layout.columnSpan: modelData.type === "notes" || modelData.type === "check"
+                                               || modelData.key === "loan"
                                                || (modelData.key === "planGroup" && !win.fieldValues.planGroup) ? 2 : 1
                             visible: win.isVisible(modelData)
                             spacing: 0
@@ -1322,6 +1347,15 @@ ApplicationWindow {
                                 valueRole: "value"
                                 currentIndex: Math.max(0, options.findIndex(choice => choice.value === String(win.fieldValues[field.modelData.key] ?? "")))
                                 onActivated: win.setField(field.modelData.key, currentValue)
+                            }
+                            PlainLabel {
+                                visible: field.modelData.key === "loan" && !win.fieldValues.id && !!win.fieldValues.loan
+                                         && !fieldChoice.options.some(option => option.value === win.fieldValues.loan && (option.from || option.to))
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                color: appColors.muted
+                                font.pixelSize: 12
+                                text: qsTr("Link an active account to this loan in Loans & Debts before recording a repayment.")
                             }
                             LedgerSelect {
                                 id: savedTagsSelect
