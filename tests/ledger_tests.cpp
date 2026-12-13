@@ -1006,13 +1006,19 @@ private slots:
         for (const char c : QByteArray("2028-01-31"))
             QTest::keyClick(window, c);
         QCOMPARE(transactionDate->property("text").toString(), QStringLiteral("2028-01-31"));
-        clickNamed("calendarButton_financeField_date");
-        QTRY_VERIFY(datePicker->property("opened").toBool());
+        const auto openTransactionCalendar = [&] {
+            auto *button = item(window->contentItem(), "calendarButton_financeField_date");
+            QVERIFY(button && button->isVisible() && button->isEnabled());
+            button->forceActiveFocus();
+            QTRY_VERIFY(button->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Space);
+            QTRY_VERIFY(datePicker->property("opened").toBool());
+        };
+        openTransactionCalendar();
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!datePicker->property("visible").toBool());
         QVERIFY(editor->property("opened").toBool());
-        clickNamed("calendarButton_financeField_date");
-        QTRY_VERIFY(datePicker->property("opened").toBool());
+        openTransactionCalendar();
         clickNamed("calendarNextMonth");
         clickNamed("calendarDay_2028-02-29");
         QTRY_VERIFY(!datePicker->property("visible").toBool());
