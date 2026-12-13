@@ -61,7 +61,10 @@ dump_screen "$evidence/drawer.xml"
 tap_control "$evidence/drawer.xml" Settings
 dump_screen "$evidence/settings.xml"
 grep -Fq 'Update Ledger' "$evidence/settings.xml"
-grep -Fq 'Installed version 1.10.3' "$evidence/settings.xml"
+installed_version=$(adb shell dumpsys package "$app" |
+    tr -d '\r' | awk -F= '$1 ~ /^ *versionName$/ && !seen++ {print $2}')
+test -n "$installed_version"
+grep -Fq "Installed version $installed_version" "$evidence/settings.xml"
 adb exec-out screencap -p > "$evidence/settings.png"
 adb logcat -d > "$evidence/logcat.txt"
 grep -Eq 'Add transaction|Load sample data' "$evidence/window.xml"
