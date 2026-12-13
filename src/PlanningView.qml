@@ -11,6 +11,7 @@ ColumnLayout {
     required property bool rightToLeft
     readonly property var summary: model.planPresentation || ({})
     readonly property bool wide: width >= 790
+    readonly property bool narrow: width < 480
     readonly property var cards: model.planCards || []
     readonly property string selectedPlanId: model.activePlanId || ""
     property string openedPlanId: ""
@@ -92,6 +93,7 @@ ColumnLayout {
 
     component PlanButton: LedgerButton {
         colors: view.colors
+        implicitHeight: view.narrow ? 44 : 34
     }
     component Frame: LedgerFrame {
         colors: view.colors
@@ -103,9 +105,11 @@ ColumnLayout {
         columns: 1
         rowSpacing: 9
         columnSpacing: 12
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 8
+            columns: view.narrow ? 3 : 7
+            columnSpacing: 8
+            rowSpacing: 8
             PlanButton {
                 text: view.rightToLeft ? "›" : "‹"
                 Accessible.name: qsTr("Previous month")
@@ -116,6 +120,7 @@ ColumnLayout {
                 objectName: "planningMonth"
                 text: view.model.monthLabel || workspace.month
                 Accessible.name: qsTr("Choose month")
+                Layout.fillWidth: view.narrow
                 onClicked: view.monthRequested()
                 contentItem: Mono {
                     text: chooseMonth.text
@@ -133,7 +138,7 @@ ColumnLayout {
                 Accessible.name: qsTr("Next month")
                 onClicked: workspace.shiftMonth(1)
             }
-            Item { Layout.fillWidth: true }
+            Item { visible: !view.narrow; Layout.fillWidth: true }
             Mono {
                 visible: view.wide
                 text: (view.model.demo ? qsTr("demo data") + "  |  " : "") + (view.model.currency || "")
@@ -142,6 +147,7 @@ ColumnLayout {
             PlanButton {
                 id: createPlanButton
                 objectName: "addMonthlyPlan"
+                Layout.columnSpan: view.narrow ? 2 : 1
                 enabled: workspace.ready
                 emphasized: true
                 text: qsTr("Create monthly plan")
@@ -424,6 +430,7 @@ ColumnLayout {
                 spacing: 2
 
                 RowLayout {
+                    visible: !view.narrow
                     Layout.fillWidth: true
                     spacing: 8
                     Repeater {
@@ -455,17 +462,20 @@ ColumnLayout {
                 }
                 Repeater {
                     model: section.modelData.rows
-                    delegate: RowLayout {
+                    delegate: GridLayout {
                         id: expense
+                        columns: view.narrow ? 2 : 6
                         required property var modelData
                         Layout.fillWidth: true
-                        spacing: 8
+                        columnSpacing: 8
+                        rowSpacing: 4
 
                         Mono {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 2.2
                             Layout.minimumWidth: 0
                             text: expense.modelData.name
+                            wrapMode: view.narrow ? Text.Wrap : Text.NoWrap
                             elide: Text.ElideRight
                             ToolTip.visible: rowHover.hovered
                             ToolTip.text: expense.modelData.name + " · " + expense.modelData.detail
@@ -478,18 +488,21 @@ ColumnLayout {
                             text: view.dateLabel(expense.modelData.due)
                             elide: Text.ElideRight
                         }
+                        Mono { visible: view.narrow; text: qsTr("expected"); color: view.colors.muted }
+                        Mono { visible: view.narrow; text: qsTr("actual"); color: view.colors.muted }
                         Item {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1.2
                             Layout.minimumWidth: 0
-                            implicitHeight: 30
+                            implicitHeight: view.narrow ? 44 : 30
                             TextField {
                                 id: expected
                                 objectName: "planExpectedField"
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(parent.width, 126)
-                                height: 26
+                                height: view.narrow ? 44 : 26
+                                inputMethodHints: Qt.ImhFormattedNumbersOnly
                                 text: activeFocus && !readOnly ? expense.modelData.inline || expense.modelData.expected : expense.modelData.expected
                                 readOnly: !expense.modelData.inline
                                 font.family: view.colors.family
@@ -550,8 +563,8 @@ ColumnLayout {
                                          ? qsTr("Unlink recorded payments and contributions first.") : "" }].concat(expense.modelData.actions)
                                 : expense.modelData.actions
                             objectName: "rowOptions_" + expense.modelData.id
-                            Layout.preferredWidth: 29
-                            Layout.preferredHeight: 28
+                            Layout.preferredWidth: view.narrow ? 44 : 29
+                            Layout.preferredHeight: view.narrow ? 44 : 28
                             text: "⋯"
                             visible: actions.length > 0
                             Accessible.name: qsTr("Actions for %1").arg(expense.modelData.name)

@@ -7,8 +7,9 @@ ApplicationWindow {
     id: win
     width: 1280
     height: 825
-    minimumWidth: 860
-    minimumHeight: 640
+    minimumWidth: Qt.platform.os === "android" ? 0 : 860
+    minimumHeight: Qt.platform.os === "android" ? 0 : 640
+    readonly property bool phoneLayout: width < 640
     visible: true
     title: "Ledger"
     color: appColors.canvas
@@ -549,6 +550,7 @@ ApplicationWindow {
     }
     component ActionButton: LedgerButton {
         colors: appColors
+        implicitHeight: win.phoneLayout ? 44 : 34
     }
     component PrimaryButton: ActionButton {
         emphasized: true
@@ -581,8 +583,8 @@ ApplicationWindow {
     }
     component InputFrame: Rectangle {
         property bool focused: false
-        implicitHeight: 34
-        implicitWidth: 130
+        implicitHeight: win.phoneLayout ? 44 : 34
+        implicitWidth: win.phoneLayout ? 90 : 130
         color: appColors.canvas
         border.color: focused ? appColors.accent : appColors.edge
         border.width: focused ? 2 : 1
@@ -665,6 +667,7 @@ ApplicationWindow {
             spacing: 0
 
             LedgerFrame {
+                visible: !win.phoneLayout
                 Layout.preferredWidth: win.compactSidebar ? 64 : 218
                 Layout.leftMargin: 12
                 Layout.rightMargin: 12
@@ -757,37 +760,80 @@ ApplicationWindow {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.margins: 18
-                Layout.leftMargin: 0
+                Layout.margins: win.phoneLayout ? 10 : 18
+                Layout.leftMargin: win.phoneLayout ? 10 : 0
                 LayoutMirroring.enabled: win.rightToLeft
                 LayoutMirroring.childrenInherit: true
                 spacing: 11
 
                 RowLayout {
-                    visible: !win.planningPage
+                    visible: !win.planningPage || win.phoneLayout
                     Layout.fillWidth: true
+                    ActionButton {
+                        id: phoneNavigation
+                        visible: win.phoneLayout
+                        text: "☰"
+                        Accessible.name: qsTr("Toggle sidebar")
+                        onClicked: phonePages.open()
+                        Menu {
+                            id: phonePages
+                            y: phoneNavigation.height
+                            implicitWidth: Math.min(260, win.width - 20)
+                            Instantiator {
+                                model: win.pages
+                                delegate: MenuItem {
+                                    required property int index
+                                    required property var modelData
+                                    text: modelData.title
+                                    checkable: true
+                                    checked: index === win.currentPage
+                                    onTriggered: win.selectPage(index)
+                                }
+                                onObjectAdded: (index, item) => phonePages.insertItem(index, item)
+                                onObjectRemoved: (index, item) => phonePages.removeItem(item)
+                            }
+                        }
+                    }
                     PlainLabel {
                         Layout.fillWidth: true
-                        text: win.model.name || qsTr("Local workspace")
+                        text: win.phoneLayout ? win.pages[win.currentPage].title : win.model.name || qsTr("Local workspace")
                         color: appColors.muted
                         font.pixelSize: 13
                         elide: Text.ElideRight
                     }
                     ActionButton {
+                        visible: !win.phoneLayout
                         text: qsTr("Undo")
                         enabled: workspace.canUndo
                         onClicked: if (workspace.undo()) win.success(qsTr("Change undone."))
                     }
                     ActionButton {
+                        visible: !win.phoneLayout
                         text: qsTr("Redo")
                         enabled: workspace.canRedo
                         onClicked: if (workspace.redo()) win.success(qsTr("Change redone."))
                     }
                     ActionButton {
+                        visible: !win.phoneLayout
                         text: qsTr("Notifications")
                         onClicked: win.openEditor("notifications", "", "")
                     }
-                    ActionButton { text: qsTr("Shortcuts"); onClicked: help.open() }
+                    ActionButton { visible: !win.phoneLayout; text: qsTr("Shortcuts"); onClicked: help.open() }
+                    ActionButton {
+                        id: phoneActions
+                        visible: win.phoneLayout
+                        text: "⋯"
+                        Accessible.name: qsTr("More actions")
+                        onClicked: phoneMenu.open()
+                        Menu {
+                            id: phoneMenu
+                            x: phoneActions.width - width
+                            y: phoneActions.height
+                            MenuItem { text: qsTr("Undo"); enabled: workspace.canUndo; onTriggered: if (workspace.undo()) win.success(qsTr("Change undone.")) }
+                            MenuItem { text: qsTr("Redo"); enabled: workspace.canRedo; onTriggered: if (workspace.redo()) win.success(qsTr("Change redone.")) }
+                            MenuItem { text: qsTr("Notifications"); onTriggered: win.openEditor("notifications", "", "") }
+                        }
+                    }
                     PrimaryButton {
                         text: qsTr("Add transaction")
                         enabled: workspace.ready
@@ -797,9 +843,10 @@ ApplicationWindow {
 
                 Rectangle { visible: !win.planningPage; Layout.fillWidth: true; Layout.preferredHeight: 1; color: appColors.edge }
 
-                RowLayout {
+                GridLayout {
                     visible: !win.planningPage
                     Layout.fillWidth: true
+                    columns: win.phoneLayout ? 1 : 2
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 4
@@ -807,7 +854,7 @@ ApplicationWindow {
                             objectName: "pageHeading"
                             Layout.fillWidth: true
                             text: win.pages[win.currentPage].title
-                            font.pixelSize: 31
+                            font.pixelSize: win.phoneLayout ? 22 : 31
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
@@ -952,7 +999,7 @@ ApplicationWindow {
                         GridLayout {
                             visible: win.page === "transactions"
                             Layout.fillWidth: true
-                            columns: 4
+                            columns: win.phoneLayout ? 2 : 4
                             LedgerInput {
                                 Layout.fillWidth: true
                                 placeholderText: qsTr("Search transactions")
@@ -1012,7 +1059,7 @@ ApplicationWindow {
                         GridLayout {
                             visible: win.page === "reports"
                             Layout.fillWidth: true
-                            columns: 3
+                            columns: win.phoneLayout ? 2 : 3
                             LedgerSelect {
                                 Layout.fillWidth: true
                                 Accessible.name: qsTr("Report")
@@ -1055,11 +1102,13 @@ ApplicationWindow {
                             }
                         }
 
-                        RowLayout {
+                        GridLayout {
                             visible: win.page === "categories"
                             Layout.fillWidth: true
+                            columns: win.phoneLayout ? 2 : 3
                             LedgerInput {
                                 objectName: "categorySearch"
+                                Layout.columnSpan: win.phoneLayout ? 2 : 1
                                 Layout.fillWidth: true
                                 placeholderText: win.showTags ? qsTr("Search tags") : qsTr("Search categories")
                                 text: win.categorySearch
@@ -1114,7 +1163,7 @@ ApplicationWindow {
                                 spacing: 8
                                 PlainLabel {
                                     Layout.fillWidth: true
-                                    text: qsTr("This workspace is stored on this computer under your user account.")
+                                    text: qsTr("This workspace is stored on this device.")
                                     color: appColors.muted
                                     wrapMode: Text.WordWrap
                                 }
@@ -1155,7 +1204,7 @@ ApplicationWindow {
     WindowDialog {
         id: planMonthDialog
         title: qsTr("Choose month")
-        width: 340
+        width: Math.min(340, win.width - 24)
         onOpened: {
             planMonthInput.forceActiveFocus()
             planMonthInput.selectAll()
@@ -1188,7 +1237,7 @@ ApplicationWindow {
         id: quickCategoryDialog
         objectName: "quickCategoryDialog"
         property string categoryType: "Expense"
-        width: 385
+        width: Math.min(385, win.width - 24)
         title: categoryType === "Income" ? qsTr("Add income category") : qsTr("Add expense category")
         onOpened: quickCategoryName.forceActiveFocus()
         contentItem: ColumnLayout {
@@ -1226,11 +1275,11 @@ ApplicationWindow {
         id: editDialog
         objectName: "financeEditor"
         width: Math.min(["category", "tag", "planCreate", "planIncome"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
-        height: Math.min(win.editorData.action === "tag" ? 230 : ["planCreate", "planIncome"].includes(win.editorData.action) ? 300
+        height: Math.min(win.phoneLayout ? 730 : win.editorData.action === "tag" ? 230 : ["planCreate", "planIncome"].includes(win.editorData.action) ? 300
                        : win.editorData.action === "category" ? 405
                        : win.editorData.action === "transaction" && !win.showTransactionDetails
                            ? (["Repayment", "Transfer"].includes(win.fieldValues.type) ? 530 : 445)
-                           : 695, win.height - 85)
+                           : 695, Math.max(210, win.height - (win.phoneLayout ? 30 : 85)))
         title: win.editorData.action === "tag" ? (win.fieldValues.previous ? qsTr("Edit tag") : qsTr("Add tag"))
              : win.editorData.action === "planIncome" ? (win.fieldValues.id ? qsTr("Edit income") : qsTr("Add income"))
              : win.editorData.title || ""
@@ -1264,8 +1313,9 @@ ApplicationWindow {
                 contentWidth: availableWidth
                 clip: true
                 GridLayout {
+                    id: editorFields
                     width: editorScroll.availableWidth
-                    columns: win.editorData.action === "planCreate" ? 1 : 2
+                    columns: win.phoneLayout || win.editorData.action === "planCreate" ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 9
                     Repeater {
@@ -1279,7 +1329,7 @@ ApplicationWindow {
                             Layout.minimumWidth: 0
                             Layout.columnSpan: modelData.type === "notes" || modelData.type === "check"
                                                || modelData.key === "loan"
-                                               || (modelData.key === "planGroup" && !win.fieldValues.planGroup) ? 2 : 1
+                                               || (modelData.key === "planGroup" && !win.fieldValues.planGroup) ? editorFields.columns : 1
                             visible: win.isVisible(modelData)
                             spacing: 0
                             readonly property string label: modelData.planSelector === "entry" && win.fieldValues.type === "Income"
@@ -1401,11 +1451,13 @@ ApplicationWindow {
                 text: win.showTransactionDetails ? qsTr("Hide details") : qsTr("More details")
                 onClicked: win.showTransactionDetails = !win.showTransactionDetails
             }
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
+                columns: win.phoneLayout ? 2 : 3
                 visible: win.editorData.action === "transaction" && win.showTransactionDetails
                 PlainLabel {
                     Layout.fillWidth: true
+                    Layout.columnSpan: win.phoneLayout ? 2 : 1
                     text: qsTr("Attachments: %1").arg((win.fieldValues.removeAttachments ? 0 : (win.fieldValues.originalAttachments || []).length) + win.newAttachments.length)
                 }
                 ActionButton {
@@ -1471,7 +1523,7 @@ ApplicationWindow {
         id: confirm
         objectName: "financeConfirmation"
         property string description: ""
-        width: 430
+        width: Math.min(430, win.width - 24)
         closePolicy: Popup.CloseOnEscape
         contentItem: ColumnLayout {
             PlainLabel { Layout.fillWidth: true; text: confirm.description; wrapMode: Text.WordWrap }

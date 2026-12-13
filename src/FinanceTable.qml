@@ -7,6 +7,7 @@ LedgerFrame {
     id: card
     required property var group
     property bool selectRows: false
+    readonly property bool narrow: width < 470
     property var menuActions: null
     property real firstWeight: 2.4
     readonly property bool hasRowActions: (group.rows || []).length > 0
@@ -58,25 +59,31 @@ LedgerFrame {
         anchors.topMargin: 19
         spacing: 4
 
-        RowLayout {
+        ColumnLayout {
             visible: !!card.group.note || (card.group.ops || []).length > 0
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true
+                visible: !!card.group.note
                 text: card.group.note || ""
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 color: card.colors.muted
                 font.family: card.colors.family
             }
-            Repeater {
-                model: card.group.ops || []
-                delegate: LedgerButton {
-                    required property var modelData
-                    colors: card.colors
-                    objectName: "groupAction_" + modelData.name
-                    text: modelData.label
-                    onClicked: card.operated(modelData)
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: card.group.ops || []
+                    delegate: LedgerButton {
+                        required property var modelData
+                        colors: card.colors
+                        objectName: "groupAction_" + modelData.name
+                        text: modelData.label
+                        implicitHeight: card.narrow ? 44 : 34
+                        onClicked: card.operated(modelData)
+                    }
                 }
             }
         }
@@ -92,7 +99,7 @@ LedgerFrame {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: !!card.group.rows && card.group.rows.length > 0
+            visible: !card.narrow && !!card.group.rows && card.group.rows.length > 0
             spacing: 9
             Item { visible: card.selectRows; Layout.preferredWidth: 26 }
             Repeater {
@@ -153,6 +160,7 @@ LedgerFrame {
                             required property int index
                             required property string modelData
                             Layout.fillWidth: true
+                            visible: !card.narrow || index === 0
                             Layout.preferredWidth: card.columnWeight(index)
                             Layout.minimumWidth: 0
                             implicitHeight: index === 0 && modelData.includes("\n") ? 45 : 35
@@ -183,7 +191,8 @@ LedgerFrame {
                         visible: card.hasRowActions
                         enabled: record.actions.length > 0
                         opacity: enabled ? 1 : 0
-                        Layout.preferredWidth: 38
+                        Layout.preferredWidth: card.narrow ? 44 : 38
+                        Layout.preferredHeight: card.narrow ? 44 : implicitHeight
                         text: "⋯"
                         font.pixelSize: 19
                         Accessible.name: qsTr("Actions for %1").arg(record.modelData.cells[0].split("\n")[0])
@@ -212,6 +221,41 @@ LedgerFrame {
                                 }
                                 onObjectAdded: (index, object) => rowMenu.insertItem(index, object)
                                 onObjectRemoved: (index, object) => rowMenu.removeItem(object)
+                            }
+                        }
+                    }
+                }
+                GridLayout {
+                    visible: card.narrow
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 4
+                    Repeater {
+                        model: card.narrow ? record.modelData.cells.slice(1) : []
+                        delegate: ColumnLayout {
+                            required property int index
+                            required property string modelData
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.minimumWidth: 0
+                            spacing: 1
+                            Label {
+                                Layout.fillWidth: true
+                                text: card.group.columns[parent.index + 1] || ""
+                                color: card.colors.muted
+                                font.family: card.colors.family
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: parent.modelData
+                                textFormat: Text.PlainText
+                                color: card.tone(text)
+                                font.family: card.colors.family
+                                font.pixelSize: 13
+                                wrapMode: Text.Wrap
                             }
                         }
                     }

@@ -1,7 +1,7 @@
 // Ledger records personal income and expenses.
 
 #include <QGuiApplication>
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
 #include <QApplication>
 #endif
 #include <QStringList>
@@ -21,6 +21,7 @@
 #include "workspace.h"
 
 int main(int argc, char *argv[]) {
+#ifndef Q_OS_ANDROID
     QStringList args;
     for (int i = 1; i < argc; ++i)
         args.append(QString::fromLocal8Bit(argv[i]));
@@ -31,7 +32,9 @@ int main(int argc, char *argv[]) {
         return runCommand(app.arguments().mid(1));
     }
 
-#ifdef Q_OS_WIN
+#endif
+
+#if defined(Q_OS_WIN) || defined(Q_OS_ANDROID)
     QApplication app(argc, argv);
 #else
     QGuiApplication app(argc, argv);

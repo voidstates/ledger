@@ -19,10 +19,15 @@ namespace {
 constexpr qsizetype MaxSize = 8 * 1024 * 1024;
 bool read(const QString &path, QByteArray *bytes) {
     QFileInfo info(path);
-    if (!info.exists())
+#ifdef Q_OS_ANDROID
+    const bool document = path.startsWith("content://");
+#else
+    constexpr bool document = false;
+#endif
+    if (!document && !info.exists())
         return !info.isSymLink();
     QFile file(path);
-    if (!info.isFile() || info.size() > MaxSize || !file.open(QIODevice::ReadOnly))
+    if ((!document && !info.isFile()) || info.size() > MaxSize || !file.open(QIODevice::ReadOnly))
         return false;
     *bytes = file.read(MaxSize + 1);
     return !bytes->isEmpty() && bytes->size() <= MaxSize && file.error() == QFileDevice::NoError;
@@ -41,6 +46,18 @@ bool samePath(const QString &first, const QString &second) {
     return normalize(first).compare(normalize(second), caseSensitivity) == 0;
 }
 bool atomicWrite(const QString &path, const QByteArray &bytes) {
+#ifdef Q_OS_ANDROID
+    // The document picker grants access to the selected URI. Atomic rename is
+    // reserved for Ledger's internal files and ordinary filesystem paths.
+    if (path.startsWith("content://")) {
+        QFile document(path);
+        if (!document.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        const bool written = document.write(bytes) == bytes.size() && document.flush();
+        document.close();
+        return written && document.error() == QFileDevice::NoError;
+    }
+#endif
     QSaveFile file(path);
     file.setDirectWriteFallback(false);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
@@ -380,7 +397,12 @@ void Workspace::fileSelected(const QString &task, const QString &path, const QVa
     if (task == "attachment") {
         QFileInfo info(path);
         QFile file(path);
-        if (!info.isFile() || !info.size() || info.size() > 200000 || !file.open(QIODevice::ReadOnly)) {
+#ifdef Q_OS_ANDROID
+        const bool document = path.startsWith("content://");
+#else
+        constexpr bool document = false;
+#endif
+        if ((!document && (!info.isFile() || !info.size())) || info.size() > 200000 || !file.open(QIODevice::ReadOnly)) {
             fail(tr("Choose a readable attachment no larger than 200 KB."));
             return;
         }
