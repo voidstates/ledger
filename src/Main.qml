@@ -774,8 +774,17 @@ ApplicationWindow {
                     ActionButton {
                         id: phoneNavigation
                         visible: win.phoneLayout
-                        text: "☰"
                         Accessible.name: qsTr("Open navigation")
+                        contentItem: Item {
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Repeater {
+                                    model: 3
+                                    Rectangle { width: 16; height: 2; color: appColors.ink }
+                                }
+                            }
+                        }
                         Layout.preferredWidth: 44
                         Layout.preferredHeight: 44
                         objectName: "openPhoneNavigation"
@@ -783,7 +792,7 @@ ApplicationWindow {
                     }
                     PlainLabel {
                         Layout.fillWidth: true
-                        text: win.phoneLayout ? (win.planningPage ? win.pages[win.currentPage].title : win.title) : win.model.name || qsTr("Local workspace")
+                        text: win.phoneLayout ? win.title : win.model.name || qsTr("Local workspace")
                         color: appColors.muted
                         font.pixelSize: 13
                         elide: Text.ElideRight
@@ -927,7 +936,13 @@ ApplicationWindow {
                         RowLayout {
                             visible: win.page === "dashboard" && workspace.ready
                             Layout.fillWidth: true
-                            PlainLabel { Layout.fillWidth: true; text: win.model.monthLabel || ""; color: appColors.muted }
+                            PlainLabel {
+                                visible: !win.phoneLayout
+                                Layout.fillWidth: true
+                                text: win.model.monthLabel || ""
+                                elide: Text.ElideRight
+                                color: appColors.muted
+                            }
                             ActionButton {
                                 visible: !win.model.hasRecords
                                 text: qsTr("Load sample data")
@@ -1141,6 +1156,36 @@ ApplicationWindow {
                         }
 
                         Surface {
+                            visible: win.android && win.page === "settings"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.topMargin: 7
+                            implicitHeight: updateBody.implicitHeight + 32
+                            legend: qsTr("App updates")
+
+                            ColumnLayout {
+                                id: updateBody
+                                anchors.fill: parent
+                                anchors.margins: 13
+                                spacing: 6
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Installed version %1").arg(Qt.application.version)
+                                    color: appColors.muted
+                                    wrapMode: Text.WordWrap
+                                }
+                                PrimaryButton {
+                                    objectName: "updateLedgerAndroid"
+                                    text: qsTr("Update Ledger")
+                                    Layout.preferredHeight: 44
+                                    onClicked: {
+                                        if (!Qt.openUrlExternally("https://github.com/voidstates/ledger/releases?q=tag%3Aandroid-v"))
+                                            win.success(qsTr("Could not open the release page."))
+                                    }
+                                }
+                            }
+                        }
+                        Surface {
                             visible: win.page === "settings"
                             Layout.fillWidth: true
                             Layout.topMargin: 7
@@ -1174,36 +1219,6 @@ ApplicationWindow {
                                         visible: !win.model.hasRecords
                                         text: qsTr("Load sample data")
                                         onClicked: win.execute("loadDemo", {})
-                                    }
-                                }
-                            }
-                        }
-                        Surface {
-                            visible: win.android && win.page === "settings"
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            Layout.topMargin: 7
-                            implicitHeight: updateBody.implicitHeight + 32
-                            legend: qsTr("App updates")
-
-                            ColumnLayout {
-                                id: updateBody
-                                anchors.fill: parent
-                                anchors.margins: 13
-                                spacing: 6
-                                PlainLabel {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Installed version %1").arg(Qt.application.version)
-                                    color: appColors.muted
-                                    wrapMode: Text.WordWrap
-                                }
-                                PrimaryButton {
-                                    objectName: "updateLedgerAndroid"
-                                    text: qsTr("Update Ledger")
-                                    Layout.preferredHeight: 44
-                                    onClicked: {
-                                        if (!Qt.openUrlExternally("https://github.com/voidstates/ledger/releases?q=tag%3Aandroid-v"))
-                                            win.success(qsTr("Could not open the release page."))
                                     }
                                 }
                             }

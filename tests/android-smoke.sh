@@ -20,6 +20,47 @@ for attempt in {1..20}; do
 done
 
 adb exec-out screencap -p > "$evidence/window.png"
+grep -Eq 'Add transaction|Load sample data' "$evidence/window.xml"
+
+tap_control() {
+    local file=$1 label=$2
+    local center
+    center=$(python - "$file" "$label" <<'PYTHON'
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+file, label = sys.argv[1:]
+for node in ET.parse(file).iter("node"):
+    if label not in (node.get("text"), node.get("content-desc")):
+        continue
+    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+    if bounds:
+        left, top, right, bottom = map(int, bounds.groups())
+        if right > left and bottom > top:
+            print((left + right) // 2, (top + bottom) // 2)
+            sys.exit(0)
+sys.exit(1)
+PYTHON
+)
+    read -r x y <<< "$center"
+    adb shell input tap "$x" "$y"
+}
+
+dump_screen() {
+    adb shell uiautomator dump /sdcard/ledger-window.xml > /dev/null
+    adb pull /sdcard/ledger-window.xml "$1" > /dev/null
+}
+
+tap_control "$evidence/window.xml" 'Open navigation'
+sleep 1
+read -r screen_width screen_height < <(adb shell wm size | tail -1 | tr -d '\r' | sed -E 's/.*: ([0-9]+)x([0-9]+)/\1 \2/')
+adb shell input swipe "$((screen_width / 2))" "$((screen_height * 4 / 5))" "$((screen_width / 2))" "$((screen_height / 3))" 350
+dump_screen "$evidence/drawer.xml"
+tap_control "$evidence/drawer.xml" Settings
+dump_screen "$evidence/settings.xml"
+grep -F 'Update Ledger' "$evidence/settings.xml"
+adb exec-out screencap -p > "$evidence/settings.png"
 adb logcat -d > "$evidence/logcat.txt"
 grep -Eq 'Add transaction|Load sample data' "$evidence/window.xml"
 if grep -E 'Failed to load component|qrc:/[^ ]+:[0-9]+:[0-9]+:' "$evidence/logcat.txt"; then

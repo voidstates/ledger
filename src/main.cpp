@@ -47,6 +47,11 @@ int main(int argc, char *argv[]) {
     app.setDesktopFileName("ledger");
     app.setWindowIcon(QIcon::fromTheme("ledger", QIcon(":/ledger.svg")));
 
+#ifdef Q_OS_ANDROID
+    // Ledger uses 2D controls and charts. Raster rendering avoids visual
+    // corruption observed with the Android OpenGL scene graph.
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+#endif
     QQuickStyle::setStyle("Material");
 
     // Installed before anything is translated, and every qsTr() binding is

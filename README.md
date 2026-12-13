@@ -30,7 +30,7 @@ tar -xzf Ledger-1.10.0-linux-x64.tar.gz -C ~/.local
 
 Download the signed APK from [Ledger Android releases](https://github.com/voidstates/ledger/releases?q=tag%3Aandroid-v) on an ARM64 device running Android 9 or later. Open it in Files to install. In Ledger, use **Settings → Update Ledger** to open the Android releases in your browser and download a newer version.
 
-Before moving from the original debug-signed 1.10.0 preview to the 1.10.1 release, export a workspace backup and verify you can find the JSON file. Android requires a one-time uninstall for that signing-key change. Install the new release and restore the backup. Subsequent releases signed with the same key can install over it.
+Before moving from the original debug-signed 1.10.0 preview to the signed release, export a workspace backup and verify you can find the JSON file. Android requires a one-time uninstall for that signing-key change. Install the new release and restore the backup. Subsequent releases signed with the same key can install over it.
 
 Ledger stores records locally. To move a workspace between devices, use **Settings → Export workspace backup**, copy the JSON file, and use **Settings → Restore workspace backup** on the other device. Restoring replaces the active workspace.
 

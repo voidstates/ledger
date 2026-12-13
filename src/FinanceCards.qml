@@ -7,7 +7,7 @@ GridLayout {
     required property var metrics
     required property LedgerPalette colors
     Layout.topMargin: 7
-    columns: width < 810 ? 2 : 4
+    columns: width < 325 ? 1 : width < 810 ? 2 : 4
     columnSpacing: 10
     rowSpacing: 16
 
