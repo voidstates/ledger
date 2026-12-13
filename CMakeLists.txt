@@ -58,11 +58,11 @@ endif()
 qt_finalize_target(ledger)
 
 if(NOT ANDROID)
-  find_package(Qt6 ${ledger_qt_minimum} REQUIRED COMPONENTS Test)
+  find_package(Qt6 ${ledger_qt_minimum} REQUIRED COMPONENTS QuickTest Test)
   # The tests load the real Main.qml, so they carry the resources too.
   enable_testing()
   add_executable(ledger_tests tests/ledger_tests.cpp src/resources.qrc)
-  target_link_libraries(ledger_tests PRIVATE ledger_core Qt6::Test)
+  target_link_libraries(ledger_tests PRIVATE ledger_core Qt6::QuickTest Qt6::Test)
   add_test(NAME ledger_tests COMMAND ledger_tests)
   set_tests_properties(ledger_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 endif()

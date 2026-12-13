@@ -2,7 +2,7 @@
 
 ![Ledger showing a sample dashboard](share/screenshot.png)
 
-Ledger is a local-first personal finance desktop app for **Windows x64** and **Omarchy / Arch Linux x64**. Create monthly plans, record what you actually receive or spend, and see how far you are from your goals. Your financial records stay in a local workspace.
+Ledger is a local-first personal finance app for **Windows x64**, **Omarchy / Arch Linux x64**, and **Android ARM64** in preview. Create monthly plans, record what you actually receive or spend, and see how far you are from your goals. Your financial records stay in a local workspace.
 
 ## What you can do
 
@@ -26,7 +26,11 @@ mkdir -p ~/.local
 tar -xzf Ledger-1.10.0-linux-x64.tar.gz -C ~/.local
 ```
 
-To move your records between Windows and Linux, use **Settings → Export workspace backup** on the first machine and **Settings → Restore workspace backup** on the second.
+### Android preview
+
+Open a successful [Android APK build](https://github.com/voidstates/ledger/actions/workflows/android.yml?query=branch%3Aandroid-preview) and download the **Ledger-Android-arm64-v8a** artifact. Extract the artifact ZIP, copy the APK to an ARM64 device running Android 9 or later, and open the APK in Files. Android may ask you to allow installation from Files.
+
+The preview stores records locally. To move a workspace between devices, use **Settings → Export workspace backup**, copy the JSON file, and use **Settings → Restore workspace backup** on the other device. Restoring replaces the active workspace.
 
 ## Existing Ledger data
 
@@ -73,7 +77,22 @@ cmake --install build --config Release --prefix stage
 windeployqt --release --no-compiler-runtime --qmldir src --include-plugins qsvg,qsvgicon stage/ledger.exe
 ```
 
-The native executable embeds the finance rules and QML. It uses the desktop portal on Omarchy and native file dialogs on Windows. The calculations store monetary amounts in integer minor units, and cross-currency conversion is rounded in C++.
+### Android ARM64
+
+Use [Qt 6.10 for Android](https://doc.qt.io/qt-6.10/android-getting-started.html), its matching Linux host SDK, JDK 17, Android SDK 36, build tools 36.0.0, and NDK 27.2.12479018.
+
+```sh
+"$QT_ANDROID_PATH/bin/qt-cmake" -S . -B build/android-arm64 -G Ninja \
+  -DQT_HOST_PATH="$QT_HOST_PATH" \
+  -DANDROID_SDK_ROOT="$ANDROID_HOME" \
+  -DANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018" \
+  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
+cmake --build build/android-arm64 --target apk
+```
+
+The APK is written under `build/android-arm64/android-build/build/outputs/apk/`.
+
+The native executable embeds the finance rules and QML. It uses the desktop portal on Omarchy and native file dialogs on Windows and Android. The calculations store monetary amounts in integer minor units, and cross-currency conversion is rounded in C++.
 
 Use `ledger --help` for headless commands. Existing `list`, `add`, `edit`, `remove`, and `budget` commands write to the same workspace as the desktop app. Use `ledger workspace --json` for the complete records, `ledger workspace report "Cash flow" --json` to read a report, and `ledger backup <path>` to save a local backup. `ledger restore <path>` replaces the active workspace.
 

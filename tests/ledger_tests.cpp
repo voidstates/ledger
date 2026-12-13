@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QtQuickTest/quicktest.h>
 #include <QtTest>
 #include <limits>
 
@@ -624,6 +625,7 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         const auto click = [window](QQuickItem *control) {
+            QVERIFY(QQuickTest::qWaitForPolish(window));
             const auto center = control->mapToScene({control->width() / 2, control->height() / 2});
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
         };
