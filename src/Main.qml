@@ -1268,26 +1268,18 @@ ApplicationWindow {
                         }
                     }
                 }
-            }
-        }
-    }
 
-    footer: Item {
-        visible: win.phoneLayout
-        implicitHeight: visible ? 90 : 0
-        MobileNavigation {
-            anchors.fill: parent
-            anchors.leftMargin: win.width < 350 ? 12 : 16
-            anchors.rightMargin: anchors.leftMargin
-            anchors.bottomMargin: 14
-            colors: appColors
-            page: win.currentPage
-            canAdd: workspace.ready
-            onNavigate: index => win.selectPage(index)
-            onAddRequested: win.openEditor("transaction", "", "")
-            onMenuRequested: phonePages.open()
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
+                MobileNavigation {
+                    visible: win.phoneLayout
+                    Layout.fillWidth: true
+                    colors: appColors
+                    page: win.currentPage
+                    canAdd: workspace.ready
+                    onNavigate: index => win.selectPage(index)
+                    onAddRequested: win.openEditor("transaction", "", "")
+                    onMenuRequested: phonePages.open()
+                }
+            }
         }
     }
 
