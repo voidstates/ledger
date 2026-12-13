@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: Build and test
+    name: Linux x64 build and test
     runs-on: ubuntu-latest
     # Omarchy uses Arch's Qt packages.
     container: archlinux:latest
@@ -41,6 +41,25 @@ jobs:
 
       - name: Test
         run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test'
+
+      - name: Package and launch Ledger on Linux
+        shell: bash
+        run: |
+          su tester -c '
+            set -e
+            cmake --install build --prefix "$PWD/build/stage-linux"
+            export LEDGER_DATA_DIR="$PWD/build/ledger-smoke-data"
+            build/stage-linux/bin/ledger workspace action loadDemo "{}"
+            QT_QPA_PLATFORM=offscreen OMARCHY_LOOK_SCREENSHOT="$PWD/build/ledger-smoke.png" LEDGER_LOOK_PAGE=2 OMARCHY_LOOK_KEYS=Ctrl+N build/stage-linux/bin/ledger open
+            test -s build/ledger-smoke.png
+            tar -C build/stage-linux -czf build/Ledger-Linux-x64.tar.gz .
+          '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ledger-Linux-x64
+          path: build/Ledger-Linux-x64.tar.gz
+          if-no-files-found: error
 
   windows:
     name: Windows x64 build and test
