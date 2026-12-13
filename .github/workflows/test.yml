@@ -3,7 +3,7 @@ name: Test
 on:
   pull_request:
   push:
-    branches: [main, master, windows-compatibility]
+    branches: [main, master, windows-compatibility, android-preview]
 
 permissions:
   contents: read

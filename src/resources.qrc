@@ -3,6 +3,8 @@
         <file alias="Main.qml">Main.qml</file>
         <file>Legacy.qml</file>
         <file>FinanceCards.qml</file>
+        <file>MobileDashboard.qml</file>
+        <file>MobileNavigation.qml</file>
         <file>PlanningView.qml</file>
         <file>LedgerPalette.qml</file>
         <file>LedgerFrame.qml</file>
@@ -15,6 +17,8 @@
         <file>BudgetBoard.qml</file>
         <file>CategoryField.qml</file>
         <file alias="ledger.svg">../share/ledger.svg</file>
+        <file alias="fonts/JetBrainsMono.ttf">../share/fonts/JetBrainsMono.ttf</file>
+        <file alias="fonts/JetBrainsMono-OFL.txt">../share/fonts/JetBrainsMono-OFL.txt</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
         <file alias="i18n/ar.json">i18n/ar.json</file>

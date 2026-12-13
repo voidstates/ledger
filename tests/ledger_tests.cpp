@@ -1141,6 +1141,25 @@ private slots:
         window->setMinimumWidth(0);
         window->resize(393, 820);
         QTRY_VERIFY(visibleItem("openPhoneNavigation"));
+
+        clickNamed("mobileNav_home");
+        auto *mobileBalance = item(window->contentItem(), "mobileAvailableBalance");
+        QVERIFY(mobileBalance && mobileBalance->isVisible());
+        QCOMPARE(mobileBalance->property("text").toString(), ledger.view().value("dashboardSummary").toMap().value("available").toString());
+        clickNamed("mobileDashboardMonth");
+        auto *monthPicker = window->findChild<QObject *>("mobileMonthPicker");
+        QVERIFY(monthPicker);
+        QTRY_VERIFY(monthPicker->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!monthPicker->property("visible").toBool());
+        clickNamed("mobileAddTransaction");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        clickNamed("mobileNav_plan");
+        QTRY_VERIFY(visibleItem("addMonthlyPlan"));
+        clickNamed("mobileNav_reports");
+        QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("Reports & Analytics"));
         QVERIFY(!visibleItem("nav_settings"));
         auto *mobileDrawer = window->findChild<QObject *>("phoneNavigationDrawer");
         QVERIFY(mobileDrawer);

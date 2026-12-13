@@ -6,6 +6,8 @@ Ledger is a local-first personal finance app for **Windows x64**, **Omarchy / Ar
 
 ## What you can do
 
+Ledger uses a green dark palette across platforms. On Android, the home screen puts the available balance, monthly totals, and upcoming payments above a fixed navigation bar with quick access to planning, reports, and adding transactions.
+
 - **Plan a month.** Create multiple named plans for the same month. Open a plan card to forecast expected income and fixed, variable, or one-time expenses. Generate recurring commitments, edit amounts inline, and finalize or revise the plan.
 - **Track money as it moves.** Record income, expenses, refunds, and transfers across accounts and currencies. Choose a monthly plan and a named expense or income entry to autofill the available details. Linked partial payments and receipts update the remaining amount.
 - **Manage loans and debts.** Select **Loan & debt** in Add Transaction to see outstanding balances, choose a loan, and record a repayment.
@@ -23,7 +25,7 @@ Get the current Windows and Linux packages from [GitHub Releases](https://github
 
 ```sh
 mkdir -p ~/.local
-tar -xzf Ledger-1.10.0-linux-x64.tar.gz -C ~/.local
+tar -xzf Ledger-1.11.0-linux-x64.tar.gz -C ~/.local
 ```
 
 ### Android preview

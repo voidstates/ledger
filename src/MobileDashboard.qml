@@ -1,0 +1,159 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: home
+    required property LedgerPalette colors
+    required property var summary
+    required property var payments
+    required property string currency
+    signal paymentRequested(var operation)
+    spacing: 15
+
+    function compactAmount(value: string): string {
+        const prefix = currency + " "
+        return value.startsWith(prefix) ? value.slice(prefix.length) : value
+    }
+
+    component HomeLabel: Label {
+        color: home.colors.ink
+        font.family: home.colors.family
+        textFormat: Text.PlainText
+    }
+
+    LedgerFrame {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 82
+        colors: home.colors
+        legend: qsTr("Available balance")
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 13
+            spacing: 1
+            HomeLabel {
+                objectName: "mobileAvailableBalance"
+                Layout.fillWidth: true
+                text: home.summary.available || "—"
+                font.pixelSize: 28
+                font.weight: Font.Bold
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 16
+                elide: Text.ElideRight
+            }
+            HomeLabel {
+                Layout.fillWidth: true
+                text: qsTr("Projected: %1").arg(home.summary.projected || "—")
+                color: home.colors.muted
+                font.pixelSize: 12
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    GridLayout {
+        Layout.fillWidth: true
+        columns: 2
+        columnSpacing: 10
+        rowSpacing: 16
+        Repeater {
+            model: [
+                { label: qsTr("Income"), value: home.summary.income, tone: home.colors.positive },
+                { label: qsTr("Expenses"), value: home.summary.expenses },
+                { label: qsTr("Net savings"), value: home.summary.savings },
+                { label: qsTr("Net worth"), value: home.summary.worth },
+                { label: qsTr("Anticipated"), value: home.summary.anticipated },
+                { label: qsTr("Unpaid"), value: home.summary.unpaid }
+            ]
+            delegate: LedgerFrame {
+                id: metric
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: 49
+                colors: home.colors
+                legend: modelData.label
+                HomeLabel {
+                    anchors.fill: parent
+                    anchors.margins: 11
+                    text: home.compactAmount(metric.modelData.value || "—")
+                    color: metric.modelData.tone || home.colors.ink
+                    font.pixelSize: 17
+                    font.weight: Font.DemiBold
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 11
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
+            }
+        }
+    }
+
+    LedgerFrame {
+        Layout.fillWidth: true
+        Layout.topMargin: 1
+        implicitHeight: paymentList.implicitHeight + 28
+        colors: home.colors
+        legend: qsTr("Upcoming payments")
+        ColumnLayout {
+            id: paymentList
+            anchors.fill: parent
+            anchors.margins: 12
+            anchors.topMargin: 16
+            spacing: 1
+            HomeLabel {
+                visible: !(home.payments.rows || []).length
+                text: qsTr("No records to show.")
+                color: home.colors.muted
+            }
+            Repeater {
+                model: home.payments.rows || []
+                delegate: ItemDelegate {
+                    id: payment
+                    required property var modelData
+                    readonly property var cells: modelData.cells
+                    readonly property var operation: (modelData.actions || [])[0]
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 40
+                    horizontalPadding: 0
+                    verticalPadding: 0
+                    Accessible.name: cells.join(", ")
+                    onClicked: if (operation) home.paymentRequested(operation)
+                    background: Rectangle { color: payment.down || payment.activeFocus ? home.colors.hover : "transparent" }
+                    contentItem: RowLayout {
+                        spacing: 7
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            spacing: 1
+                            HomeLabel {
+                                Layout.fillWidth: true
+                                text: payment.cells[0]
+                                elide: Text.ElideRight
+                                font.pixelSize: 13
+                            }
+                            HomeLabel {
+                                Layout.fillWidth: true
+                                text: payment.cells[1]
+                                color: home.colors.muted
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                        }
+                        HomeLabel {
+                            text: home.compactAmount(payment.cells[2])
+                            font.pixelSize: 13
+                        }
+                        HomeLabel {
+                            text: payment.cells[3]
+                            color: text === "Overdue" ? home.colors.negative : home.colors.caution
+                            font.pixelSize: 12
+                            horizontalAlignment: Text.AlignRight
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

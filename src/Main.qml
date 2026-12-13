@@ -20,7 +20,13 @@ ApplicationWindow {
     Material.foreground: appColors.ink
     Material.accent: appColors.accent
 
-    LedgerPalette { id: appColors; desktopTheme: theme; appearance: win.model.appearance || "system" }
+    FontLoader { id: ledgerFont; source: "qrc:/fonts/JetBrainsMono.ttf" }
+    LedgerPalette {
+        id: appColors
+        desktopTheme: theme
+        appearance: win.model.appearance || "system"
+        family: ledgerFont.status === FontLoader.Ready ? ledgerFont.name : "monospace"
+    }
     readonly property var model: workspace.view
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property var pages: [
@@ -44,6 +50,7 @@ ApplicationWindow {
     readonly property bool splitDashboard: width >= 1040
     readonly property string page: pages[currentPage].key
     readonly property bool planningPage: page === "planning"
+    readonly property bool phoneHome: phoneLayout && page === "dashboard"
     property var transactionSelection: ({})
     property string transactionSearch: ""
     property string transactionType: ""
@@ -461,7 +468,7 @@ ApplicationWindow {
     }
     function groups() {
         switch (page) {
-        case "dashboard": return splitDashboard ? (model.dashboardGroups || []).slice(1) : model.dashboardGroups || []
+        case "dashboard": return phoneLayout ? [] : splitDashboard ? (model.dashboardGroups || []).slice(1) : model.dashboardGroups || []
         case "planning": return []
         case "transactions": return [filteredTransactions(), model.history || {}]
         case "categories": return categoryGroups()
@@ -471,7 +478,7 @@ ApplicationWindow {
     }
     function stats() {
         switch (page) {
-        case "dashboard": return model.dashboard || []
+        case "dashboard": return phoneLayout ? [] : model.dashboard || []
         case "accounts": return model.balances || []
         case "reports": return reportResult.metrics || []
         default: return []
@@ -762,37 +769,18 @@ ApplicationWindow {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.margins: win.phoneLayout ? 10 : 18
-                Layout.leftMargin: win.phoneLayout ? 10 : 0
+                Layout.margins: win.phoneLayout ? (win.width < 350 ? 12 : 16) : 18
+                Layout.leftMargin: win.phoneLayout ? (win.width < 350 ? 12 : 16) : 0
                 LayoutMirroring.enabled: win.rightToLeft
                 LayoutMirroring.childrenInherit: true
                 spacing: 11
 
                 RowLayout {
-                    visible: !win.planningPage || win.phoneLayout
+                    visible: !win.planningPage && !win.phoneLayout
                     Layout.fillWidth: true
-                    ActionButton {
-                        id: phoneNavigation
-                        visible: win.phoneLayout
-                        Accessible.name: qsTr("Open navigation")
-                        contentItem: Item {
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 4
-                                Repeater {
-                                    model: 3
-                                    Rectangle { width: 16; height: 2; color: appColors.ink }
-                                }
-                            }
-                        }
-                        Layout.preferredWidth: 44
-                        Layout.preferredHeight: 44
-                        objectName: "openPhoneNavigation"
-                        onClicked: phonePages.open()
-                    }
                     PlainLabel {
                         Layout.fillWidth: true
-                        text: win.phoneLayout ? win.title : win.model.name || qsTr("Local workspace")
+                        text: win.model.name || qsTr("Local workspace")
                         color: appColors.muted
                         font.pixelSize: 13
                         elide: Text.ElideRight
@@ -815,23 +803,6 @@ ApplicationWindow {
                         onClicked: win.openEditor("notifications", "", "")
                     }
                     ActionButton { visible: !win.phoneLayout; text: qsTr("Shortcuts"); onClicked: help.open() }
-                    ActionButton {
-                        id: phoneActions
-                        visible: win.phoneLayout
-                        text: "⋯"
-                        Accessible.name: qsTr("More actions")
-                        Layout.preferredWidth: 44
-                        Layout.preferredHeight: 44
-                        onClicked: phoneMenu.open()
-                        Menu {
-                            id: phoneMenu
-                            x: phoneActions.width - width
-                            y: phoneActions.height
-                            MenuItem { text: qsTr("Undo"); enabled: workspace.canUndo; onTriggered: if (workspace.undo()) win.success(qsTr("Change undone.")) }
-                            MenuItem { text: qsTr("Redo"); enabled: workspace.canRedo; onTriggered: if (workspace.redo()) win.success(qsTr("Change redone.")) }
-                            MenuItem { text: qsTr("Notifications"); onTriggered: win.openEditor("notifications", "", "") }
-                        }
-                    }
                     PrimaryButton {
                         text: qsTr("Add transaction")
                         Layout.preferredHeight: win.phoneLayout ? 44 : implicitHeight
@@ -840,10 +811,10 @@ ApplicationWindow {
                     }
                 }
 
-                Rectangle { visible: !win.planningPage; Layout.fillWidth: true; Layout.preferredHeight: 1; color: appColors.edge }
+                Rectangle { visible: !win.planningPage && !win.phoneLayout; Layout.fillWidth: true; Layout.preferredHeight: 1; color: appColors.edge }
 
                 GridLayout {
-                    visible: !win.planningPage
+                    visible: !win.planningPage && !win.phoneHome
                     Layout.fillWidth: true
                     columns: win.phoneLayout ? 1 : 2
                     ColumnLayout {
@@ -894,6 +865,56 @@ ApplicationWindow {
                         }
                     }
                 }
+                RowLayout {
+                    visible: win.phoneHome
+                    Layout.fillWidth: true
+                    Layout.topMargin: 9
+                    Layout.bottomMargin: 5
+                    spacing: 9
+                    Rectangle {
+                        Layout.preferredWidth: 36
+                        Layout.preferredHeight: 36
+                        color: appColors.light ? appColors.panel : "#0f3d2e"
+                        Item {
+                            anchors.centerIn: parent
+                            width: 22
+                            height: 24
+                            Rectangle { x: 1; y: 1; width: 4; height: 22; radius: 2; color: appColors.ink }
+                            Rectangle { x: 1; y: 19; width: 22; height: 4; radius: 2; color: appColors.ink }
+                            Rectangle { x: 9; y: 4; width: 12; height: 3; radius: 2; color: appColors.ink }
+                            Rectangle { x: 9; y: 11; width: 9; height: 3; radius: 2; color: appColors.accent }
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 1
+                        PlainLabel {
+                            Layout.fillWidth: true
+                            text: win.pages[0].title
+                            font.pixelSize: win.width < 350 ? 21 : 25
+                            font.weight: Font.Bold
+                            elide: Text.ElideRight
+                            Accessible.role: Accessible.Heading
+                        }
+                        PlainLabel {
+                            Layout.fillWidth: true
+                            text: qsTr("Amounts in %1").arg(win.model.currency || "")
+                            color: appColors.muted
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                    }
+                    ActionButton {
+                        objectName: "mobileDashboardMonth"
+                        text: workspace.month
+                        Accessible.name: qsTr("Choose month")
+                        onClicked: {
+                            planMonthInput.text = workspace.month
+                            planMonthDialog.open()
+                        }
+                    }
+                }
                 PlainLabel {
                     Layout.fillWidth: true
                     readonly property string reportError: win.page === "reports" ? win.reportResult.error || "" : ""
@@ -918,7 +939,7 @@ ApplicationWindow {
                         spacing: 12
 
                         Surface {
-                            visible: !!win.model.demo && !win.planningPage
+                            visible: !!win.model.demo && !win.planningPage && !win.phoneHome
                             Layout.fillWidth: true
                             Layout.topMargin: 7
                             Layout.preferredHeight: 48
@@ -934,7 +955,7 @@ ApplicationWindow {
                             }
                         }
                         RowLayout {
-                            visible: win.page === "dashboard" && workspace.ready
+                            visible: win.page === "dashboard" && !win.phoneLayout && workspace.ready
                             Layout.fillWidth: true
                             PlainLabel {
                                 visible: !win.phoneLayout
@@ -949,6 +970,27 @@ ApplicationWindow {
                                 onClicked: win.execute("loadDemo", {})
                             }
                             ActionButton { text: qsTr("Open monthly plan"); onClicked: win.selectPage(1) }
+                        }
+                        MobileDashboard {
+                            visible: win.phoneHome
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.topMargin: 8
+                            colors: appColors
+                            summary: win.model.dashboardSummary || ({})
+                            payments: win.model.dashboardUpcoming || ({})
+                            currency: win.model.currency || ""
+                            onPaymentRequested: operation => win.action(operation)
+                        }
+                        ActionButton {
+                            visible: win.phoneHome && workspace.ready && (!win.model.hasRecords || !!win.model.demo)
+                            text: win.model.demo ? qsTr("Clear sample data") : qsTr("Load sample data")
+                            onClicked: {
+                                if (win.model.demo)
+                                    win.confirmAction(qsTr("Clear sample data?"), qsTr("This clears all records in the sample workspace."), () => win.execute("clearDemo", {}))
+                                else
+                                    win.execute("loadDemo", {})
+                            }
                         }
                         PlanningView {
                             id: planner
@@ -980,7 +1022,7 @@ ApplicationWindow {
                             colors: appColors
                         }
                         RowLayout {
-                            visible: win.page === "dashboard" || (win.page === "reports" && ["Cash flow","Spending trends","Monthly comparison"].includes(win.reportKind))
+                            visible: (win.page === "dashboard" && !win.phoneLayout) || (win.page === "reports" && ["Cash flow","Spending trends","Monthly comparison"].includes(win.reportKind))
                             Layout.fillWidth: true
                             spacing: 10
                             FinanceChart {
@@ -1229,6 +1271,25 @@ ApplicationWindow {
         }
     }
 
+    footer: Item {
+        visible: win.phoneLayout
+        implicitHeight: visible ? 90 : 0
+        MobileNavigation {
+            anchors.fill: parent
+            anchors.leftMargin: win.width < 350 ? 12 : 16
+            anchors.rightMargin: anchors.leftMargin
+            anchors.bottomMargin: 14
+            colors: appColors
+            page: win.currentPage
+            canAdd: workspace.ready
+            onNavigate: index => win.selectPage(index)
+            onAddRequested: win.openEditor("transaction", "", "")
+            onMenuRequested: phonePages.open()
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+        }
+    }
+
     Drawer {
         id: phonePages
         objectName: "phoneNavigationDrawer"
@@ -1269,6 +1330,26 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 clip: true
                 model: win.pages
+                footer: ColumnLayout {
+                    width: ListView.view.width
+                    ActionButton {
+                        Layout.fillWidth: true
+                        text: qsTr("Notifications")
+                        onClicked: { phonePages.close(); win.openEditor("notifications", "", "") }
+                    }
+                    ActionButton {
+                        Layout.fillWidth: true
+                        text: qsTr("Undo")
+                        enabled: workspace.canUndo
+                        onClicked: { phonePages.close(); if (workspace.undo()) win.success(qsTr("Change undone.")) }
+                    }
+                    ActionButton {
+                        Layout.fillWidth: true
+                        text: qsTr("Redo")
+                        enabled: workspace.canRedo
+                        onClicked: { phonePages.close(); if (workspace.redo()) win.success(qsTr("Change redone.")) }
+                    }
+                }
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 delegate: ItemDelegate {
                     id: phonePage
@@ -1307,6 +1388,7 @@ ApplicationWindow {
 
     WindowDialog {
         id: planMonthDialog
+        objectName: "mobileMonthPicker"
         title: qsTr("Choose month")
         width: Math.min(340, win.width - 24)
         onOpened: {

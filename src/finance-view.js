@@ -326,6 +326,10 @@ function workspaceView(s,m,selected=''){
     r.progress=Math.max(0,Math.min(1,x.spent/x.available));return r;
   });
   const recent=upcomingGroup(monthly.items);
+  const dashboardSummary={
+    available:fmt(s,w.available),projected:fmt(s,monthly.projected),income:fmt(s,actual.income),expenses:fmt(s,actual.expenses),
+    savings:fmt(s,actual.net),worth:fmt(s,w.net),anticipated:fmt(s,monthly.expected),unpaid:fmt(s,monthly.commitments)
+  };
   const spendingRows=Object.entries(actual.groups).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([c,v])=>{
     const r=row(c,[categoryLabel(s,c),fmt(s,v)]);
     r.progress=actual.expenses>0?Math.min(1,Math.max(0,v/actual.expenses)):0;
@@ -372,9 +376,10 @@ function workspaceView(s,m,selected=''){
     monthLabel:native.monthLabel(m,s.settings.locale),today:dayFor(s),demo:s.demo,currency:s.settings.currency,name:s.settings.name,
     hasRecords:!!(s.accounts.length||s.transactions.length||s.plans.length||s.rules.length||s.goals.length||s.budgets.length||s.loans.length||s.savedTags?.length),
     hasAccounts:!!s.accounts.length,hasPlan:!!p,activePlanId:p?.id||'',planCards:cards,planStatus:p?.status||'', canEdit:p?.status==='Draft',planInUse:!!p&&(p.items.some(item=>planLinks.has(item.id))||(p.income||[]).some(entry=>receipts.has(entry.id))),
-    dashboard:[metric('Available balance',fmt(s,w.available)),metric('Monthly income',fmt(s,actual.income),'Actual receipts','positive'),
-      metric('Monthly expenses',fmt(s,actual.expenses),'Net of refunds'),metric('Net savings',fmt(s,actual.net)),
-      metric('Net worth',fmt(s,w.net)),metric('Anticipated expenses',fmt(s,monthly.expected)),metric('Unpaid commitments',fmt(s,monthly.commitments)),metric('Projected balance',fmt(s,monthly.projected))],
+    dashboardSummary,dashboardUpcoming:recent,
+    dashboard:[metric('Available balance',dashboardSummary.available),metric('Monthly income',dashboardSummary.income,'Actual receipts','positive'),
+      metric('Monthly expenses',dashboardSummary.expenses,'Net of refunds'),metric('Net savings',dashboardSummary.savings),
+      metric('Net worth',dashboardSummary.worth),metric('Anticipated expenses',dashboardSummary.anticipated),metric('Unpaid commitments',dashboardSummary.unpaid),metric('Projected balance',dashboardSummary.projected)],
     dashboardGroups:[spending,recent,transactionGroup(s,latest.slice(0,6),'Recent transactions'),goalGroup],
     comparisons,planIncome:plannedIncomeTable(s,p,receipts),planGroups:plannedRows(s,p,m,summary),
     planPresentation:planPresentation(s,p,summary), planUpcoming:single?recent:upcomingGroup(summary.items),
