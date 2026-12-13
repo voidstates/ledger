@@ -1137,6 +1137,24 @@ private slots:
         QVERIFY(!visibleItem("planDetailsHeading"));
         QVERIFY(visibleItem("planCard_" + secondPlan));
         QVERIFY(!item(window->contentItem(), "planCard_" + firstPlan));
+
+        window->setMinimumWidth(0);
+        window->resize(393, 820);
+        QTRY_VERIFY(visibleItem("openPhoneNavigation"));
+        QVERIFY(!visibleItem("nav_settings"));
+        auto *mobileDrawer = window->findChild<QObject *>("phoneNavigationDrawer");
+        QVERIFY(mobileDrawer);
+        clickNamed("openPhoneNavigation");
+        QTRY_VERIFY(mobileDrawer->property("opened").toBool());
+        clickNamed("phoneNav_settings");
+        QTRY_VERIFY(!mobileDrawer->property("visible").toBool());
+        QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("Settings"));
+
+        clickNamed("openPhoneNavigation");
+        QTRY_VERIFY(mobileDrawer->property("opened").toBool());
+        clickNamed("phoneNav_transactions");
+        QTRY_VERIFY(!mobileDrawer->property("visible").toBool());
+        QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("Transactions"));
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
