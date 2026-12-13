@@ -9,6 +9,7 @@ ColumnLayout {
     required property var payments
     required property string currency
     signal paymentRequested(var operation)
+    signal allPaymentsRequested()
     spacing: 15
 
     function compactAmount(value: string): string {
@@ -96,6 +97,24 @@ ColumnLayout {
         implicitHeight: paymentList.implicitHeight + 28
         colors: home.colors
         legend: qsTr("Upcoming payments")
+        ToolButton {
+            visible: (home.payments.rows || []).length > 3
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            y: -17
+            height: 34
+            z: 1
+            text: qsTr("View all")
+            Accessible.name: qsTr("View all upcoming payments")
+            onClicked: home.allPaymentsRequested()
+            background: Rectangle { color: home.colors.canvas }
+            contentItem: HomeLabel {
+                text: qsTr("View all")
+                color: home.colors.accent
+                font.pixelSize: 11
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
         ColumnLayout {
             id: paymentList
             anchors.fill: parent
@@ -108,7 +127,7 @@ ColumnLayout {
                 color: home.colors.muted
             }
             Repeater {
-                model: home.payments.rows || []
+                model: (home.payments.rows || []).slice(0, 3)
                 delegate: ItemDelegate {
                     id: payment
                     required property var modelData

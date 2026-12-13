@@ -80,6 +80,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.minimumWidth: 0
+                Layout.maximumWidth: add ? 56 : Infinity
                 Layout.preferredHeight: add ? 54 : 52
                 Layout.alignment: add ? Qt.AlignTop : Qt.AlignBottom
                 padding: 0

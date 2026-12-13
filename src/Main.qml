@@ -972,6 +972,7 @@ ApplicationWindow {
                             ActionButton { text: qsTr("Open monthly plan"); onClicked: win.selectPage(1) }
                         }
                         MobileDashboard {
+                            id: mobileDashboard
                             visible: win.phoneHome
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -981,16 +982,16 @@ ApplicationWindow {
                             payments: win.model.dashboardUpcoming || ({})
                             currency: win.model.currency || ""
                             onPaymentRequested: operation => win.action(operation)
+                            onAllPaymentsRequested: {
+                                win.detailGroup = mobileDashboard.payments
+                                win.detailTitle = qsTr("Upcoming payments")
+                                details.open()
+                            }
                         }
                         ActionButton {
-                            visible: win.phoneHome && workspace.ready && (!win.model.hasRecords || !!win.model.demo)
-                            text: win.model.demo ? qsTr("Clear sample data") : qsTr("Load sample data")
-                            onClicked: {
-                                if (win.model.demo)
-                                    win.confirmAction(qsTr("Clear sample data?"), qsTr("This clears all records in the sample workspace."), () => win.execute("clearDemo", {}))
-                                else
-                                    win.execute("loadDemo", {})
-                            }
+                            visible: win.phoneHome && workspace.ready && !win.model.hasRecords
+                            text: qsTr("Load sample data")
+                            onClicked: win.execute("loadDemo", {})
                         }
                         PlanningView {
                             id: planner
