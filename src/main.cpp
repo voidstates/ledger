@@ -21,7 +21,12 @@
 #include "workspace.h"
 
 int main(int argc, char *argv[]) {
-#ifndef Q_OS_ANDROID
+#ifdef Q_OS_ANDROID
+    // Android can recreate its OpenGL surface as the activity resumes.
+    // Keep the 2D interface on the GUI render loop, without depth batching.
+    qputenv("QSG_RENDER_LOOP", "basic");
+    qputenv("QSG_NO_DEPTH_BUFFER", "1");
+#else
     QStringList args;
     for (int i = 1; i < argc; ++i)
         args.append(QString::fromLocal8Bit(argv[i]));
@@ -47,11 +52,6 @@ int main(int argc, char *argv[]) {
     app.setDesktopFileName("ledger");
     app.setWindowIcon(QIcon::fromTheme("ledger", QIcon(":/ledger.svg")));
 
-#ifdef Q_OS_ANDROID
-    // Ledger uses 2D controls and charts. Raster rendering avoids visual
-    // corruption observed with the Android OpenGL scene graph.
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-#endif
     QQuickStyle::setStyle("Material");
 
     // Installed before anything is translated, and every qsTr() binding is

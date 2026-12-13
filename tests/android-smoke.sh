@@ -8,6 +8,7 @@ mkdir -p "$evidence"
 
 adb install "$apk"
 adb logcat -c
+trap 'adb logcat -d > "$evidence/logcat.txt"' EXIT
 adb shell am start -W -n "$app/org.qtproject.qt.android.bindings.QtActivity"
 
 for attempt in {1..20}; do
@@ -24,7 +25,7 @@ grep -Eq 'Add transaction|Load sample data' "$evidence/window.xml"
 
 tap_control() {
     local file=$1 label=$2
-    local center
+    local center x y
     center=$(python - "$file" "$label" <<'PYTHON'
 import re
 import sys
@@ -59,7 +60,8 @@ adb shell input swipe "$((screen_width / 2))" "$((screen_height * 4 / 5))" "$((s
 dump_screen "$evidence/drawer.xml"
 tap_control "$evidence/drawer.xml" Settings
 dump_screen "$evidence/settings.xml"
-grep -F 'Update Ledger' "$evidence/settings.xml"
+grep -Fq 'Update Ledger' "$evidence/settings.xml"
+grep -Fq 'Installed version 1.10.3' "$evidence/settings.xml"
 adb exec-out screencap -p > "$evidence/settings.png"
 adb logcat -d > "$evidence/logcat.txt"
 grep -Eq 'Add transaction|Load sample data' "$evidence/window.xml"
