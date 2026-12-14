@@ -5,6 +5,8 @@
         <file>FinanceCards.qml</file>
         <file>GoogleDrivePanel.qml</file>
         <file>MobileDashboard.qml</file>
+        <file>DashboardCashFlow.qml</file>
+        <file>DashboardCategories.qml</file>
         <file>MobileNavigation.qml</file>
         <file>PlanningView.qml</file>
         <file>LedgerPalette.qml</file>

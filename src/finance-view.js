@@ -330,6 +330,21 @@ function workspaceView(s,m,selected=''){
     available:fmt(s,w.available),projected:fmt(s,monthly.projected),income:fmt(s,actual.income),expenses:fmt(s,actual.expenses),
     savings:fmt(s,actual.net),worth:fmt(s,w.net),anticipated:fmt(s,monthly.expected),unpaid:fmt(s,monthly.commitments)
   };
+  const cashFlow=Array.from({length:6},(_,index)=>{
+    const month=shiftMonth(m,index-5);
+    const totals=index===5?actual:monthTotals(s,month);
+    const scale=10**units(s.settings.currency);
+    return {month,income:totals.income/scale,expenses:totals.expenses/scale,
+      incomeText:fmt(s,totals.income),expensesText:fmt(s,totals.expenses)};
+  });
+  const positiveCategories=Object.entries(actual.groups).filter(([,amount])=>amount>0).sort((a,b)=>b[1]-a[1]);
+  const categoryTotal=positiveCategories.reduce((sum,[,amount])=>sum+amount,0);
+  const categorySlices=positiveCategories.length>4
+    ? [...positiveCategories.slice(0,3),[null,positiveCategories.slice(3).reduce((sum,[,amount])=>sum+amount,0)]]
+    : positiveCategories;
+  const dashboardCategories={total:fmt(s,categoryTotal),slices:categorySlices.map(([category,amount])=>({
+    label:category===null?'':categoryLabel(s,category),amount:fmt(s,amount),share:amount/categoryTotal
+  }))};
   const spendingRows=Object.entries(actual.groups).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([c,v])=>{
     const r=row(c,[categoryLabel(s,c),fmt(s,v)]);
     r.progress=actual.expenses>0?Math.min(1,Math.max(0,v/actual.expenses)):0;
@@ -376,7 +391,7 @@ function workspaceView(s,m,selected=''){
     monthLabel:native.monthLabel(m,s.settings.locale),today:dayFor(s),demo:s.demo,currency:s.settings.currency,name:s.settings.name,
     hasRecords:!!(s.accounts.length||s.transactions.length||s.plans.length||s.rules.length||s.goals.length||s.budgets.length||s.loans.length||s.savedTags?.length),
     hasAccounts:!!s.accounts.length,hasPlan:!!p,activePlanId:p?.id||'',planCards:cards,planStatus:p?.status||'', canEdit:p?.status==='Draft',planInUse:!!p&&(p.items.some(item=>planLinks.has(item.id))||(p.income||[]).some(entry=>receipts.has(entry.id))),
-    dashboardSummary,dashboardUpcoming:recent,
+    dashboardSummary,dashboardUpcoming:recent,cashFlow,dashboardCategories,
     dashboard:[metric('Available balance',dashboardSummary.available),metric('Monthly income',dashboardSummary.income,'Actual receipts','positive'),
       metric('Monthly expenses',dashboardSummary.expenses,'Net of refunds'),metric('Net savings',dashboardSummary.savings),
       metric('Net worth',dashboardSummary.worth),metric('Anticipated expenses',dashboardSummary.anticipated),metric('Unpaid commitments',dashboardSummary.unpaid),metric('Projected balance',dashboardSummary.projected)],

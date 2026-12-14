@@ -365,5 +365,12 @@
   "Use the same passphrase on every device. Ledger needs it to decrypt your backups.": "Use the same passphrase on every device. Ledger needs it to decrypt your backups.",
   "Waiting for Google authorization…": "Waiting for Google authorization…",
   "Workspace synced from Google Drive.": "Workspace synced from Google Drive.",
-  "Workspace uploaded to Google Drive.": "Workspace uploaded to Google Drive."
+  "Workspace uploaded to Google Drive.": "Workspace uploaded to Google Drive.",
+  "Cash flow": "Cash flow",
+  "%1: Income %2, expenses %3": "%1: Income %2, expenses %3",
+  "Categories": "Categories",
+  "No spending in this month.": "No spending in this month.",
+  "spent": "spent",
+  "Other": "Other",
+  "%1%": "%1%"
 }
