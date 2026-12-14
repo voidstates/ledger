@@ -3,6 +3,7 @@
         <file alias="Main.qml">Main.qml</file>
         <file>Legacy.qml</file>
         <file>FinanceCards.qml</file>
+        <file>GoogleDrivePanel.qml</file>
         <file>MobileDashboard.qml</file>
         <file>MobileNavigation.qml</file>
         <file>PlanningView.qml</file>

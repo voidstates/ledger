@@ -44,6 +44,9 @@ public:
     Q_INVOKABLE qint64 convert(qint64 n, qint64 rate, int sourceUnits, int baseUnits) const;
     Q_INVOKABLE QString normalizeNumber(const QString &value) const;
     QVariant snapshot() const;
+    QByteArray cloudSnapshot() const;
+    bool cloudSnapshotCurrent() const;
+    QString cloudStatePath() const { return m_path + ".google-drive.ini"; }
     bool writeBackup(const QString &path);
     bool readBackup(const QString &path);
     QVariant legacySummary() const;

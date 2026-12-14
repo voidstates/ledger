@@ -3,7 +3,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [android-preview]
+    branches: [android-preview, google-drive]
 
 permissions:
   contents: read
@@ -93,6 +93,10 @@ jobs:
           grep -F "package: name='com.voidstates.ledger'" build/apk-info.txt
           grep -F "application-label:'Ledger'" build/apk-info.txt
           grep -F "native-code: '$ABI'" build/apk-info.txt
+          grep -F "android.permission.INTERNET" build/apk-info.txt
+          unzip -Z1 "$apk" > build/apk-files.txt
+          grep -Fx "lib/$ABI/libcrypto_3.so" build/apk-files.txt
+          grep -Fx "lib/$ABI/libssl_3.so" build/apk-files.txt
           cp "$apk" "build/Ledger-Android-$ABI.apk"
 
       - name: Make room for the virtual device

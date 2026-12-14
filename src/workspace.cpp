@@ -323,6 +323,20 @@ QString Workspace::pack(const QVariantMap &values) const {
 }
 QVariant Workspace::snapshot() const { return m_state.toVariant(); }
 
+QByteArray Workspace::cloudSnapshot() const {
+    return QJsonDocument::fromVariant(snapshot()).toJson(QJsonDocument::Compact);
+}
+
+bool Workspace::cloudSnapshotCurrent() const {
+    QByteArray stored;
+    if (!m_ready || !read(m_path, &stored) || stored != m_saved)
+        return false;
+    if (!stored.isEmpty())
+        return true;
+    QByteArray legacy;
+    return read(m_legacy, &legacy) && legacy == m_legacySaved;
+}
+
 bool Workspace::writeBackup(const QString &path) {
     if (!m_ready)
         return false;

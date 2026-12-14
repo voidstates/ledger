@@ -102,3 +102,12 @@ The native executable embeds the finance rules and QML. It uses the desktop port
 Use `ledger --help` for headless commands. Existing `list`, `add`, `edit`, `remove`, and `budget` commands write to the same workspace as the desktop app. Use `ledger workspace --json` for the complete records, `ledger workspace report "Cash flow" --json` to read a report, and `ledger backup <path>` to save a local backup. `ledger restore <path>` replaces the active workspace.
 
 File chooser behavior is adapted from the [Omacut portal picker](https://github.com/omacom/omacut/blob/master/src/portalfilepicker.cpp).
+
+## Google Drive setup
+
+Google Drive is optional. Enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in a Google Cloud project for Ledger. Configure [Google Auth Platform](https://console.cloud.google.com/auth/overview) with the Drive application-data scope (`https://www.googleapis.com/auth/drive.appdata`), OpenID, and email. For an external app in Testing, add your Google account under **Audience → Test users**.
+
+- **Windows and Linux**. Create a **Desktop app** OAuth client under **Clients**. Download its credentials JSON and select it from **Settings → Google Drive → Connect Google Drive**.
+- **Android**. In the same Google Cloud project, create an **Android** OAuth client for package `com.voidstates.ledger`. The signed Ledger release certificate SHA-1 is `BB:46:06:75:C3:52:DD:6F:FE:F0:41:CE:C9:1F:7F:65:38:25:A9:3D`. Use **Settings → Google Drive → Connect Google Drive** on a phone with Google Play services.
+
+Enter the same backup passphrase on every device. Ledger encrypts cloud snapshots before upload. **Back up now** creates a dated copy. **Sync now** exchanges revisions and asks which copy to keep if devices changed independently. Optional automatic sync checks for updates while Ledger is active. The local workspace stays available offline. Sign-in tokens and the passphrase stay in memory for the current session.

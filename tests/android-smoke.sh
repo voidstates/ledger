@@ -9,7 +9,7 @@ mkdir -p "$evidence"
 adb install "$apk"
 adb logcat -c
 trap 'adb logcat -d > "$evidence/logcat.txt"' EXIT
-adb shell am start -W -n "$app/org.qtproject.qt.android.bindings.QtActivity"
+adb shell am start -W -n "$app/$app.LedgerActivity"
 
 for attempt in {1..20}; do
     adb shell uiautomator dump /sdcard/ledger-window.xml > /dev/null || true
@@ -65,6 +65,7 @@ installed_version=$(adb shell dumpsys package "$app" |
     tr -d '\r' | awk -F= '$1 ~ /^ *versionName$/ && !seen++ {print $2}')
 test -n "$installed_version"
 grep -Fq "Installed version $installed_version" "$evidence/settings.xml"
+grep -Fq "Connect Google Drive" "$evidence/settings.xml"
 adb exec-out screencap -p > "$evidence/settings.png"
 adb logcat -d > "$evidence/logcat.txt"
 grep -Eq 'Add transaction|Load sample data' "$evidence/window.xml"

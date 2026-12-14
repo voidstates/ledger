@@ -27,6 +27,7 @@ ApplicationWindow {
         appearance: win.model.appearance || "system"
         family: ledgerFont.status === FontLoader.Ready ? ledgerFont.name : "monospace"
     }
+    property var googleDrive: null
     readonly property var model: workspace.view
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property var pages: [
@@ -82,6 +83,12 @@ ApplicationWindow {
     property var detailTitle: ""
     readonly property bool textInputFocused: !!activeFocusItem && activeFocusItem.cursorPosition !== undefined
     readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened || quickCategoryDialog.opened || datePicker.visible
+    Binding {
+        target: win.googleDrive
+        property: "editorOpen"
+        value: win.inDialog
+        when: !!win.googleDrive
+    }
 
     function selectPage(i) {
         if (i < 0 || i >= pages.length)
@@ -1227,6 +1234,13 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+                        Loader {
+                            active: win.page === "settings" && !!win.googleDrive
+                            visible: active
+                            Layout.fillWidth: true
+                            Layout.topMargin: 7
+                            sourceComponent: GoogleDrivePanel { service: win.googleDrive; colors: appColors }
                         }
                         Surface {
                             visible: win.page === "settings"
