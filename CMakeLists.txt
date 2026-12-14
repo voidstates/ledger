@@ -69,6 +69,10 @@ if(ANDROID)
   endforeach()
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ledger_android_gradle}")
   file(READ "${ledger_android_gradle}" ledger_android_gradle_contents)
+  # These are two official endpoints for the same Maven Central repository.
+  string(REPLACE "mavenCentral()"
+    "mavenCentral()\n        maven { url = uri('https://repo1.maven.org/maven2/') }"
+    ledger_android_gradle_contents "${ledger_android_gradle_contents}")
   file(WRITE "${ledger_android_package}/build.gradle" "${ledger_android_gradle_contents}
 dependencies {
     implementation 'com.google.android.gms:play-services-auth:22.0.0'
