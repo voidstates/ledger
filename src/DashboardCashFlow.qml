@@ -18,9 +18,9 @@ LedgerFrame {
     function axisLabel(value: real): string {
         const magnitude = Math.abs(value)
         const scale = magnitude >= 1e9 ? 1e9 : magnitude >= 1e6 ? 1e6 : magnitude >= 1e3 ? 1e3 : 1
-        const short = value / scale
-        const digits = short % 1 === 0 ? 0 : magnitude < 1 ? 3 : 1
-        return short.toLocaleString(Qt.locale(), "f", digits)
+        const scaledValue = value / scale
+        const digits = scaledValue % 1 === 0 ? 0 : magnitude < 1 ? 3 : 1
+        return scaledValue.toLocaleString(Qt.locale(), "f", digits)
                 + (scale === 1e9 ? "B" : scale === 1e6 ? "M" : scale === 1e3 ? "k" : "")
     }
 
