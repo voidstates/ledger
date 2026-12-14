@@ -7,10 +7,12 @@ ColumnLayout {
     required property LedgerPalette colors
     required property var summary
     required property var payments
+    required property var cashFlow
+    required property var categories
     required property string currency
     signal paymentRequested(var operation)
     signal allPaymentsRequested()
-    spacing: 15
+    spacing: 14
 
     function compactAmount(value: string): string {
         const prefix = currency + " "
@@ -52,11 +54,17 @@ ColumnLayout {
         }
     }
 
+    DashboardCashFlow {
+        Layout.fillWidth: true
+        colors: home.colors
+        points: home.cashFlow
+    }
+
     GridLayout {
         Layout.fillWidth: true
-        columns: 2
-        columnSpacing: 10
-        rowSpacing: 16
+        columns: 3
+        columnSpacing: 6
+        rowSpacing: 14
         Repeater {
             model: [
                 { label: qsTr("Income"), value: home.summary.income, tone: home.colors.positive },
@@ -72,15 +80,18 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.minimumWidth: 0
-                Layout.preferredHeight: 49
+                Layout.preferredHeight: 41
                 colors: home.colors
                 legend: modelData.label
+                legendInset: 5
+                legendPadding: 3
+                legendSize: home.width < 330 ? 11 : 12
                 HomeLabel {
                     anchors.fill: parent
-                    anchors.margins: 11
+                    anchors.margins: 8
                     text: home.compactAmount(metric.modelData.value || "—")
                     color: metric.modelData.tone || home.colors.ink
-                    font.pixelSize: 17
+                    font.pixelSize: 14
                     font.weight: Font.DemiBold
                     fontSizeMode: Text.HorizontalFit
                     minimumPixelSize: 11
@@ -91,18 +102,25 @@ ColumnLayout {
         }
     }
 
+    DashboardCategories {
+        Layout.fillWidth: true
+        colors: home.colors
+        spending: home.categories
+        currency: home.currency
+    }
+
     LedgerFrame {
         Layout.fillWidth: true
         Layout.topMargin: 1
-        implicitHeight: paymentList.implicitHeight + 28
+        implicitHeight: paymentList.implicitHeight + 22
         colors: home.colors
         legend: qsTr("Upcoming payments")
         ToolButton {
             visible: (home.payments.rows || []).length > 3
             anchors.right: parent.right
             anchors.rightMargin: 10
-            y: -17
-            height: 34
+            y: -13
+            height: 26
             z: 1
             text: qsTr("View all")
             Accessible.name: qsTr("View all upcoming payments")
@@ -118,8 +136,8 @@ ColumnLayout {
         ColumnLayout {
             id: paymentList
             anchors.fill: parent
-            anchors.margins: 12
-            anchors.topMargin: 16
+            anchors.margins: 8
+            anchors.topMargin: 11
             spacing: 1
             HomeLabel {
                 visible: !(home.payments.rows || []).length
@@ -134,10 +152,12 @@ ColumnLayout {
                     readonly property var cells: modelData.cells
                     readonly property var operation: (modelData.actions || [])[0]
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 40
+                    Layout.preferredHeight: 38
                     horizontalPadding: 0
                     verticalPadding: 0
                     Accessible.name: cells.join(", ")
+                    Accessible.role: Accessible.Button
+                    enabled: !!operation
                     onClicked: if (operation) home.paymentRequested(operation)
                     background: Rectangle { color: payment.down || payment.activeFocus ? home.colors.hover : "transparent" }
                     contentItem: RowLayout {
@@ -167,7 +187,7 @@ ColumnLayout {
                         HomeLabel {
                             text: payment.cells[3]
                             color: text === "Overdue" ? home.colors.negative : home.colors.caution
-                            font.pixelSize: 12
+                            font.pixelSize: 13
                             horizontalAlignment: Text.AlignRight
                         }
                     }

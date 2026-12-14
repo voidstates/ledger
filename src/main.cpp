@@ -15,6 +15,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "googledrive.h"
 #include "cli.h"
 #include "theme.h"
 #include "translator.h"
@@ -24,6 +25,7 @@ int main(int argc, char *argv[]) {
 #ifdef Q_OS_ANDROID
     // Android can recreate its OpenGL surface as the activity resumes.
     // Keep the 2D interface on the GUI render loop, without depth batching.
+    qputenv("ANDROID_OPENSSL_SUFFIX", "_3");
     qputenv("QSG_RENDER_LOOP", "basic");
     qputenv("QSG_NO_DEPTH_BUFFER", "1");
 #else
@@ -64,7 +66,9 @@ int main(int argc, char *argv[]) {
     if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
         QTimer::singleShot(0, &workspace, &Workspace::postSchedule);
 
+    GoogleDrive googleDrive(workspace);
     QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"googleDrive", QVariant::fromValue(static_cast<QObject *>(&googleDrive))}});
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);

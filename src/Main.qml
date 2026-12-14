@@ -27,6 +27,7 @@ ApplicationWindow {
         appearance: win.model.appearance || "system"
         family: ledgerFont.status === FontLoader.Ready ? ledgerFont.name : "monospace"
     }
+    property var googleDrive: null
     readonly property var model: workspace.view
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property var pages: [
@@ -82,6 +83,12 @@ ApplicationWindow {
     property var detailTitle: ""
     readonly property bool textInputFocused: !!activeFocusItem && activeFocusItem.cursorPosition !== undefined
     readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened || quickCategoryDialog.opened || datePicker.visible
+    Binding {
+        target: win.googleDrive
+        property: "editorOpen"
+        value: win.inDialog
+        when: !!win.googleDrive
+    }
 
     function selectPage(i) {
         if (i < 0 || i >= pages.length)
@@ -769,11 +776,11 @@ ApplicationWindow {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.margins: win.phoneLayout ? (win.width < 350 ? 12 : 16) : 18
-                Layout.leftMargin: win.phoneLayout ? (win.width < 350 ? 12 : 16) : 0
+                Layout.margins: win.phoneLayout ? (win.width < 350 ? 12 : 18) : 18
+                Layout.leftMargin: win.phoneLayout ? (win.width < 350 ? 12 : 18) : 0
                 LayoutMirroring.enabled: win.rightToLeft
                 LayoutMirroring.childrenInherit: true
-                spacing: 11
+                spacing: win.phoneHome ? 9 : 11
 
                 RowLayout {
                     visible: !win.planningPage && !win.phoneLayout
@@ -868,8 +875,8 @@ ApplicationWindow {
                 RowLayout {
                     visible: win.phoneHome
                     Layout.fillWidth: true
-                    Layout.topMargin: 9
-                    Layout.bottomMargin: 5
+                    Layout.topMargin: 10
+                    Layout.bottomMargin: 1
                     spacing: 9
                     Rectangle {
                         Layout.preferredWidth: 36
@@ -907,6 +914,8 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "mobileDashboardMonth"
+                        Layout.minimumHeight: 34
+                        font.pixelSize: 14
                         text: workspace.month
                         Accessible.name: qsTr("Choose month")
                         onClicked: {
@@ -976,10 +985,12 @@ ApplicationWindow {
                             visible: win.phoneHome
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            Layout.topMargin: 8
+                            Layout.topMargin: 4
                             colors: appColors
                             summary: win.model.dashboardSummary || ({})
                             payments: win.model.dashboardUpcoming || ({})
+                            cashFlow: win.model.cashFlow || []
+                            categories: win.model.dashboardCategories || ({})
                             currency: win.model.currency || ""
                             onPaymentRequested: operation => win.action(operation)
                             onAllPaymentsRequested: {
@@ -987,6 +998,12 @@ ApplicationWindow {
                                 win.detailTitle = qsTr("Upcoming payments")
                                 details.open()
                             }
+                        }
+                        PlainLabel {
+                            visible: win.phoneHome && !!win.model.demo
+                            text: qsTr("Sample workspace")
+                            color: appColors.muted
+                            font.pixelSize: 11
                         }
                         ActionButton {
                             visible: win.phoneHome && workspace.ready && !win.model.hasRecords
@@ -1228,6 +1245,13 @@ ApplicationWindow {
                                 }
                             }
                         }
+                        Loader {
+                            active: win.page === "settings" && !!win.googleDrive
+                            visible: active
+                            Layout.fillWidth: true
+                            Layout.topMargin: 7
+                            sourceComponent: GoogleDrivePanel { service: win.googleDrive; colors: appColors }
+                        }
                         Surface {
                             visible: win.page === "settings"
                             Layout.fillWidth: true
@@ -1281,6 +1305,14 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: win.phoneHome && !appColors.light
+        color: "transparent"
+        border.color: appColors.accent
+        border.width: 2
     }
 
     Drawer {

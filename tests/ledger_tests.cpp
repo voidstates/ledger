@@ -17,6 +17,8 @@
 #include <limits>
 
 #include "backend.h"
+#include "cloudbackup.h"
+#include "cloudjournal.h"
 #include "theme.h"
 #include "translator.h"
 #include "workspace.h"
@@ -597,6 +599,44 @@ private slots:
         Workspace restored(dir.filePath("restored.json"), dir.filePath("missing.json"));
         QVERIFY2(restored.readBackup(backup), qPrintable(restored.error()));
         QCOMPARE(restored.snapshot(), ledger.snapshot());
+    }
+
+    void cloudJournalKeepsConcurrentBranchesAndRejectsStaleHeads() {
+        const auto file = [](const QString &id, const QStringList &parents) {
+            QJsonObject metadata{{"kind", "sync"}};
+            for (qsizetype i = 0; i < parents.size(); ++i)
+                metadata.insert("parent" + QString::number(i), parents.at(i));
+            return QJsonObject{{"id", id}, {"appProperties", metadata}};
+        };
+        QJsonArray files{file("base", {}), file("laptop", {"base"}), file("desktop", {"base"})};
+        QCOMPARE(CloudJournal::heads(files).size(), 2);
+        QVERIFY(CloudJournal::descendsFrom(files, "desktop", "base"));
+        QVERIFY(!CloudJournal::descendsFrom(files, "base", "desktop"));
+        QVERIFY(!CloudJournal::descendsFrom(files, "desktop", "laptop"));
+        files.append(file("chosen", {"laptop", "desktop"}));
+        const auto heads = CloudJournal::heads(files);
+        QCOMPARE(heads.size(), 1);
+        QCOMPARE(heads.first().toObject().value("id").toString(), QStringLiteral("chosen"));
+        QVERIFY(CloudJournal::descendsFrom(files, "chosen", "laptop"));
+        QVERIFY(CloudJournal::descendsFrom(files, "chosen", "desktop"));
+    }
+
+    void cloudSnapshotsRequireTheRightPassphraseAndAnIntactEnvelope() {
+        const QByteArray records = R"({"version":1,"records":[{"name":"Sample transaction","amount":12345}]})";
+        const QByteArray passphrase = QByteArrayLiteral("a long passphrase for the test");
+        const auto first = CloudBackup::seal(records, passphrase);
+        const auto second = CloudBackup::seal(records, passphrase);
+        QVERIFY(!first.isEmpty());
+        QVERIFY(!second.isEmpty());
+        QVERIFY(first != second);
+        QVERIFY(!first.contains("Sample transaction"));
+        QCOMPARE(CloudBackup::open(first, passphrase), records);
+        QCOMPARE(CloudBackup::open(second, passphrase), records);
+        QVERIFY(CloudBackup::open(first, "another passphrase").isEmpty());
+        auto modified = first;
+        modified[modified.size() - 1] = static_cast<char>(modified.back() ^ 1);
+        QVERIFY(CloudBackup::open(modified, passphrase).isEmpty());
+        QVERIFY(CloudBackup::open(first.first(30), passphrase).isEmpty());
     }
 
     void nativeWindowOpensPlanningAndEditors() {
