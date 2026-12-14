@@ -14,14 +14,14 @@ adb shell am start -W -n "$app/$app.LedgerActivity"
 for attempt in {1..20}; do
     adb shell uiautomator dump /sdcard/ledger-window.xml > /dev/null || true
     adb pull /sdcard/ledger-window.xml "$evidence/window.xml" > /dev/null || true
-    if test -s "$evidence/window.xml" && grep -Fq 'Cash flow' "$evidence/window.xml"; then
+    if test -s "$evidence/window.xml" && grep -Fq 'Available balance' "$evidence/window.xml"; then
         break
     fi
     sleep 1
 done
 
 adb exec-out screencap -p > "$evidence/window.png"
-grep -Fq 'Cash flow' "$evidence/window.xml"
+grep -Fq 'Available balance' "$evidence/window.xml"
 
 tap_control() {
     local file=$1 label=$2
@@ -53,9 +53,12 @@ dump_screen() {
     adb pull /sdcard/ledger-window.xml "$1" > /dev/null
 }
 
-tap_control "$evidence/window.xml" 'Open navigation'
-sleep 1
 read -r screen_width screen_height < <(adb shell wm size | tail -1 | tr -d '\r' | sed -E 's/.*: ([0-9]+)x([0-9]+)/\1 \2/')
+adb shell input swipe "$((screen_width / 2))" "$((screen_height * 3 / 4))" "$((screen_width / 2))" "$((screen_height / 2))" 350
+dump_screen "$evidence/home-scrolled.xml"
+grep -Fq 'Cash flow' "$evidence/home-scrolled.xml"
+tap_control "$evidence/home-scrolled.xml" 'Open navigation'
+sleep 1
 adb shell input swipe "$((screen_width / 2))" "$((screen_height * 4 / 5))" "$((screen_width / 2))" "$((screen_height / 3))" 350
 dump_screen "$evidence/drawer.xml"
 tap_control "$evidence/drawer.xml" Settings
@@ -68,7 +71,7 @@ grep -Fq "Installed version $installed_version" "$evidence/settings.xml"
 grep -Fq "Connect Google Drive" "$evidence/settings.xml"
 adb exec-out screencap -p > "$evidence/settings.png"
 adb logcat -d > "$evidence/logcat.txt"
-grep -Fq 'Cash flow' "$evidence/window.xml"
+grep -Fq 'Available balance' "$evidence/window.xml"
 if grep -E 'Failed to load component|qrc:/[^ ]+:[0-9]+:[0-9]+:' "$evidence/logcat.txt"; then
     exit 1
 fi

@@ -876,53 +876,92 @@ ApplicationWindow {
                     visible: win.phoneHome
                     Layout.fillWidth: true
                     Layout.topMargin: 10
-                    Layout.bottomMargin: 1
-                    spacing: 9
+                    Layout.bottomMargin: 4
+                    spacing: 11
+
                     Rectangle {
-                        Layout.preferredWidth: 36
-                        Layout.preferredHeight: 36
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 40
+                        radius: 9
                         color: appColors.light ? appColors.panel : "#0f3d2e"
                         Item {
                             anchors.centerIn: parent
-                            width: 22
-                            height: 24
-                            Rectangle { x: 1; y: 1; width: 4; height: 22; radius: 2; color: appColors.ink }
-                            Rectangle { x: 1; y: 19; width: 22; height: 4; radius: 2; color: appColors.ink }
-                            Rectangle { x: 9; y: 4; width: 12; height: 3; radius: 2; color: appColors.ink }
-                            Rectangle { x: 9; y: 11; width: 9; height: 3; radius: 2; color: appColors.accent }
+                            width: 24
+                            height: 26
+                            Rectangle { x: 1; y: 1; width: 4; height: 24; radius: 2; color: appColors.ink }
+                            Rectangle { x: 1; y: 21; width: 24; height: 4; radius: 2; color: appColors.ink }
+                            Rectangle { x: 9; y: 5; width: 14; height: 3; radius: 2; color: appColors.ink }
+                            Rectangle { x: 9; y: 12; width: 10; height: 3; radius: 2; color: appColors.accent }
                         }
                     }
+
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        spacing: 1
+                        spacing: 0
                         PlainLabel {
                             Layout.fillWidth: true
-                            text: win.pages[0].title
-                            font.pixelSize: win.width < 350 ? 21 : 25
+                            text: qsTr("Home")
+                            font.pixelSize: win.width < 350 ? 22 : 25
                             font.weight: Font.Bold
                             elide: Text.ElideRight
                             Accessible.role: Accessible.Heading
                         }
-                        PlainLabel {
+                        ToolButton {
+                            id: mobileMonth
+                            objectName: "mobileDashboardMonth"
                             Layout.fillWidth: true
-                            text: qsTr("Amounts in %1").arg(win.model.currency || "")
-                            color: appColors.muted
-                            font.pixelSize: 12
-                            elide: Text.ElideRight
+                            Layout.preferredHeight: 22
+                            padding: 0
+                            text: win.model.monthLabel || workspace.month
+                            Accessible.name: qsTr("Choose month")
+                            Accessible.description: text
+                            onClicked: {
+                                planMonthInput.text = workspace.month
+                                planMonthDialog.open()
+                            }
+                            contentItem: PlainLabel {
+                                text: mobileMonth.text
+                                font.pixelSize: 12
+                                color: appColors.muted
+                                elide: Text.ElideRight
+                            }
+                            background: Rectangle {
+                                color: mobileMonth.activeFocus || mobileMonth.down ? appColors.hover : "transparent"
+                            }
                         }
                     }
+
                     ActionButton {
-                        objectName: "mobileDashboardMonth"
-                        Layout.minimumHeight: 34
-                        font.pixelSize: 14
-                        text: workspace.month
-                        Accessible.name: qsTr("Choose month")
+                        objectName: "mobileDashboardRefresh"
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
+                        Accessible.name: qsTr("Reload workspace")
                         onClicked: {
-                            planMonthInput.text = workspace.month
-                            planMonthDialog.open()
+                            if (workspace.canUndo || workspace.canRedo)
+                                win.confirmAction(qsTr("Reload workspace?"), qsTr("Reloading clears undo and redo history."), () => workspace.reload())
+                            else
+                                workspace.reload()
+                        }
+                        contentItem: Item {
+                            LedgerGlyph {
+                                anchors.centerIn: parent
+                                symbol: "refresh"
+                                ink: appColors.accent
+                                width: 20
+                                height: width
+                            }
                         }
                     }
+                }
+                PrimaryButton {
+                    objectName: "mobileTransactionCreate"
+                    visible: win.phoneLayout && win.page === "transactions"
+                    Layout.alignment: Qt.AlignRight
+                    Layout.preferredHeight: 44
+                    text: qsTr("Add transaction")
+                    enabled: workspace.ready
+                    onClicked: win.openEditor("transaction", "", "")
                 }
                 PlainLabel {
                     Layout.fillWidth: true
@@ -941,7 +980,7 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     contentWidth: availableWidth
                     clip: true
-                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                    ScrollBar.vertical.policy: win.phoneLayout ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
 
                     ColumnLayout {
                         width: scroller.availableWidth
@@ -991,6 +1030,12 @@ ApplicationWindow {
                             payments: win.model.dashboardUpcoming || ({})
                             cashFlow: win.model.cashFlow || []
                             categories: win.model.dashboardCategories || ({})
+                            accounts: win.model.dashboardAccounts || []
+                            moreAccounts: !!win.model.moreDashboardAccounts
+                            ready: workspace.ready
+                            onAccountRequested: account => win.action({name: "accountHistory", id: account})
+                            onAddAccountRequested: win.openEditor("account", "", "")
+                            onAllAccountsRequested: win.selectPage(3)
                             currency: win.model.currency || ""
                             onPaymentRequested: operation => win.action(operation)
                             onAllPaymentsRequested: {
@@ -1298,21 +1343,11 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     colors: appColors
                     page: win.currentPage
-                    canAdd: workspace.ready
                     onNavigate: index => win.selectPage(index)
-                    onAddRequested: win.openEditor("transaction", "", "")
                     onMenuRequested: phonePages.open()
                 }
             }
         }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        visible: win.phoneHome && !appColors.light
-        color: "transparent"
-        border.color: appColors.accent
-        border.width: 2
     }
 
     Drawer {

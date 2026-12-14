@@ -5,6 +5,7 @@ Rectangle {
     id: frame
     required property LedgerPalette colors
     property string legend: ""
+    property string legendGlyph: ""
     property bool emphasized: false
     property int legendInset: 12
     property int legendPadding: 6
@@ -23,12 +24,22 @@ Rectangle {
         text: frame.legend
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        leftPadding: frame.legendPadding
+        leftPadding: frame.legendPadding + (frame.legendGlyph ? 20 : 0)
         rightPadding: frame.legendPadding
         color: frame.colors.accent
         font.family: frame.colors.family
         font.pixelSize: frame.legendSize
         font.weight: Font.DemiBold
         background: Rectangle { color: frame.colors.canvas }
+        LedgerGlyph {
+            anchors.left: parent.left
+            anchors.leftMargin: frame.legendPadding
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !!frame.legendGlyph
+            symbol: frame.legendGlyph
+            ink: frame.colors.accent
+            width: 14
+            height: width
+        }
     }
 }

@@ -78,7 +78,6 @@
   "Home": "Home",
   "Plan": "Plan",
   "More": "More",
-  "Amounts in %1": "Amounts in %1",
   "Available balance": "Available balance",
   "Projected: %1": "Projected: %1",
   "Net savings": "Net savings",
@@ -372,5 +371,14 @@
   "No spending in this month.": "No spending in this month.",
   "spent": "spent",
   "Other": "Other",
-  "%1%": "%1%"
+  "%1%": "%1%",
+  "Accounts": "Accounts",
+  "View all accounts": "View all accounts",
+  "Add account": "Add account",
+  "%1, %2": "%1, %2",
+  "Reload workspace?": "Reload workspace?",
+  "Reloading clears undo and redo history.": "Reloading clears undo and redo history.",
+  "Food": "Food",
+  "Health": "Health",
+  "Transport": "Transport"
 }

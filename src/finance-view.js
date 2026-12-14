@@ -311,9 +311,12 @@ function workspaceView(s,m,selected=''){
   });
   const latest=[...actual.rows].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
   const balances=[metric('Available balance',fmt(s,w.available)),metric('Assets',fmt(s,w.assets)),metric('Liabilities',fmt(s,w.liabilities)),metric('Net worth',fmt(s,w.net))];
+  const paymentIcons=new Map([['Utilities','bolt'],['Food & Groceries','bag'],['Housing','home']]);
   const upcomingGroup=items=>group('Upcoming payments',['Commitment','Due','Remaining','Status'],
-    items.filter(x=>x.remaining>0&&x.due).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,8).map(x=>row(x.id,[x.name,x.due,fmt(s,x.remaining),x.status],
-      x.type==='Savings'?[action('Record contribution','allocation',x.id)]:[action('Record payment','pay',x.id)])));
+    items.filter(x=>x.remaining>0&&x.due).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,8).map(x=>Object.assign(
+      row(x.id,[x.name,x.due,fmt(s,x.remaining),x.status],
+      x.type==='Savings'?[action('Record contribution','allocation',x.id)]:[action('Record payment','pay',x.id)]),
+      {icon:paymentIcons.get(categoryLabel(s,x.category))||'clock'})));
   const comparisons=[
     metric(single?'Actual expenses':'Payments in this plan',fmt(s,summary.actual)),metric('Unplanned expenses',fmt(s,summary.unplanned)),metric('Expense variance',fmt(s,summary.actual-summary.expected)),
     metric('Expected income outstanding',fmt(s,summary.remainingIncome)),metric('Updated projected balance',fmt(s,summary.updated)),
@@ -356,6 +359,12 @@ function workspaceView(s,m,selected=''){
     r.progress=Math.max(0,Math.min(1,saved(g)/g.target));return r;
   });
   const goalGroup=group('Savings goals',['Goal','Saved','Target','Remaining','Monthly needed','Estimated completion','Status'],goals,[action('Add goal','goal')]);
+  const activeAccounts=s.accounts.filter(a=>!a.archived);
+  const dashboardAccounts=activeAccounts.slice(0,3).map(a=>{
+    const balance=accountBalance(s,a,now);
+    return {id:a.id,name:a.name,type:a.type,balance:fmt(s,balance,a.currency),negative:balance<0,
+      icon:a.type==='Savings account'?'savings':a.type==='Cash'?'wallet':'bank'};
+  });
   const accounts=group('Accounts and wallets',['Account','Type','Current balance','Opening balance','Reconciled','Status'],
     s.accounts.map(a=>Object.assign(row(a.id,[a.name+'\n'+a.currency,a.type,fmt(s,accountBalance(s,a),a.currency),fmt(s,a.opening,a.currency),a.reconciled||'—',a.archived?'Archived':'Active'],
     [action('History','accountHistory',a.id),action('Reconcile','reconcile',a.id),action('Adjust balance','adjust',a.id)]),{inUse:accountInUse(s,a.id)})),[action('Add account','account'),action('Transfer money','transaction','','Transfer')]);
@@ -391,7 +400,8 @@ function workspaceView(s,m,selected=''){
     monthLabel:native.monthLabel(m,s.settings.locale),today:dayFor(s),demo:s.demo,currency:s.settings.currency,name:s.settings.name,
     hasRecords:!!(s.accounts.length||s.transactions.length||s.plans.length||s.rules.length||s.goals.length||s.budgets.length||s.loans.length||s.savedTags?.length),
     hasAccounts:!!s.accounts.length,hasPlan:!!p,activePlanId:p?.id||'',planCards:cards,planStatus:p?.status||'', canEdit:p?.status==='Draft',planInUse:!!p&&(p.items.some(item=>planLinks.has(item.id))||(p.income||[]).some(entry=>receipts.has(entry.id))),
-    dashboardSummary,dashboardUpcoming:recent,cashFlow,dashboardCategories,
+    dashboardSummary,dashboardUpcoming:recent,cashFlow,dashboardCategories,dashboardAccounts,
+    moreDashboardAccounts:activeAccounts.length>dashboardAccounts.length,
     dashboard:[metric('Available balance',dashboardSummary.available),metric('Monthly income',dashboardSummary.income,'Actual receipts','positive'),
       metric('Monthly expenses',dashboardSummary.expenses,'Net of refunds'),metric('Net savings',dashboardSummary.savings),
       metric('Net worth',dashboardSummary.worth),metric('Anticipated expenses',dashboardSummary.anticipated),metric('Unpaid commitments',dashboardSummary.unpaid),metric('Projected balance',dashboardSummary.projected)],

@@ -5,8 +5,11 @@ import QtQuick.Layouts
 LedgerFrame {
     id: chart
     required property var points
+    required property var summary
+    required property string currency
     legend: qsTr("Cash flow")
-    implicitHeight: 162
+    legendGlyph: "trend"
+    implicitHeight: 254
     readonly property real maximum: Math.max(0, ...points.map(point => Math.max(point.income, point.expenses)))
     readonly property real minimum: Math.min(0, ...points.map(point => Math.min(point.income, point.expenses)))
     readonly property real span: maximum - minimum
@@ -33,23 +36,22 @@ LedgerFrame {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 11
-        anchors.rightMargin: 11
-        anchors.topMargin: 14
-        anchors.bottomMargin: 9
-        spacing: 8
+        anchors.margins: 15
+        anchors.topMargin: 20
+        spacing: 12
 
         RowLayout {
             spacing: 5
-            Rectangle { Layout.preferredWidth: 6; Layout.preferredHeight: 6; color: chart.colors.positive }
-            ChartLabel { text: qsTr("Income"); color: chart.colors.positive }
+            Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 4; color: chart.colors.positive }
+            ChartLabel { text: qsTr("Income"); font.capitalization: Font.AllUppercase }
             Rectangle {
                 Layout.leftMargin: 5
-                Layout.preferredWidth: 6
-                Layout.preferredHeight: 6
+                Layout.preferredWidth: 8
+                Layout.preferredHeight: 8
+                radius: 4
                 color: chart.colors.caution
             }
-            ChartLabel { text: qsTr("Expenses"); color: chart.colors.caution }
+            ChartLabel { text: qsTr("Expenses"); font.capitalization: Font.AllUppercase }
         }
 
         RowLayout {
@@ -150,6 +152,22 @@ LedgerFrame {
                     }
                 }
             }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: chart.colors.edge
+        }
+        DashboardMetrics {
+            Layout.fillWidth: true
+            colors: chart.colors
+            currency: chart.currency
+            entries: [
+                { label: qsTr("Income"), value: chart.summary.income, tone: chart.colors.positive },
+                { label: qsTr("Expenses"), value: chart.summary.expenses, tone: chart.colors.caution },
+                { label: qsTr("Net savings"), value: chart.summary.savings }
+            ]
         }
     }
 }

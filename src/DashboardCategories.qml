@@ -7,6 +7,7 @@ LedgerFrame {
     required property var spending
     required property string currency
     legend: qsTr("Categories")
+    legendGlyph: "pie"
     implicitHeight: slices.length ? 152 : 61
     readonly property var slices: spending.slices || []
     readonly property var swatches: [colors.positive, colors.light ? "#156f94" : "#56c6e3",
@@ -15,6 +16,25 @@ LedgerFrame {
     function amount(value: string): string {
         const prefix = currency + " "
         return value.startsWith(prefix) ? value.slice(prefix.length) : value
+    }
+
+    function categoryCaption(name: string): string {
+        switch (name) {
+        case "Food & Groceries": return qsTr("Food")
+        case "Healthcare": return qsTr("Health")
+        case "Transportation": return qsTr("Transport")
+        default: return name || qsTr("Other")
+        }
+    }
+
+    function categoryGlyph(name: string): string {
+        switch (name) {
+        case "Housing": return "home"
+        case "Food & Groceries": return "bag"
+        case "Healthcare": return "heart"
+        case "Transportation": return "transactions"
+        default: return "pie"
+        }
     }
 
     component CategoryLabel: Label {
@@ -37,9 +57,8 @@ LedgerFrame {
     RowLayout {
         visible: categories.slices.length > 0
         anchors.fill: parent
-        anchors.margins: 12
-        anchors.leftMargin: 16
-        anchors.topMargin: 16
+        anchors.margins: 15
+        anchors.topMargin: 20
         spacing: 13
 
         Item {
@@ -110,11 +129,24 @@ LedgerFrame {
                     required property var modelData
                     Layout.fillWidth: true
                     spacing: 5
-                    Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; color: categories.swatches[entry.index] }
+                                        Rectangle {
+                        Layout.preferredWidth: 18
+                        Layout.preferredHeight: 18
+                        radius: 5
+                        color: categories.swatches[entry.index]
+                        LedgerGlyph {
+                            anchors.centerIn: parent
+                            symbol: categories.categoryGlyph(entry.modelData.label)
+                            ink: categories.colors.light ? "white" : categories.colors.canvas
+                            width: 12
+                            height: width
+                        }
+                    }
                     CategoryLabel {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        text: entry.modelData.label || qsTr("Other")
+                        text: categories.categoryCaption(entry.modelData.label)
+                        Accessible.name: entry.modelData.label || text
                         elide: Text.ElideRight
                     }
                     CategoryLabel {
