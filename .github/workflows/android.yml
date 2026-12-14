@@ -3,7 +3,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [android-preview, google-drive]
+    branches: [android-preview, google-drive, android-home-preview]
 
 permissions:
   contents: read
