@@ -68,6 +68,8 @@ ColumnLayout {
                     }
                     MenuItem { text: qsTr("Choose month"); onTriggered: plan.monthRequested() }
                     MenuItem { text: qsTr("Create monthly plan"); onTriggered: plan.editRequested("newPlan", "", "") }
+                    MenuItem { text: qsTr("Add income"); visible: !!plan.model.canEdit; onTriggered: plan.editRequested("planIncome", "", "") }
+                    MenuItem { text: qsTr("Add expense"); visible: !!plan.model.canEdit; onTriggered: plan.editRequested("item", "", "Fixed") }
                     MenuItem { text: qsTr("Plan options"); visible: !!plan.activePlan; onTriggered: plan.detailsRequested() }
                 }
             }
@@ -98,14 +100,8 @@ ColumnLayout {
             Layout.preferredHeight: 44
             emphasized: true
             text: "+"
-            Accessible.name: plan.activePlan ? qsTr("Add to plan") : qsTr("Create monthly plan")
-            onClicked: plan.activePlan ? addMenu.open() : plan.editRequested("newPlan", "", "")
-            Menu {
-                id: addMenu
-                MenuItem { text: qsTr("Add income"); enabled: !!plan.model.canEdit; onTriggered: plan.editRequested("planIncome", "", "") }
-                MenuItem { text: qsTr("Add expense"); enabled: !!plan.model.canEdit; onTriggered: plan.editRequested("item", "", "Fixed") }
-                MenuItem { text: qsTr("Create monthly plan"); onTriggered: plan.editRequested("newPlan", "", "") }
-            }
+            Accessible.name: qsTr("Create monthly plan")
+            onClicked: plan.editRequested("newPlan", "", "")
         }
     }
     Mono { visible: !plan.activePlan; Layout.fillWidth: true; text: qsTr("No saved plan for this month."); color: plan.colors.muted; wrapMode: Text.Wrap }

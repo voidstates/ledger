@@ -217,6 +217,25 @@ function plannedRows(s,p,m,result){
     return {kind:type,total:planNumber(s,result.groups[type].expected),rows};
   });
 }
+function mobileCategoryIcon(label, fallback='tag') {
+  const name=label.toLowerCase();
+  if(/housing|rent|home/.test(name)) return 'home';
+  if(/food|grocer|dining/.test(name)) return 'food';
+  if(/health|medical/.test(name)) return 'heart';
+  if(/transport|vehicle/.test(name)) return 'bus';
+  if(/utilities/.test(name)) return 'bolt';
+  return fallback;
+}
+function mobileTransaction(s,t) {
+  const category=categoryLabel(s,t.category);
+  const sign=['Income','Refund'].includes(t.type)?1:t.type==='Expense'?-1:0;
+  const account=bankLabel(s,t.account)+(t.to?' → '+bankLabel(s,t.to):'');
+  return {id:t.id,name:t.name,date:t.date,time:t.time,type:t.type,sign,
+    subtitle:(t.category?category:t.type)+' · '+account,
+    amount:(sign>0?'+':sign<0?'−':'')+(t.currency===s.settings.currency
+      ?fmt(s,t.amount,t.currency).slice(t.currency.length+1):fmt(s,t.amount,t.currency)),
+    icon:mobileCategoryIcon(category,t.type==='Transfer'?'transactions':t.type==='Income'?'wallet':'tag')};
+}
 function transactionGroup(s,rows,title='Transactions',ops=[]){
   return group(title,['Transaction','Date','Account','Category','Type','Amount','Planning'],rows.map(t=>row(t.id,
     [t.name+(t.tags.length?'\n'+t.tags.join(' · '):''),t.date+(t.time?' '+t.time:''),bankLabel(s,t.account)+(t.to?' → '+bankLabel(s,t.to):''),
@@ -248,7 +267,7 @@ function savingsProjection(s,g){
   return [fmt(s,remaining),due?fmt(s,Math.ceil(remaining/due)):'—',remaining===0?'Completed':average>0?shiftMonth(currentMonth(s),Math.ceil(remaining/average)):'—'];
 }
 const reportKinds=['Cash flow','Spending by category','Spending trends','Fixed vs. variable','Planned vs. actual','Monthly comparison','Yearly comparison','Savings trends','Net worth','Account balances','Recurring commitments','Unplanned spending','Subscriptions','Loan repayments'];
-function reportView(s,m,kind,from,to,category,account){
+function reportView(s,m,kind,from,to,category,account,includeMobile=true){
   const start=from||monthBounds(shiftMonth(m,-5),s.settings.start)[0];
   const end=to||addDays(monthBounds(m,s.settings.start)[1],-1);
   must(validDate(start)&&validDate(end)&&start<=end,'Choose a valid report date range.');
@@ -294,7 +313,29 @@ function reportView(s,m,kind,from,to,category,account){
   }else{
     result=group(kind,['Month','Income','Expenses','Net savings','Unplanned'],months.map(x=>row(x.month,[x.month,fmt(s,x.income),fmt(s,x.expenses),fmt(s,x.net),fmt(s,x.unplanned)])));
   }
-  return {group:result,metrics:[metric('Income',fmt(s,out.income)),metric('Expenses',fmt(s,out.expenses)),metric('Net savings',fmt(s,out.net)),metric('Unplanned spending',fmt(s,out.unplanned))],
+  let mobile;
+  if(includeMobile){
+    const scale=10**units(s.settings.currency);
+    const rate=out.income>0?out.net/out.income:null;
+    const categories=Object.entries(out.groups).filter(([,value])=>value!==0).sort((a,b)=>b[1]-a[1]);
+    const total=categories.reduce((sum,[,value])=>sum+Math.max(0,value),0);
+    mobile={
+      firstMonth:months[0]?.month||start.slice(0,7),lastMonth:financialMonth(end,s.settings.start),
+      count:months.length, income:fmt(s,out.income), expenses:fmt(s,out.expenses), net:fmt(s,out.net),
+      rate, rateLabel:rate===null?'—':Math.round(rate*100)+'%',
+      points:months.slice(-12).map(x=>({month:x.month,income:x.income/scale,expenses:x.expenses/scale,incomeText:fmt(s,x.income),expensesText:fmt(s,x.expenses)})),
+      categories:categories.map(([id,value])=>{
+        const name=categoryLabel(s,id);
+        const share=total?value/total:0;
+        return {name,amount:fmt(s,value),share,percent:total?Math.round(share*100)+'%':'—',icon:mobileCategoryIcon(name)};
+      }),
+      top:out.rows.filter(t=>actualAmount(s,t)>0).sort((a,b)=>actualAmount(s,b)-actualAmount(s,a)).slice(0,5).map(t=>{
+        const entry=mobileTransaction(s,t);
+        return Object.assign(entry,{subtitle:categoryLabel(s,t.category)+' · '+t.date,amount:'−'+fmt(s,actualAmount(s,t)).slice(s.settings.currency.length+1)});
+      })
+    };
+  }
+  return {group:result,mobile,metrics:[metric('Income',fmt(s,out.income)),metric('Expenses',fmt(s,out.expenses)),metric('Net savings',fmt(s,out.net)),metric('Unplanned spending',fmt(s,out.unplanned))],
     chart:months.slice(-12).map(x=>({label:x.month.slice(5),income:x.income,expenses:x.expenses,incomeText:fmt(s,x.income),expensesText:fmt(s,x.expenses)}))};
 }
 function mobileDonut(s, values) {
@@ -345,7 +386,7 @@ function monthlyCategoryView(s,actual,monthly,plans,limits,receipts) {
   ].map(c=>{
     const key=c.id||(type==='Expense'?'none':'');
     const value=amount.get(key)||0, limit=targets.get(c.id)||0;
-    return {id:c.id,name:c.name,icon:c.icon||'pie',amount:planNumber(s,value),
+    return {id:c.id,name:c.name,icon:c.icon||'pie',color:categoryColors.includes(c.color)?c.color:'',amount:planNumber(s,value),
       limit:limit?planNumber(s,limit):'',count:counts.get(key)||0,ratio:limit>0?value/limit:0,sortAmount:value};
   }).sort((a,b)=>b.sortAmount-a.sortAmount);
   return {
@@ -439,8 +480,10 @@ function workspaceView(s,m,selected=''){
   const tagsList=tagNames(s).sort((a,b)=>a.localeCompare(b));
   const refundSources=new Set(s.transactions.map(t=>t.refundOf));
   const planLinks=linkedPlanItems(s);
-  const transactionTable=transactionGroup(s,[...s.transactions].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)));
-  for(const record of transactionTable.rows){
+  const sortedTransactions=[...s.transactions].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  const transactionTable=transactionGroup(s,sortedTransactions);
+  for(const [index,record] of transactionTable.rows.entries()){
+    record.mobile=mobileTransaction(s,sortedTransactions[index]);
     record.actions=record.actions.filter(op=>op.name!=='transaction');
     record.inUse=refundSources.has(record.id);
   }
@@ -464,14 +507,16 @@ function workspaceView(s,m,selected=''){
     dashboardGroups:[spending,recent,transactionGroup(s,latest.slice(0,6),'Recent transactions'),goalGroup],
     comparisons,planIncome:plannedIncomeTable(s,p,receipts),planGroups:plannedRows(s,p,m,summary),
     planPresentation:planPresentation(s,p,summary), planUpcoming:single?recent:upcomingGroup(summary.items),
-    accounts:[accounts],balances,transactions:transactionTable,
+    accounts:[accounts],balances,transactions:transactionTable,activeAccountCount:activeAccounts.length,
+    transactionMonthBounds:monthBounds(m,s.settings.start),
+    monthlyTransfers:fmt(s,actual.rows.filter(t=>t.type==='Transfer').reduce((sum,t)=>sum+transactionBase(s,t),0)),
     transactionFilters:s.transactions.map(t=>({id:t.id,category:t.category,account:t.account,to:t.to,type:t.type,date:t.date,converted:transactionBase(s,t),description:(t.description+' '+t.notes+' '+t.tags.join(' ')).toLowerCase(),plan:t.plan||t.incomePlan||get(s.transactions,t.refundOf)?.plan||''})),
     history:group('Transaction history',['Change','Record','Time'],s.history.filter(x=>/transaction|Csv|Scheduled/i.test(x.action)).slice(0,30).map(x=>row(x.id,[({transaction:'Saved transaction',deleteTransactions:'Deleted transactions',pasteCsv:'Imported CSV',postScheduled:'Posted scheduled transactions'})[x.action]||x.action,x.name||'—',x.at.slice(0,19).replace('T',' ')]))),
     recurring:occurrenceGroups(s,false),bills:occurrenceGroups(s,true),goals:[goalGroup],loans:[debts],categories:[category,group('Transaction tags',['Tag'],tagsList.map(t=>row(t,[t],[action('Find transactions','tagSearch','',t)])))],
     budgets:[group('Spending limits',['Category','Limit','Spent','Remaining','Rollover','Status'],budgetRows,[action('Add limit','budget')]),group('Budget history',['Month','Category','Limit','Spent','Remaining'],
       s.budgets.filter(b=>b.month!==m).sort((a,b)=>b.month.localeCompare(a.month)).slice(0,45).map(b=>row(b.id,[b.month,categoryLabel(s,b.category),fmt(s,b.limit),fmt(s,budgetMetrics(s,b).spent),fmt(s,budgetMetrics(s,b).remaining)],[action('Edit','budget',b.id)])))],
     notifications:group('Notifications',['Commitment','Date','Status','Amount'],notes.sort((a,b)=>a.cells[1].localeCompare(b.cells[1])).slice(0,40)),
-    chart:reportView(s,m,'Cash flow','','','','').chart, reportKinds,
+    chart:reportView(s,m,'Cash flow','','','','',false).chart, reportKinds,
     categoryChoices:categoryOptions(s,"","","Uncategorized",true), accountChoices:accountOptions(s), appearance:s.settings.theme||"system",tagChoices:tagsList
   };
 }
@@ -601,8 +646,9 @@ function editor(s,m,kind,k,preset,selected=''){
       amountField(s,'Statement balance','balance',accountBalance(s,x,today),x.currency)],null,'If the balance differs, review transactions or record a balance adjustment.','Reconcile');
   }
   if(kind==='newPlan'){
-    const previous=plansFor(s,shiftMonth(m,-1));
-    return editing('Create monthly plan','planCreate',[hidden('month',m),line('Plan name','name',defaultPlanName(s,m),'text',[],'',true),
+    const selected=preset?monthKey(preset):m;
+    const previous=plansFor(s,shiftMonth(selected,-1));
+    return editing('Create monthly plan','planCreate',[hidden('month',selected),line('Plan name','name',defaultPlanName(s,selected),'text',[],'',true),
       ...(previous.length?[pickField('Copy from previous month','copyFrom','',[option('','Start fresh'),...previous.map(plan=>option(plan.id,plan.name))])]:[])],
       null,'','Create');
   }
@@ -699,7 +745,7 @@ function editor(s,m,kind,k,preset,selected=''){
     return editing(k?'Edit category':'Add category','category',[hidden('id',k),line('Name','name',x.name,'text',[],'',true),
       pickField('Type','type',x.type,choices(['Expense','Income'])),typedCategoryField('Parent category','parent',x.parent,
       [option('','No parent'),...s.categories.filter(c=>!c.parent&&(!c.archived||c.id===x.parent)&&c.id!==k).map(c=>categoryOption(s,c))],'parent'),
-      pickField('Icon','icon',x.icon,iconsList),pickField('Color','color',x.color,colorsList),checkField('Archive category','archived',x.archived)],
+      pickField('Icon','icon',x.icon,iconsList),pickField('Color','color',x.color,colorsList.concat(choices(categoryColors))),checkField('Archive category','archived',x.archived)],
       inUse?null:remove('categories',k), inUse?'This category is linked to other records. Archive it to keep its history.':'');
   }
   if(kind==='settings'){
@@ -778,7 +824,7 @@ function csvFormat(columns,rows){
 const csvColumns=['id','name','type','date','time','amount','currency','account','destination','received','rate','category','subcategory','description','notes','tags','plannedId','refundOf','interest','loan','plannedIncomeId'];
 function exportText(s,m,kind,options){
   if(kind==='backup')return JSON.stringify(s,null,2);
-  if(kind==='report'){const r=reportView(s,m,options.kind,options.from,options.to,options.category,options.account).group;return csvFormat(r.columns,r.rows.map(x=>x.cells));}
+  if(kind==='report'){const r=reportView(s,m,options.kind,options.from,options.to,options.category,options.account,false).group;return csvFormat(r.columns,r.rows.map(x=>x.cells));}
   if(kind==='attachment'){
     const record=get(s.transactions,options.id);const a=record?.attachments[Number(options.index)];
     must(a,'Attachment not found.');return a.data;

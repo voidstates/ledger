@@ -57,11 +57,31 @@ read -r screen_width screen_height < <(adb shell wm size | tail -1 | tr -d '\r' 
 adb shell input swipe "$((screen_width / 2))" "$((screen_height * 3 / 4))" "$((screen_width / 2))" "$((screen_height / 2))" 350
 dump_screen "$evidence/home-scrolled.xml"
 grep -Fq 'Cash flow' "$evidence/home-scrolled.xml"
-tap_control "$evidence/home-scrolled.xml" 'Open navigation'
-sleep 1
-adb shell input swipe "$((screen_width / 2))" "$((screen_height * 4 / 5))" "$((screen_width / 2))" "$((screen_height / 3))" 350
-dump_screen "$evidence/drawer.xml"
-tap_control "$evidence/drawer.xml" Settings
+tap_control "$evidence/home-scrolled.xml" Transactions
+dump_screen "$evidence/transactions.xml"
+grep -Fq 'Search transactions' "$evidence/transactions.xml"
+tap_control "$evidence/transactions.xml" Reports
+dump_screen "$evidence/reports.xml"
+grep -Fq 'Selected months' "$evidence/reports.xml"
+tap_control "$evidence/reports.xml" Plan
+dump_screen "$evidence/plan.xml"
+tap_control "$evidence/plan.xml" 'Create monthly plan'
+dump_screen "$evidence/new-plan.xml"
+grep -Fq 'New plan' "$evidence/new-plan.xml"
+grep -Fq 'Create plan' "$evidence/new-plan.xml"
+tap_control "$evidence/new-plan.xml" Cancel
+dump_screen "$evidence/plan.xml"
+tap_control "$evidence/plan.xml" Categories
+dump_screen "$evidence/categories.xml"
+tap_control "$evidence/categories.xml" 'Add category'
+dump_screen "$evidence/new-category.xml"
+grep -Fq 'New expense or income category' "$evidence/new-category.xml"
+tap_control "$evidence/new-category.xml" Cancel
+dump_screen "$evidence/categories.xml"
+tap_control "$evidence/categories.xml" Menu
+dump_screen "$evidence/menu.xml"
+grep -Fq 'Accounts and settings' "$evidence/menu.xml"
+tap_control "$evidence/menu.xml" Settings
 dump_screen "$evidence/settings.xml"
 grep -Fq 'Update Ledger' "$evidence/settings.xml"
 installed_version=$(adb shell dumpsys package "$app" |

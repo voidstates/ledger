@@ -108,7 +108,7 @@ ColumnLayout {
                     id: category
                     required property int index
                     required property var modelData
-                    readonly property color shade: page.shades[index % page.shades.length]
+                    readonly property color shade: modelData.color || page.shades[index % page.shades.length]
                     Layout.fillWidth: true
                     spacing: 4
                     MobileSummaryRow {

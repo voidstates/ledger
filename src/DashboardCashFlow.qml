@@ -7,10 +7,11 @@ LedgerFrame {
     required property var points
     required property var summary
     required property string currency
-    legend: qsTr("Cash flow")
+    property bool grouped: false
+    legend: grouped ? qsTr("Income vs expenses") : qsTr("Cash flow")
     legendGlyph: "trend"
-    implicitHeight: 254
-    readonly property real maximum: Math.max(0, ...points.map(point => point.income + Math.max(0, point.expenses)))
+    implicitHeight: grouped ? 194 : 254
+    readonly property real maximum: Math.max(0, ...points.map(point => grouped ? Math.max(point.income, point.expenses) : point.income + Math.max(0, point.expenses)))
     readonly property real minimum: Math.min(0, ...points.map(point => Math.min(point.income, point.expenses)))
     readonly property real span: maximum - minimum
     readonly property real tickStep: span > 0 ? Math.pow(10, Math.floor(Math.log10(span)) - 1) : 1
@@ -101,18 +102,18 @@ LedgerFrame {
                         const monthWidth = width / chartPoints.length
                         const monthGap = 4
                         const cellGap = 2
-                        const cellWidth = (monthWidth - monthGap - 3 * cellGap) / 4
+                        const columns = chart.grouped ? 2 : 4
+                        const cellWidth = Math.max(0, (monthWidth - monthGap - (columns - 1) * cellGap) / columns)
                         const cellHeight = height / 10
                         const domain = chart.axisSpan || 1
                         const zero = height * chart.axisTop / domain
                         for (let monthIndex = 0; monthIndex < chartPoints.length; ++monthIndex) {
                             const month = chartPoints[monthIndex]
                             const visualIndex = LayoutMirroring.enabled ? chartPoints.length - monthIndex - 1 : monthIndex
-                            for (let column = 0; column < 4; ++column) {
+                            for (let column = 0; column < columns; ++column) {
                                 const incomeTop = zero - height * month.income / domain
-                                const expenseEnd = month.expenses >= 0
-                                    ? incomeTop - height * month.expenses / domain
-                                    : zero - height * month.expenses / domain
+                                const expenseOrigin = chart.grouped || month.expenses < 0 ? zero : incomeTop
+                                const expenseEnd = expenseOrigin - height * month.expenses / domain
                                 const x = visualIndex * monthWidth + column * (cellWidth + cellGap) + 2
                                 for (let row = 0; row < 10; ++row) {
                                     const y = row * cellHeight
@@ -121,13 +122,13 @@ LedgerFrame {
                                     context.fillRect(x, y, cellWidth, cellHeight - cellGap)
                                     const inkTop = Math.max(y, incomeTop)
                                     const inkBottom = Math.min(cellBottom, zero)
-                                    if (inkTop < inkBottom) {
+                                    if ((!chart.grouped || column === 0) && inkTop < inkBottom) {
                                         context.fillStyle = incomeColor
                                         context.fillRect(x, inkTop, cellWidth, inkBottom - inkTop)
                                     }
-                                    const amberTop = Math.max(y, Math.min(expenseEnd, month.expenses >= 0 ? incomeTop : zero))
-                                    const amberBottom = Math.min(cellBottom, month.expenses >= 0 ? incomeTop : expenseEnd)
-                                    if (amberTop < amberBottom) {
+                                    const amberTop = Math.max(y, Math.min(expenseEnd, expenseOrigin))
+                                    const amberBottom = Math.min(cellBottom, Math.max(expenseEnd, expenseOrigin))
+                                    if ((!chart.grouped || column === 1) && amberTop < amberBottom) {
                                         context.fillStyle = expenseColor
                                         context.fillRect(x, amberTop, cellWidth, amberBottom - amberTop)
                                     }
@@ -162,11 +163,13 @@ LedgerFrame {
         }
 
         Rectangle {
+            visible: !chart.grouped
             Layout.fillWidth: true
             Layout.preferredHeight: 1
             color: chart.colors.edge
         }
         DashboardMetrics {
+            visible: !chart.grouped
             Layout.fillWidth: true
             colors: chart.colors
             currency: chart.currency

@@ -72,7 +72,8 @@ const categories = {
   Income:['Salary','Freelance','Business Income','Investment Income','Interest','Gifts','Other Income']
 };
 const colors = ['#536ce8','#078567','#a76421','#ab4c80','#564bbb','#53768d'];
-const iconNames = ['wallet','bank','cash','card','chart','target','tag','calendar','bolt','heart','bag','home'];
+const categoryColors = ['#58e299','#49bddc','#efb059','#c69aeb','#e9d368','#fa8678','#7eddd1','#e19bdb'];
+const iconNames = ['wallet','bank','cash','card','chart','target','tag','calendar','bolt','heart','bag','home','food','bus','video','education','gift','wifi','phone','cart'];
 function empty() {
   return {version:1,settings:{name:'',currency:'LKR',locale:'en-LK',theme:'system',timezone:'Asia/Colombo',start:1,reminders:true,lead:7},
     accounts:[],transactions:[],categories:Object.entries(categories).flatMap(([type,names])=>names.map((name,i)=>({id:id(),name,type,parent:'',color:colors[i%colors.length],icon:'tag',archived:false}))),
@@ -479,7 +480,10 @@ function apply(s, action, v={}) {
       must(!s.categories.some(x=>x.id!==cid&&x.type===type&&x.parent===parent&&x.name.toLowerCase()===name.toLowerCase()),'This category already exists.');
       const old=get(s.categories,cid);
       must(!old||type===old.type||!referencedCategories(s).has(cid),'Keep the type of a category used in financial records.');
-      upsert(s.categories,{id:cid,name,type,parent,color:pick(v.color,colors,'color'),icon:pick(v.icon,iconNames,'icon'),archived:v.archived===true});break;
+      upsert(s.categories,{id:cid,name,type,parent,color:pick(v.color,colors.concat(categoryColors),'color'),icon:pick(v.icon,iconNames,'icon'),archived:v.archived===true});
+      if(!old&&type==='Expense'&&String(v.monthlyLimit??'').trim())
+        apply(s,'budget',{month:v.month,category:cid,limit:v.monthlyLimit});
+      break;
     }
     case 'categoryArchive': {
       const category = get(s.categories,v.id);
@@ -557,8 +561,23 @@ function apply(s, action, v={}) {
         }
         previous=prev;
       }
-      if(!before.length||v.copyFrom||v.copy)generate(s,p,previous,!before.length);
-      s.plans.push(p);break;
+      if(!v.blank&&(!before.length||v.copyFrom||v.copy))generate(s,p,previous,!before.length);
+      s.plans.push(p);
+      if(v.income!==undefined)must(Array.isArray(v.income)&&v.income.length<=100,'Add up to 100 income entries at a time.');
+      if(v.expenses!==undefined)must(Array.isArray(v.expenses)&&v.expenses.length<=100,'Add up to 100 expenses at a time.');
+      for(const entry of v.income||[])
+        apply(s,'planIncome',{month:m,planId:p.id,name:entry.name,amount:entry.amount});
+      for(const item of v.expenses||[]){
+        let due='';
+        if(String(item.day??'').trim()){
+          const day=whole(item.day,1,31,'due day');
+          const [year,month]=(day<s.settings.start?shiftMonth(m,1):m).split('-').map(Number);
+          const capped=Math.min(day,days(year,month));
+          due=String(year).padStart(4,'0')+'-'+String(month).padStart(2,'0')+'-'+String(capped).padStart(2,'0');
+        }
+        apply(s,'planItem',{month:m,planId:p.id,name:item.name,expected:item.amount,type:item.type,priority:'Essential',due});
+      }
+      break;
     }
     case 'deletePlan':{
       const p=findPlan(s,v);

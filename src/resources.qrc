@@ -14,6 +14,16 @@
         <file>DashboardCashFlow.qml</file>
         <file>DashboardCategories.qml</file>
         <file>MobileNavigation.qml</file>
+        <file>MobileIconButton.qml</file>
+        <file>MobilePageHeader.qml</file>
+        <file>MobileSection.qml</file>
+        <file>MobileFormField.qml</file>
+        <file>MobileFormChoices.qml</file>
+        <file>MobilePlanForm.qml</file>
+        <file>MobileCategoryForm.qml</file>
+        <file>MobileTransactions.qml</file>
+        <file>MobileReports.qml</file>
+        <file>MobileMenu.qml</file>
         <file>PlanningView.qml</file>
         <file>LedgerPalette.qml</file>
         <file>LedgerFrame.qml</file>

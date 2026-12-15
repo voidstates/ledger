@@ -42,9 +42,16 @@ ApplicationWindow {
         { key: "bills", title: qsTr("Bills & Subscriptions"), mark: "▧", compactTitle: qsTr("Bills & subs"), subtitle: qsTr("Review payment schedules, renewals, and trials.") },
         { key: "reports", title: qsTr("Reports & Analytics"), mark: "↗", compactTitle: qsTr("Reports"), subtitle: qsTr("Compare financial performance across periods and accounts.") },
         { key: "categories", title: qsTr("Categories & Tags"), mark: "◇", subtitle: qsTr("Organize income, spending, and transaction tags.") },
-        { key: "settings", title: qsTr("Settings"), mark: "⚙", subtitle: qsTr("Local preferences, data import, and backups.") }
+        { key: "settings", title: qsTr("Settings"), mark: "⚙", subtitle: qsTr("Local preferences, data import, and backups.") },
+        { key: "menu", title: qsTr("Menu"), subtitle: qsTr("Accounts and settings") }
     ]
+    readonly property int menuPage: pages.length - 1
     property int currentPage: 0
+    readonly property bool phoneTransactions: phoneLayout && page === "transactions" && !mobileTransactionTools
+    readonly property bool phoneReports: phoneLayout && page === "reports"
+    readonly property bool phoneMenu: phoneLayout && page === "menu"
+    property bool mobileTransactionTools: false
+    onPhoneLayoutChanged: if (!phoneLayout && currentPage === menuPage) selectPage(0)
     property bool sidebarCollapsed: false
     property bool expandCompactSidebar: false
     readonly property bool compactSidebar: sidebarCollapsed || (width < 960 && !expandCompactSidebar)
@@ -76,6 +83,8 @@ ApplicationWindow {
     property string feedback: ""
     property var editorData: ({})
     property var fieldValues: ({})
+    property string mobileCreationKind: ""
+    property bool allTransactionCategories: false
     property bool dirty: false
     property var newAttachments: []
     property bool showTransactionDetails: false
@@ -93,8 +102,20 @@ ApplicationWindow {
         when: !!win.googleDrive
     }
 
-    function openMonthPicker() {
-        planMonthInput.text = workspace.month
+    function openWorkplaces(anchor) {
+        workplaceMenu.parent = anchor
+        workplaceMenu.entries = workspace.workplaces()
+        workplaceMenu.open()
+    }
+    function exportReport() {
+        refreshReport()
+        if (reportResult.error)
+            return
+        workspace.chooseFile("report", { kind: reportKind, from: reportFrom, to: reportTo, category: reportCategory, account: reportAccount })
+    }
+    function openMonthPicker(editingPlan) {
+        planMonthDialog.editingNewPlan = editingPlan === true
+        planMonthInput.text = editingPlan === true ? String(fieldValues.month) : workspace.month
         planMonthDialog.open()
     }
     function selectPage(i) {
@@ -102,11 +123,14 @@ ApplicationWindow {
             return
         if (currentPage !== i) {
             mobilePlanDetails = false
+            mobileTransactionTools = false
             if (mobileCategoryTools)
                 showTags = false
             mobileCategoryTools = false
         }
         currentPage = i
+        if (!scroller.contentItem)
+            return
         scroller.contentItem.cancelFlick()
         scroller.contentItem.contentY = scroller.contentItem.originY
         if (page === "reports")
@@ -162,13 +186,46 @@ ApplicationWindow {
             details.close()
         const values = {}
         result.fields.forEach(field => values[field.key] = field.value)
+        mobileCreationKind = phoneLayout && !id && ["transaction", "newPlan", "category"].includes(kind) ? kind : ""
+        if (mobileCreationKind === "newPlan")
+            values.name = ""
+        if (mobileCreationKind === "category") {
+            values.color = "#58e299"
+            values.icon = "home"
+        }
         fieldValues = values
         editorData = result
+        allTransactionCategories = false
         newAttachments = []
         showTransactionDetails = false
         forecastPreview = editorData.action === "planUpdate" ? workspace.previewFunds(fieldValues) : []
         dirty = false
+        if (mobileCreationKind === "newPlan")
+            newPlanForm.reset()
         editDialog.open()
+    }
+    function editorField(key) {
+        return (editorData.fields || []).find(field => field.key === key)
+    }
+    function editorChoices(key) {
+        return editorField(key)?.options || []
+    }
+    function changeNewPlanMonth(month) {
+        const result = workspace.form("newPlan", "", month)
+        if (!result.fields)
+            return
+        editorData = result
+        fieldValues = Object.assign({}, fieldValues, { month: month, copyFrom: "" })
+        dirty = true
+    }
+    function transactionFormFields(fields) {
+        const order = ["type", "amount", "name", "category", "account", "to", "received", "rate", "loan",
+                       "interest", "planGroup", "plan", "refundOf", "date", "time", "notes", "tags", "description"]
+        return fields.slice().sort((a, b) => {
+            const at = order.indexOf(a.key)
+            const bt = order.indexOf(b.key)
+            return (at < 0 ? order.length : at) - (bt < 0 ? order.length : bt)
+        })
     }
     function categoryTypeFor(field, values) {
         if (field.categoryScope === "parent")
@@ -254,6 +311,8 @@ ApplicationWindow {
                 copy.planGroup = ""
                 copy.plan = ""
             }
+            if (key === "type" && value === "Transfer")
+                copy.category = ""
             if (key === "plan" && value && !copy.id)
                 fillPlannedPayment(copy, value)
             if (key === "loan" && value && !copy.id) {
@@ -292,7 +351,12 @@ ApplicationWindow {
         dirty = true
     }
     function isVisible(spec) {
-        return isApplicable(spec) && (!spec.advanced || showTransactionDetails)
+        if (!isApplicable(spec))
+            return false
+        if (editDialog.transactionSheet && (spec.planSelector || spec.key === "refundOf"))
+            return showTransactionDetails || !!fieldValues.planGroup || !!fieldValues.plan || !!fieldValues.refundOf
+        return !spec.advanced || showTransactionDetails
+            || (editDialog.transactionSheet && ["time", "notes"].includes(spec.key))
     }
     function isApplicable(spec) {
         if (spec.type === "hidden" || (spec.planSelector === "entry" && !fieldValues.planGroup)
@@ -321,10 +385,20 @@ ApplicationWindow {
         for (const f of editorData.fields) {
             if (!f.transient && (isApplicable(f) || f.type === "hidden"))
                 data[f.key] = fieldValues[f.key]
-            if (f.required && isVisible(f) && !String(fieldValues[f.key]).trim()) {
+            if (f.required && isApplicable(f) && !String(fieldValues[f.key]).trim()) {
                 success(qsTr("Complete all required fields."))
                 return
             }
+        }
+        if (editDialog.planScreen) {
+            const planData = newPlanForm.payload()
+            if (!planData)
+                return
+            Object.assign(data, planData, { copyFrom: fieldValues.copyFrom || "" })
+        }
+        if (editDialog.categoryScreen && fieldValues.type === "Expense") {
+            data.month = workspace.month
+            data.monthlyLimit = fieldValues.monthlyLimit || ""
         }
         if (editorData.action === "transaction") {
             if (data.type === "Income") {
@@ -337,6 +411,12 @@ ApplicationWindow {
         if (execute(editorData.action, data)) {
             dirty = false
             editDialog.close()
+            if (editDialog.planScreen && data.month !== workspace.month) {
+                workspace.selectMonth(data.month)
+                const created = (model.planCards || []).find(card => card.name === data.name.trim())
+                if (created)
+                    workspace.selectPlan(created.id)
+            }
         }
     }
     function cancelEditor() {
@@ -413,6 +493,8 @@ ApplicationWindow {
         const rows = model.transactions?.rows || []
         const descriptors = new Map((model.transactionFilters || []).map(x => [x.id, x]))
         const query = transactionSearch.toLocaleLowerCase().trim()
+        const month = phoneTransactions && !transactionFrom && !transactionTo
+            ? model.transactionMonthBounds || [] : []
         const visibleRows = rows.filter(r => {
             const d = descriptors.get(r.id)
             if (!d)
@@ -421,6 +503,7 @@ ApplicationWindow {
                 && (!transactionType || d.type === transactionType)
                 && (!transactionCategory || d.category === transactionCategory)
                 && (!transactionAccount || d.account === transactionAccount || d.to === transactionAccount)
+                && (!month.length || (d.date >= month[0] && d.date < month[1]))
                 && (!transactionFrom || d.date >= transactionFrom)
                 && (!transactionTo || d.date <= transactionTo)
         })
@@ -490,9 +573,9 @@ ApplicationWindow {
         switch (page) {
         case "dashboard": return phoneLayout ? [] : splitDashboard ? (model.dashboardGroups || []).slice(1) : model.dashboardGroups || []
         case "planning": return []
-        case "transactions": return [filteredTransactions(), model.history || {}]
+        case "transactions": return phoneTransactions ? [] : [filteredTransactions(), model.history || {}]
         case "categories": return phoneCategories ? [] : categoryGroups()
-        case "reports": return reportResult.group ? [reportResult.group] : []
+        case "reports": return reportResult.group && (!phoneReports || reportKind !== "Cash flow") ? [reportResult.group] : []
         default: return model[page] || []
         }
     }
@@ -500,7 +583,7 @@ ApplicationWindow {
         switch (page) {
         case "dashboard": return phoneLayout ? [] : model.dashboard || []
         case "accounts": return model.balances || []
-        case "reports": return reportResult.metrics || []
+        case "reports": return phoneReports ? [] : reportResult.metrics || []
         default: return []
         }
     }
@@ -627,6 +710,127 @@ ApplicationWindow {
         selectedTextColor: appColors.accentText
         background: InputFrame { focused: input.activeFocus }
     }
+    component TransactionFilters: GridLayout {
+        Layout.fillWidth: true
+        property bool compact: false
+        columns: win.phoneLayout ? 2 : 4
+        LedgerInput {
+            visible: !compact
+            Layout.fillWidth: true
+            placeholderText: qsTr("Search transactions")
+            text: win.transactionSearch
+            onTextEdited: win.transactionSearch = text
+        }
+        FilterSelect {
+            Accessible.name: qsTr("Transaction type")
+            model: [
+                {value:"",label:qsTr("All types")},{value:"Income",label:qsTr("Income")},{value:"Expense",label:qsTr("Expense")},
+                {value:"Transfer",label:qsTr("Transfer")},{value:"Refund",label:qsTr("Refund")},{value:"Adjustment",label:qsTr("Adjustment")},
+                {value:"Repayment",label:qsTr("Repayment")}
+            ]
+            currentIndex: Math.max(0, indexOfValue(win.transactionType))
+            onActivated: win.transactionType = currentValue
+        }
+        FilterSelect {
+            Accessible.name: qsTr("Filter by account")
+            model: [{ value:"",label:qsTr("All accounts") }].concat((win.model.accountChoices || []).slice(1))
+            currentIndex: Math.max(0, indexOfValue(win.transactionAccount))
+            onActivated: win.transactionAccount = currentValue
+        }
+        FilterSelect {
+            Accessible.name: qsTr("Filter by category")
+            model: [{ value:"",label:qsTr("All categories") }].concat((win.model.categoryChoices || []).slice(1))
+            currentIndex: Math.max(0, indexOfValue(win.transactionCategory))
+            onActivated: win.transactionCategory = currentValue
+        }
+        LedgerDateField {
+            Layout.fillWidth: true
+            fieldName: "transactionFrom"
+            placeholder: qsTr("From date")
+            value: win.transactionFrom
+            onDateEdited: value => win.transactionFrom = value
+        }
+        LedgerDateField {
+            Layout.fillWidth: true
+            fieldName: "transactionTo"
+            placeholder: qsTr("To date")
+            value: win.transactionTo
+            onDateEdited: value => win.transactionTo = value
+        }
+        FilterSelect {
+            model: [{value:"",label:qsTr("Newest first")},{value:"Oldest",label:qsTr("Oldest first")},{value:"Amount",label:qsTr("Highest amount")}]
+            currentIndex: Math.max(0, indexOfValue(win.transactionSort))
+            onActivated: win.transactionSort = currentValue
+        }
+        ActionButton {
+            visible: !compact
+            text: qsTr("Delete selected")
+            enabled: Object.keys(win.transactionSelection).length > 0
+            onClicked: win.confirmAction(qsTr("Delete selected transactions?"), qsTr("The records will be removed from balances and reports."), () => {
+                if (win.execute("deleteTransactions", { ids: Object.keys(win.transactionSelection) }))
+                    win.transactionSelection = {}
+            })
+        }
+        ActionButton {
+            visible: compact
+            Layout.columnSpan: 2
+            Layout.fillWidth: true
+            text: qsTr("History and bulk actions")
+            onClicked: { win.mobileTransactionTools = true; scroller.contentItem.contentY = scroller.contentItem.originY }
+        }
+    }
+
+    component ReportFilters: GridLayout {
+        Layout.fillWidth: true
+        property bool compact: false
+        columns: win.phoneLayout ? 2 : 3
+        LedgerSelect {
+            Layout.columnSpan: compact ? 2 : 1
+            Layout.fillWidth: true
+            Accessible.name: qsTr("Report")
+            model: win.model.reportKinds || []
+            currentIndex: Math.max(0, (win.model.reportKinds || []).indexOf(win.reportKind))
+            onActivated: { win.reportKind = currentText; win.refreshReport() }
+        }
+        LedgerDateField {
+            Layout.fillWidth: true
+            fieldName: "reportFrom"
+            placeholder: qsTr("From date")
+            value: win.reportFrom
+            onDateEdited: value => win.reportFrom = value
+        }
+        LedgerDateField {
+            Layout.fillWidth: true
+            fieldName: "reportTo"
+            placeholder: qsTr("To date")
+            value: win.reportTo
+            onDateEdited: value => win.reportTo = value
+        }
+        FilterSelect {
+            Layout.fillWidth: true
+            Accessible.name: qsTr("Filter by category")
+            model: [{ value:"",label:qsTr("All categories") }].concat((win.model.categoryChoices || []).slice(1))
+            currentIndex: Math.max(0, indexOfValue(win.reportCategory))
+            onActivated: win.reportCategory = currentValue
+        }
+        FilterSelect {
+            Layout.fillWidth: true
+            Accessible.name: qsTr("Filter by account")
+            model: [{ value:"",label:qsTr("All accounts") }].concat((win.model.accountChoices || []).slice(1))
+            currentIndex: Math.max(0, indexOfValue(win.reportAccount))
+            onActivated: win.reportAccount = currentValue
+        }
+        RowLayout {
+            Layout.columnSpan: compact ? 2 : 1
+            ActionButton { text: qsTr("Apply filters"); onClicked: win.refreshReport() }
+            ActionButton {
+                visible: !compact
+                text: qsTr("Export report CSV")
+                onClicked: win.exportReport()
+            }
+        }
+    }
+
     component LedgerDateField: RowLayout {
         id: dateField
         property string value: ""
@@ -722,7 +926,7 @@ ApplicationWindow {
                             spacing: 3
 
                             Repeater {
-                                model: win.pages
+                                model: win.pages.slice(0, win.menuPage)
                                 delegate: ItemDelegate {
                                     id: navButton
                                     required property int index
@@ -834,7 +1038,7 @@ ApplicationWindow {
                 Rectangle { visible: !win.planningPage && !win.phoneLayout; Layout.fillWidth: true; Layout.preferredHeight: 1; color: appColors.edge }
 
                 GridLayout {
-                    visible: !win.planningPage && !win.phoneHome && !win.phoneCategories
+                    visible: !win.planningPage && !win.phoneHome && !win.phoneCategories && !win.phoneTransactions && !win.phoneReports && !win.phoneMenu
                     Layout.fillWidth: true
                     columns: win.phoneLayout ? 1 : 2
                     ColumnLayout {
@@ -922,8 +1126,7 @@ ApplicationWindow {
                             Accessible.name: qsTr("Switch workplace")
                             Accessible.description: text
                             onClicked: {
-                                workplaceMenu.entries = workspace.workplaces()
-                                workplaceMenu.open()
+                                win.openWorkplaces(workplaceButton)
                             }
                             contentItem: RowLayout {
                                 spacing: 6
@@ -966,10 +1169,7 @@ ApplicationWindow {
                             text: qsTr("Workplace · %1").arg(win.model.monthLabel || workspace.month)
                             Accessible.name: qsTr("Choose month")
                             Accessible.description: text
-                            onClicked: {
-                                planMonthInput.text = workspace.month
-                                planMonthDialog.open()
-                            }
+                            onClicked: win.openMonthPicker()
                             contentItem: PlainLabel {
                                 text: mobileMonth.text
                                 font.pixelSize: 12
@@ -1037,8 +1237,8 @@ ApplicationWindow {
                     }
                 }
                 PrimaryButton {
-                    objectName: "mobileTransactionCreate"
-                    visible: win.phoneLayout && win.page === "transactions"
+                    objectName: "mobileTransactionToolsCreate"
+                    visible: win.phoneLayout && win.page === "transactions" && win.mobileTransactionTools
                     Layout.alignment: Qt.AlignRight
                     Layout.preferredHeight: 44
                     text: qsTr("Add transaction")
@@ -1069,7 +1269,7 @@ ApplicationWindow {
                         spacing: 12
 
                         Surface {
-                            visible: !!win.model.demo && !win.planningPage && !win.phoneHome && !win.phoneCategories
+                            visible: !!win.model.demo && !win.planningPage && !win.phoneHome && !win.phoneCategories && !win.phoneTransactions && !win.phoneReports && !win.phoneMenu
                             Layout.fillWidth: true
                             Layout.topMargin: 7
                             Layout.preferredHeight: 48
@@ -1186,10 +1386,7 @@ ApplicationWindow {
                             model: visible ? win.model : ({})
                             colors: appColors
                             rightToLeft: win.rightToLeft
-                            onMonthRequested: {
-                                planMonthInput.text = workspace.month
-                                planMonthDialog.open()
-                            }
+                            onMonthRequested: win.openMonthPicker()
                             onEditRequested: (kind, record, preset) => win.openEditor(kind, record, preset)
                             onMutationRequested: (name, data) => win.execute(name, data)
                             onOperationRequested: operation => win.action(operation)
@@ -1208,7 +1405,7 @@ ApplicationWindow {
                             colors: appColors
                         }
                         RowLayout {
-                            visible: (win.page === "dashboard" && !win.phoneLayout) || (win.page === "reports" && ["Cash flow","Spending trends","Monthly comparison"].includes(win.reportKind))
+                            visible: (win.page === "dashboard" && !win.phoneLayout) || (!win.phoneReports && win.page === "reports" && ["Cash flow","Spending trends","Monthly comparison"].includes(win.reportKind))
                             Layout.fillWidth: true
                             spacing: 10
                             FinanceChart {
@@ -1230,110 +1427,65 @@ ApplicationWindow {
                             }
                         }
 
-                        GridLayout {
-                            visible: win.page === "transactions"
+                        MobileTransactions {
+                            visible: win.phoneTransactions
                             Layout.fillWidth: true
-                            columns: win.phoneLayout ? 2 : 4
-                            LedgerInput {
-                                Layout.fillWidth: true
-                                placeholderText: qsTr("Search transactions")
-                                text: win.transactionSearch
-                                onTextEdited: win.transactionSearch = text
-                            }
-                            FilterSelect {
-                                Accessible.name: qsTr("Transaction type")
-                                model: [
-                                    {value:"",label:qsTr("All types")},{value:"Income",label:qsTr("Income")},{value:"Expense",label:qsTr("Expense")},
-                                    {value:"Transfer",label:qsTr("Transfer")},{value:"Refund",label:qsTr("Refund")},{value:"Adjustment",label:qsTr("Adjustment")},
-                                    {value:"Repayment",label:qsTr("Repayment")}
-                                ]
-                                currentIndex: Math.max(0, indexOfValue(win.transactionType))
-                                onActivated: win.transactionType = currentValue
-                            }
-                            FilterSelect {
-                                Accessible.name: qsTr("Filter by account")
-                                model: [{ value:"",label:qsTr("All accounts") }].concat((win.model.accountChoices || []).slice(1))
-                                currentIndex: Math.max(0, indexOfValue(win.transactionAccount))
-                                onActivated: win.transactionAccount = currentValue
-                            }
-                            FilterSelect {
-                                Accessible.name: qsTr("Filter by category")
-                                model: [{ value:"",label:qsTr("All categories") }].concat((win.model.categoryChoices || []).slice(1))
-                                currentIndex: Math.max(0, indexOfValue(win.transactionCategory))
-                                onActivated: win.transactionCategory = currentValue
-                            }
-                            LedgerDateField {
-                                Layout.fillWidth: true
-                                fieldName: "transactionFrom"
-                                placeholder: qsTr("From date")
-                                value: win.transactionFrom
-                                onDateEdited: value => win.transactionFrom = value
-                            }
-                            LedgerDateField {
-                                Layout.fillWidth: true
-                                fieldName: "transactionTo"
-                                placeholder: qsTr("To date")
-                                value: win.transactionTo
-                                onDateEdited: value => win.transactionTo = value
-                            }
-                            FilterSelect {
-                                model: [{value:"",label:qsTr("Newest first")},{value:"Oldest",label:qsTr("Oldest first")},{value:"Amount",label:qsTr("Highest amount")}]
-                                currentIndex: Math.max(0, indexOfValue(win.transactionSort))
-                                onActivated: win.transactionSort = currentValue
-                            }
-                            ActionButton {
-                                text: qsTr("Delete selected")
-                                enabled: Object.keys(win.transactionSelection).length > 0
-                                onClicked: win.confirmAction(qsTr("Delete selected transactions?"), qsTr("The records will be removed from balances and reports."), () => {
-                                    if (win.execute("deleteTransactions", { ids: Object.keys(win.transactionSelection) }))
-                                        win.transactionSelection = {}
-                                })
+                            Layout.minimumWidth: 0
+                            colors: appColors
+                            dataModel: visible ? win.model : ({})
+                            listing: visible ? win.filteredTransactions() : ({})
+                            type: win.transactionType
+                            query: win.transactionSearch
+                            ready: workspace.ready
+                            recordMenu: record => win.recordMenu("transaction", record)
+                            filterControls: Component { TransactionFilters { compact: true } }
+                            onSearchEdited: value => win.transactionSearch = value
+                            onTypeSelected: value => win.transactionType = value
+                            onCreateRequested: win.openEditor("transaction", "", "")
+                            onMonthRequested: win.openMonthPicker()
+                            onOperate: operation => win.action(operation)
+                        }
+                        ActionButton {
+                            visible: win.phoneLayout && win.page === "transactions" && win.mobileTransactionTools
+                            text: qsTr("Transactions")
+                            onClicked: {
+                                win.mobileTransactionTools = false
+                                scroller.contentItem.contentY = scroller.contentItem.originY
                             }
                         }
-                        GridLayout {
-                            visible: win.page === "reports"
+                        TransactionFilters {
+                            visible: win.page === "transactions" && !win.phoneTransactions
+                        }
+                        MobileReports {
+                            visible: win.phoneReports
                             Layout.fillWidth: true
-                            columns: win.phoneLayout ? 2 : 3
-                            LedgerSelect {
-                                Layout.fillWidth: true
-                                Accessible.name: qsTr("Report")
-                                model: win.model.reportKinds || []
-                                currentIndex: Math.max(0, (win.model.reportKinds || []).indexOf(win.reportKind))
-                                onActivated: { win.reportKind = currentText; win.refreshReport() }
-                            }
-                            LedgerDateField {
-                                Layout.fillWidth: true
-                                fieldName: "reportFrom"
-                                placeholder: qsTr("From date")
-                                value: win.reportFrom
-                                onDateEdited: value => win.reportFrom = value
-                            }
-                            LedgerDateField {
-                                Layout.fillWidth: true
-                                fieldName: "reportTo"
-                                placeholder: qsTr("To date")
-                                value: win.reportTo
-                                onDateEdited: value => win.reportTo = value
-                            }
-                            FilterSelect {
-                                Layout.fillWidth: true
-                                Accessible.name: qsTr("Filter by category")
-                                model: [{ value:"",label:qsTr("All categories") }].concat((win.model.categoryChoices || []).slice(1))
-                                onActivated: win.reportCategory = currentValue
-                            }
-                            FilterSelect {
-                                Layout.fillWidth: true
-                                Accessible.name: qsTr("Filter by account")
-                                model: [{ value:"",label:qsTr("All accounts") }].concat((win.model.accountChoices || []).slice(1))
-                                onActivated: win.reportAccount = currentValue
-                            }
-                            RowLayout {
-                                ActionButton { text: qsTr("Apply filters"); onClicked: win.refreshReport() }
-                                ActionButton {
-                                    text: qsTr("Export report CSV")
-                                    onClicked: workspace.chooseFile("report", { kind: win.reportKind, from: win.reportFrom, to: win.reportTo, category: win.reportCategory, account: win.reportAccount })
-                                }
-                            }
+                            Layout.minimumWidth: 0
+                            colors: appColors
+                            report: visible ? win.reportResult : ({})
+                            currency: win.model.currency || ""
+                            filterControls: Component { ReportFilters { compact: true } }
+                            onExportRequested: win.exportReport()
+                            onEditTransaction: id => win.openEditor("transaction", id, "")
+                        }
+                        ReportFilters {
+                            visible: win.page === "reports" && !win.phoneReports
+                        }
+                        MobileMenu {
+                            visible: win.phoneMenu
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            colors: appColors
+                            workplace: win.model.name || qsTr("Personal")
+                            accountCount: win.model.activeAccountCount || 0
+                            balance: win.model.dashboardSummary?.available || ""
+                            connected: !!win.googleDrive?.account
+                            onSwitchRequested: anchor => win.openWorkplaces(anchor)
+                            onAccountsRequested: win.selectPage(3)
+                            onSettingsRequested: win.selectPage(11)
+                            onAllRequested: phonePages.open()
+                            onLogoutRequested: win.confirmAction(qsTr("Log out of Google Drive?"),
+                                qsTr("Ledger keeps its local records. Connect again to resume syncing."),
+                                () => win.googleDrive.disconnectAccount())
                         }
 
                         GridLayout {
@@ -1474,7 +1626,6 @@ ApplicationWindow {
                     colors: appColors
                     page: win.currentPage
                     onNavigate: index => win.selectPage(index)
-                    onMenuRequested: phonePages.open()
                 }
             }
         }
@@ -1519,7 +1670,7 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 clip: true
-                model: win.pages
+                model: win.pages.slice(0, win.menuPage)
                 footer: ColumnLayout {
                     width: ListView.view.width
                     ActionButton {
@@ -1624,19 +1775,60 @@ ApplicationWindow {
         title: qsTr("Choose month")
         width: Math.min(340, win.width - 24)
         onOpened: {
-            planMonthInput.forceActiveFocus()
-            planMonthInput.selectAll()
+            if (!win.phoneLayout) {
+                planMonthInput.forceActiveFocus()
+                planMonthInput.selectAll()
+            }
         }
-        onAccepted: if (planMonthInput.acceptableInput) workspace.selectMonth(planMonthInput.text)
+        property bool editingNewPlan: false
+        function stepMonth(step) {
+            if (!planMonthInput.acceptableInput)
+                return
+            const parts = planMonthInput.text.split("-").map(Number)
+            const month = parts[0] * 12 + parts[1] - 1 + step
+            const year = Math.floor(month / 12)
+            if (year > 0 && year <= 9999)
+                planMonthInput.text = String(year).padStart(4, "0") + "-" + String(month % 12 + 1).padStart(2, "0")
+        }
+        onAccepted: {
+            if (!planMonthInput.acceptableInput)
+                return
+            if (editingNewPlan)
+                win.changeNewPlanMonth(planMonthInput.text)
+            else
+                workspace.selectMonth(planMonthInput.text)
+        }
         contentItem: ColumnLayout {
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
-            LedgerInput {
-                id: planMonthInput
+            RowLayout {
                 Layout.fillWidth: true
-                placeholderText: qsTr("Month (YYYY-MM)")
-                validator: RegularExpressionValidator { regularExpression: /^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$/ }
-                onAccepted: if (acceptableInput) planMonthDialog.accept()
+                MobileIconButton {
+                    visible: win.phoneLayout
+                    Layout.preferredWidth: 44
+                    colors: appColors
+                    glyph: "back"
+                    text: qsTr("Previous month")
+                    onClicked: planMonthDialog.stepMonth(-1)
+                }
+                LedgerInput {
+                    id: planMonthInput
+                    objectName: "planMonthInput"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    placeholderText: qsTr("Month (YYYY-MM)")
+                    Accessible.name: placeholderText
+                    validator: RegularExpressionValidator { regularExpression: /^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$/ }
+                    onAccepted: if (acceptableInput) planMonthDialog.accept()
+                }
+                MobileIconButton {
+                    visible: win.phoneLayout
+                    Layout.preferredWidth: 44
+                    colors: appColors
+                    glyph: "next"
+                    text: qsTr("Next month")
+                    onClicked: planMonthDialog.stepMonth(1)
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -1692,17 +1884,101 @@ ApplicationWindow {
     WindowDialog {
         id: editDialog
         objectName: "financeEditor"
-        width: Math.min(["category", "tag", "planCreate", "planIncome"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
-        height: Math.min(win.phoneLayout ? 730 : win.editorData.action === "tag" ? 230 : ["planCreate", "planIncome"].includes(win.editorData.action) ? 300
+        readonly property bool planScreen: win.phoneLayout && win.mobileCreationKind === "newPlan"
+        readonly property bool categoryScreen: win.phoneLayout && win.mobileCreationKind === "category"
+        readonly property bool transactionSheet: win.phoneLayout && win.mobileCreationKind === "transaction"
+        readonly property bool customScreen: planScreen || categoryScreen
+        readonly property bool mobileEditor: customScreen || transactionSheet
+        parent: Overlay.overlay
+        anchors.centerIn: undefined
+        x: (parent.width - width) / 2
+        y: mobileEditor ? parent.height - height : (parent.height - height) / 2
+        padding: mobileEditor ? (win.width < 350 ? 12 : 18) : 18
+        width: mobileEditor ? parent.width
+            : Math.min(["category", "tag", "planCreate", "planIncome"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
+        height: customScreen ? parent.height : transactionSheet ? Math.min(716, parent.height * 0.87)
+            : Math.min(win.phoneLayout ? 730 : win.editorData.action === "tag" ? 230 : ["planCreate", "planIncome"].includes(win.editorData.action) ? 300
                        : win.editorData.action === "category" ? 405
                        : win.editorData.action === "transaction" && !win.showTransactionDetails
                            ? (["Repayment", "Transfer"].includes(win.fieldValues.type) ? 530 : 445)
                            : 695, Math.max(210, win.height - (win.phoneLayout ? 30 : 85)))
         title: win.editorData.action === "tag" ? (win.fieldValues.previous ? qsTr("Edit tag") : qsTr("Add tag"))
              : win.editorData.action === "planIncome" ? (win.fieldValues.id ? qsTr("Edit income") : qsTr("Add income"))
-             : win.editorData.title || ""
+             : planScreen ? qsTr("New plan") : win.editorData.title || ""
+        background: Rectangle {
+            color: appColors.canvas
+            border.color: editDialog.mobileEditor ? appColors.edge : appColors.accent
+            border.width: editDialog.customScreen ? 0 : 2
+        }
+        header: Loader {
+            sourceComponent: editDialog.mobileEditor ? mobileEditorHeader : standardEditorHeader
+        }
+        Component {
+            id: standardEditorHeader
+            PlainLabel {
+                text: editDialog.title
+                leftPadding: 18
+                rightPadding: 18
+                topPadding: 13
+                bottomPadding: 8
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
+                color: appColors.accent
+                elide: Text.ElideRight
+            }
+        }
+        Component {
+            id: mobileEditorHeader
+            ColumnLayout {
+                LayoutMirroring.enabled: win.rightToLeft
+                LayoutMirroring.childrenInherit: true
+                spacing: 5
+                Rectangle {
+                    visible: editDialog.transactionSheet
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 10
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 4
+                    color: appColors.edge
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: editDialog.padding
+                    Layout.topMargin: editDialog.transactionSheet ? 6 : 16
+                    Layout.bottomMargin: 0
+                    MobileIconButton {
+                        visible: editDialog.customScreen
+                        Layout.preferredWidth: 44
+                        colors: appColors
+                        glyph: "back"
+                        text: qsTr("Back")
+                        onClicked: win.cancelEditor()
+                    }
+                    MobilePageHeader {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        colors: appColors
+                        title: editDialog.title
+                        subtitle: editDialog.planScreen ? qsTr("Create a monthly plan")
+                                  : editDialog.categoryScreen ? qsTr("New expense or income category") : ""
+                    }
+                    MobileIconButton {
+                        visible: editDialog.transactionSheet
+                        Layout.preferredWidth: 44
+                        colors: appColors
+                        glyph: "close"
+                        text: qsTr("Close")
+                        onClicked: win.cancelEditor()
+                    }
+                }
+            }
+        }
         closePolicy: Popup.NoAutoClose
         onOpened: {
+            editorScroll.contentItem.contentY = editorScroll.contentItem.originY
+            customEditorScroll.contentItem.contentY = customEditorScroll.contentItem.originY
+            if (editDialog.mobileEditor)
+                return
             const first = fieldRepeater.itemAt(win.editorData.fields.findIndex(field => win.isVisible(field)))
             if (first)
                 first.focusControl()
@@ -1713,7 +1989,7 @@ ApplicationWindow {
             LayoutMirroring.childrenInherit: true
             PlainLabel {
                 Layout.fillWidth: true
-                visible: text.length > 0
+                visible: !editDialog.mobileEditor && text.length > 0
                 text: win.editorData.detail || ""
                 wrapMode: Text.WordWrap
                 color: appColors.muted
@@ -1725,7 +2001,47 @@ ApplicationWindow {
                 colors: appColors
             }
             ScrollView {
+                id: customEditorScroll
+                visible: editDialog.customScreen
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                contentWidth: availableWidth
+                ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+                clip: true
+                ColumnLayout {
+                    width: customEditorScroll.availableWidth
+                    MobilePlanForm {
+                        id: newPlanForm
+                        objectName: "mobileNewPlanForm"
+                        visible: editDialog.planScreen
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        colors: appColors
+                        currency: win.model.currency || "LKR"
+                        values: visible ? win.fieldValues : ({})
+                        copyOptions: visible ? win.editorChoices("copyFrom") : []
+                        onChanged: (key, value) => win.setField(key, value)
+                        onDraftChanged: win.dirty = true
+                        onMonthRequested: win.openMonthPicker(true)
+                    }
+                    MobileCategoryForm {
+                        objectName: "mobileNewCategoryForm"
+                        visible: editDialog.categoryScreen
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        colors: appColors
+                        values: visible ? win.fieldValues : ({})
+                        currency: win.model.currency || "LKR"
+                        iconOptions: visible ? win.editorChoices("icon") : []
+                        colorOptions: visible ? win.editorChoices("color") : []
+                        onChanged: (key, value) => win.setField(key, value)
+                    }
+                }
+            }
+            ScrollView {
                 id: editorScroll
+                visible: !editDialog.customScreen
+                ScrollBar.vertical.policy: editDialog.transactionSheet ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 contentWidth: availableWidth
@@ -1733,23 +2049,30 @@ ApplicationWindow {
                 GridLayout {
                     id: editorFields
                     width: editorScroll.availableWidth
-                    columns: win.phoneLayout || win.editorData.action === "planCreate" ? 1 : 2
+                    columns: (win.phoneLayout && !editDialog.transactionSheet) || win.editorData.action === "planCreate" ? 1 : 2
                     columnSpacing: 10
                     rowSpacing: 9
                     Repeater {
                         id: fieldRepeater
-                        model: win.editorData.fields || []
+                        model: editDialog.customScreen ? [] : editDialog.transactionSheet
+                            ? win.transactionFormFields(win.editorData.fields || []) : win.editorData.fields || []
                         delegate: ColumnLayout {
                             id: field
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             Layout.minimumWidth: 0
-                            Layout.columnSpan: modelData.type === "notes" || modelData.type === "check"
+                            Layout.columnSpan: editDialog.transactionSheet
+                                ? (["date", "time"].includes(modelData.key) ? 1 : 2)
+                                : modelData.type === "notes" || modelData.type === "check"
                                                || modelData.key === "loan"
                                                || (modelData.key === "planGroup" && !win.fieldValues.planGroup) ? editorFields.columns : 1
                             visible: win.isVisible(modelData)
-                            spacing: 0
+                                && !(editDialog.transactionSheet && modelData.key === "category" && win.fieldValues.type === "Transfer")
+                            spacing: editDialog.transactionSheet ? 4 : 0
+                            readonly property bool quickType: editDialog.transactionSheet && modelData.key === "type"
+                            readonly property bool quickCategory: editDialog.transactionSheet && modelData.key === "category"
+                            readonly property bool prominentAmount: editDialog.transactionSheet && modelData.key === "amount"
                             readonly property string label: modelData.planSelector === "entry" && win.fieldValues.type === "Income"
                                                             ? qsTr("Planned income") : modelData.label
                             function focusControl() {
@@ -1761,14 +2084,22 @@ ApplicationWindow {
                                     fieldChoice.forceActiveFocus()
                             }
                             RowLayout {
-                                visible: field.modelData.type !== "check"
+                                visible: field.modelData.type !== "check" && !field.quickType
                                 Layout.fillWidth: true
                                 PlainLabel {
                                     Layout.fillWidth: true
-                                    text: field.label
+                                    text: editDialog.transactionSheet && field.modelData.key === "time" ? qsTr("Time") : field.label
+                                    font.capitalization: editDialog.transactionSheet ? Font.AllUppercase : Font.MixedCase
                                     wrapMode: Text.WordWrap
                                     color: appColors.muted
                                     font.pixelSize: 12
+                                }
+                                ActionButton {
+                                    visible: editDialog.transactionSheet && field.modelData.key === "name"
+                                    text: win.showTransactionDetails ? qsTr("Hide details") : qsTr("More details")
+                                    implicitHeight: 30
+                                    font.pixelSize: 11
+                                    onClicked: win.showTransactionDetails = !win.showTransactionDetails
                                 }
                                 ActionButton {
                                     visible: field.modelData.key === "category"
@@ -1782,6 +2113,52 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                            MobileFormChoices {
+                                visible: field.quickType
+                                Layout.fillWidth: true
+                                colors: appColors
+                                value: win.fieldValues.type || "Expense"
+                                options: [{value:"Expense",label:qsTr("Expense")},{value:"Income",label:qsTr("Income")},
+                                          {value:"Transfer",label:qsTr("Transfer")}]
+                                onSelected: value => win.setField("type", value)
+                            }
+                            GridLayout {
+                                visible: field.quickCategory
+                                Layout.fillWidth: true
+                                columns: 3
+                                Repeater {
+                                    model: field.quickCategory
+                                        ? fieldChoice.options.filter(choice => !!choice.value).slice(0, 5)
+                                            .concat([{value:"",label:qsTr("All categories")}])
+                                        : []
+                                    delegate: ActionButton {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: 39
+                                        font.pixelSize: 11
+                                        text: modelData.label
+                                        Accessible.name: text
+                                        emphasized: modelData.value ? win.fieldValues.category === modelData.value : win.allTransactionCategories
+                                        Accessible.selected: emphasized
+                                        contentItem: PlainLabel {
+                                            text: parent.text
+                                            color: parent.emphasized ? appColors.accentText : appColors.ink
+                                            font.pixelSize: 11
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                            horizontalAlignment: Text.AlignHCenter
+                                        }
+                                        onClicked: {
+                                            if (modelData.value)
+                                                win.setField("category", modelData.value)
+                                            else
+                                                win.allTransactionCategories = !win.allTransactionCategories
+                                        }
+                                    }
+                                }
+                            }
                             LedgerInput {
                                 id: fieldInput
                                 objectName: field.modelData.type === "date" ? "" : "financeField_" + field.modelData.key
@@ -1789,6 +2166,24 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 text: String(win.fieldValues[field.modelData.key] ?? "")
                                 Accessible.name: field.modelData.label
+                                Layout.preferredHeight: field.prominentAmount ? 59 : implicitHeight
+                                font.pixelSize: field.prominentAmount ? 24 : 14
+                                horizontalAlignment: field.prominentAmount ? Text.AlignRight : Text.AlignLeft
+                                leftPadding: field.prominentAmount ? 55 : 9
+                                rightPadding: 10
+                                color: !field.prominentAmount ? appColors.ink : win.fieldValues.type === "Expense" ? appColors.negative
+                                    : win.fieldValues.type === "Income" ? appColors.positive : appColors.ink
+                                placeholderText: text.length ? "" : field.prominentAmount ? "0.00"
+                                    : editDialog.transactionSheet && field.modelData.key === "time" ? "HH:MM" : ""
+                                PlainLabel {
+                                    visible: field.prominentAmount
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: appColors.muted
+                                    text: win.editorChoices("account").find(option => option.value === win.fieldValues.account)?.currency
+                                          || win.model.currency || "LKR"
+                                }
                                 inputMethodHints: ["amount","number"].includes(field.modelData.type) ? Qt.ImhFormattedNumbersOnly : Qt.ImhNone
                                 onTextEdited: win.setField(field.modelData.key, text)
                             }
@@ -1807,6 +2202,9 @@ ApplicationWindow {
                                 id: fieldChoice
                                 objectName: "financeChoice_" + field.modelData.key
                                 visible: field.modelData.type === "selection"
+                                    && (!field.quickType || win.showTransactionDetails || !["Expense", "Income", "Transfer"].includes(win.fieldValues.type))
+                                    && (!field.quickCategory || win.allTransactionCategories || (!!win.fieldValues.category
+                                        && !options.filter(choice => !!choice.value).slice(0, 5).some(choice => choice.value === win.fieldValues.category)))
                                 Layout.fillWidth: true
                                 Accessible.name: field.label
                                 readonly property var options: win.fieldOptions(field.modelData, win.fieldValues)
@@ -1853,7 +2251,8 @@ ApplicationWindow {
                             LedgerNotes {
                                 visible: field.modelData.type === "notes"
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 75
+                                Layout.preferredHeight: editDialog.transactionSheet ? 48 : 75
+                                placeholderText: editDialog.transactionSheet && !text.length ? qsTr("Optional note") : ""
                                 text: String(win.fieldValues[field.modelData.key] ?? "")
                                 Accessible.name: field.modelData.label
                                 wrapMode: TextEdit.Wrap
@@ -1864,7 +2263,7 @@ ApplicationWindow {
                 }
             }
             ActionButton {
-                visible: win.editorData.action === "transaction"
+                visible: win.editorData.action === "transaction" && !editDialog.transactionSheet
                 objectName: "transactionDetailsButton"
                 text: win.showTransactionDetails ? qsTr("Hide details") : qsTr("More details")
                 onClicked: win.showTransactionDetails = !win.showTransactionDetails
@@ -1928,9 +2327,27 @@ ApplicationWindow {
                         })
                     }
                 }
-                Item { Layout.fillWidth: true }
-                ActionButton { text: qsTr("Cancel"); onClicked: win.cancelEditor() }
-                PrimaryButton { objectName: "saveFinanceEditor"; text: win.editorData.label || qsTr("Save"); onClicked: win.saveEditor() }
+                Item { visible: !editDialog.mobileEditor; Layout.fillWidth: true }
+                ActionButton {
+                    visible: !editDialog.transactionSheet
+                    Layout.fillWidth: editDialog.customScreen
+                    Layout.preferredWidth: editDialog.customScreen ? 2 : implicitWidth
+                    Layout.preferredHeight: editDialog.customScreen ? 48 : implicitHeight
+                    text: qsTr("Cancel")
+                    onClicked: win.cancelEditor()
+                }
+                PrimaryButton {
+                    objectName: "saveFinanceEditor"
+                    Layout.fillWidth: editDialog.mobileEditor
+                    Layout.preferredWidth: editDialog.mobileEditor ? 3 : implicitWidth
+                    Layout.preferredHeight: editDialog.mobileEditor ? 48 : implicitHeight
+                    topInset: editDialog.mobileEditor ? 0 : 6
+                    bottomInset: editDialog.mobileEditor ? 0 : 6
+                    text: editDialog.transactionSheet ? qsTr("Save transaction")
+                        : editDialog.planScreen ? qsTr("Create plan") : editDialog.categoryScreen ? qsTr("Add category")
+                        : win.editorData.label || qsTr("Save")
+                    onClicked: win.saveEditor()
+                }
             }
         }
         Shortcut { sequence: "Ctrl+S"; enabled: editDialog.opened && !confirm.opened && !quickCategoryDialog.opened && !datePicker.visible; onActivated: win.saveEditor() }

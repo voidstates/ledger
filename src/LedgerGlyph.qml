@@ -19,6 +19,88 @@ Canvas {
         ctx.beginPath()
 
         switch (symbol) {
+        case "food":
+            ctx.moveTo(5, 3); ctx.lineTo(5, 9); ctx.quadraticCurveTo(5, 13, 8, 13)
+            ctx.quadraticCurveTo(11, 13, 11, 9); ctx.lineTo(11, 3)
+            ctx.moveTo(8, 3); ctx.lineTo(8, 21)
+            ctx.moveTo(18, 3); ctx.quadraticCurveTo(14, 8, 15, 12); ctx.lineTo(19, 12); ctx.lineTo(19, 21)
+            break
+        case "bus":
+            ctx.rect(4, 4, 16, 14)
+            ctx.moveTo(4, 12); ctx.lineTo(20, 12)
+            ctx.moveTo(7, 18); ctx.lineTo(7, 21); ctx.moveTo(17, 18); ctx.lineTo(17, 21)
+            break
+        case "close":
+            ctx.moveTo(6, 6); ctx.lineTo(18, 18); ctx.moveTo(18, 6); ctx.lineTo(6, 18)
+            break
+        case "back":
+            ctx.moveTo(15, 5); ctx.lineTo(8, 12); ctx.lineTo(15, 19)
+            break
+        case "next":
+            ctx.moveTo(9, 5); ctx.lineTo(16, 12); ctx.lineTo(9, 19)
+            break
+        case "check":
+            ctx.moveTo(4, 12); ctx.lineTo(10, 18); ctx.lineTo(20, 6)
+            break
+        case "video":
+            ctx.rect(3, 5, 18, 14)
+            ctx.moveTo(10, 9); ctx.lineTo(15, 12); ctx.lineTo(10, 15); ctx.closePath()
+            break
+        case "education":
+            ctx.moveTo(2, 8); ctx.lineTo(12, 3); ctx.lineTo(22, 8); ctx.lineTo(12, 13); ctx.closePath()
+            ctx.moveTo(6, 10); ctx.lineTo(6, 16); ctx.quadraticCurveTo(12, 21, 18, 16); ctx.lineTo(18, 10)
+            break
+        case "gift":
+            ctx.rect(4, 9, 16, 12)
+            ctx.moveTo(12, 9); ctx.lineTo(12, 21); ctx.moveTo(4, 14); ctx.lineTo(20, 14)
+            ctx.moveTo(12, 9); ctx.bezierCurveTo(3, 9, 5, 0, 12, 9)
+            ctx.bezierCurveTo(19, 0, 21, 9, 12, 9)
+            break
+        case "wifi":
+            ctx.moveTo(3, 8); ctx.quadraticCurveTo(12, 0, 21, 8)
+            ctx.moveTo(6, 12); ctx.quadraticCurveTo(12, 6, 18, 12)
+            ctx.moveTo(9, 16); ctx.quadraticCurveTo(12, 13, 15, 16)
+            ctx.moveTo(13, 20); ctx.arc(12, 20, 1, 0, 2 * Math.PI)
+            break
+        case "phone":
+            ctx.rect(7, 3, 10, 18)
+            ctx.moveTo(11, 18); ctx.lineTo(13, 18)
+            break
+        case "cart":
+            ctx.moveTo(2, 4); ctx.lineTo(5, 4); ctx.lineTo(8, 16); ctx.lineTo(18, 16)
+            ctx.lineTo(21, 8); ctx.lineTo(6, 8)
+            ctx.moveTo(11, 21); ctx.arc(10, 21, 1, 0, 2 * Math.PI)
+            ctx.moveTo(18, 21); ctx.arc(17, 21, 1, 0, 2 * Math.PI)
+            break
+        case "filter":
+            ctx.moveTo(3, 5); ctx.lineTo(21, 5); ctx.lineTo(14, 13)
+            ctx.lineTo(14, 20); ctx.lineTo(10, 17); ctx.lineTo(10, 13); ctx.closePath()
+            break
+        case "plus":
+            ctx.moveTo(5, 12); ctx.lineTo(19, 12); ctx.moveTo(12, 5); ctx.lineTo(12, 19)
+            break
+        case "search":
+            ctx.arc(10, 10, 6, 0, 2 * Math.PI); ctx.moveTo(15, 15); ctx.lineTo(21, 21)
+            break
+        case "download":
+            ctx.moveTo(12, 3); ctx.lineTo(12, 15); ctx.moveTo(7, 10); ctx.lineTo(12, 15)
+            ctx.lineTo(17, 10); ctx.moveTo(4, 20); ctx.lineTo(20, 20)
+            break
+        case "list":
+        case "settings":
+            for (let y = 6; y <= 18; y += 6) {
+                ctx.moveTo(7, y); ctx.lineTo(21, y)
+                ctx.moveTo(3, y); ctx.lineTo(4, y)
+                if (symbol === "settings") {
+                    const x = y === 12 ? 11 : 16
+                    ctx.moveTo(x + 2, y); ctx.arc(x, y, 2, 0, 2 * Math.PI)
+                }
+            }
+            break
+        case "crown":
+            ctx.moveTo(3, 6); ctx.lineTo(7, 11); ctx.lineTo(12, 4); ctx.lineTo(17, 11)
+            ctx.lineTo(21, 6); ctx.lineTo(19, 19); ctx.lineTo(5, 19); ctx.closePath()
+            break
         case "home":
             ctx.moveTo(3, 11); ctx.lineTo(12, 3); ctx.lineTo(21, 11)
             ctx.lineTo(21, 21); ctx.lineTo(15, 21); ctx.lineTo(15, 14)
