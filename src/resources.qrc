@@ -36,6 +36,7 @@
         <file>BudgetBoard.qml</file>
         <file>CategoryField.qml</file>
         <file alias="ledger.svg">../share/ledger.svg</file>
+        <file alias="ledger.png">../share/ledger.png</file>
         <file alias="fonts/JetBrainsMono.ttf">../share/fonts/JetBrainsMono.ttf</file>
         <file alias="fonts/JetBrainsMono-OFL.txt">../share/fonts/JetBrainsMono-OFL.txt</file>
         <file alias="i18n/en.json">i18n/en.json</file>

@@ -1096,20 +1096,13 @@ ApplicationWindow {
                     Layout.bottomMargin: 4
                     spacing: 11
 
-                    Rectangle {
+                    Image {
                         Layout.preferredWidth: 40
                         Layout.preferredHeight: 40
-                        radius: 9
-                        color: appColors.light ? appColors.panel : "#0f3d2e"
-                        Item {
-                            anchors.centerIn: parent
-                            width: 24
-                            height: 26
-                            Rectangle { x: 1; y: 1; width: 4; height: 24; radius: 2; color: appColors.ink }
-                            Rectangle { x: 1; y: 21; width: 24; height: 4; radius: 2; color: appColors.ink }
-                            Rectangle { x: 9; y: 5; width: 14; height: 3; radius: 2; color: appColors.ink }
-                            Rectangle { x: 9; y: 12; width: 10; height: 3; radius: 2; color: appColors.accent }
-                        }
+                        source: "qrc:/ledger.png"
+                        sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                        sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
+                        fillMode: Image.PreserveAspectFit
                     }
 
                     ColumnLayout {
