@@ -1892,11 +1892,12 @@ ApplicationWindow {
         parent: Overlay.overlay
         anchors.centerIn: undefined
         x: (parent.width - width) / 2
-        y: mobileEditor ? parent.height - height : (parent.height - height) / 2
+        readonly property real availableMobileHeight: parent.height - win.topPadding - win.bottomPadding
+        y: mobileEditor ? parent.height - win.bottomPadding - height : (parent.height - height) / 2
         padding: mobileEditor ? (win.width < 350 ? 12 : 18) : 18
         width: mobileEditor ? parent.width
             : Math.min(["category", "tag", "planCreate", "planIncome"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
-        height: customScreen ? parent.height : transactionSheet ? Math.min(716, parent.height * 0.87)
+        height: customScreen ? availableMobileHeight : transactionSheet ? Math.min(716, availableMobileHeight * 0.87)
             : Math.min(win.phoneLayout ? 730 : win.editorData.action === "tag" ? 230 : ["planCreate", "planIncome"].includes(win.editorData.action) ? 300
                        : win.editorData.action === "category" ? 405
                        : win.editorData.action === "transaction" && !win.showTransactionDetails
