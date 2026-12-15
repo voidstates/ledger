@@ -1892,8 +1892,13 @@ ApplicationWindow {
         parent: Overlay.overlay
         anchors.centerIn: undefined
         x: (parent.width - width) / 2
-        readonly property real availableMobileHeight: parent.height - win.topPadding - win.bottomPadding
-        y: mobileEditor ? parent.height - win.bottomPadding - height : (parent.height - height) / 2
+        readonly property real contentTop: win.contentItem.mapToItem(parent, 0, 0).y
+        readonly property real contentBottom: win.contentItem.mapToItem(parent, 0, win.contentItem.height).y
+        // Android can report zero popup insets while the system bars still intercept touches.
+        readonly property real mobileTop: Math.max(contentTop, win.topPadding, win.android ? 24 : 0)
+        readonly property real mobileBottom: Math.min(contentBottom, parent.height - Math.max(win.bottomPadding, win.android ? 48 : 0))
+        readonly property real availableMobileHeight: Math.max(0, mobileBottom - mobileTop)
+        y: mobileEditor ? mobileBottom - height : (parent.height - height) / 2
         padding: mobileEditor ? (win.width < 350 ? 12 : 18) : 18
         width: mobileEditor ? parent.width
             : Math.min(["category", "tag", "planCreate", "planIncome"].includes(win.editorData.action) ? 520 : 650, win.width - 36)
