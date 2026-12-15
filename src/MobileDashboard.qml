@@ -10,7 +10,6 @@ ColumnLayout {
     required property var cashFlow
     required property var categories
     required property var accounts
-    required property bool moreAccounts
     required property bool ready
     required property string currency
     signal paymentRequested(var operation)
@@ -70,7 +69,7 @@ ColumnLayout {
         legendGlyph: "bank"
 
         ToolButton {
-            visible: home.moreAccounts
+            visible: home.accounts.length > 0
             anchors.right: parent.right
             anchors.rightMargin: 10
             y: -13
@@ -105,7 +104,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: 70
+                    Layout.preferredHeight: 64
                     topPadding: 8
                     bottomPadding: 8
                     leftPadding: 10
@@ -170,7 +169,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: 1
-                Layout.preferredHeight: 70
+                Layout.preferredHeight: 64
+                visible: home.accounts.length === 0
                 enabled: home.ready
                 topInset: 0
                 bottomInset: 0

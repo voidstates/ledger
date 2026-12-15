@@ -6,6 +6,10 @@
         <file>GoogleDrivePanel.qml</file>
         <file>MobileDashboard.qml</file>
         <file>DashboardMetrics.qml</file>
+        <file>MobileCategories.qml</file>
+        <file>MobilePlan.qml</file>
+        <file>MobileSegments.qml</file>
+        <file>MobileSummaryRow.qml</file>
         <file>LedgerGlyph.qml</file>
         <file>DashboardCashFlow.qml</file>
         <file>DashboardCategories.qml</file>

@@ -639,6 +639,27 @@ private slots:
         QVERIFY(CloudBackup::open(first.first(30), passphrase).isEmpty());
     }
 
+    void workplacesKeepTheirOwnRecords() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("workspace.json");
+        Workspace workspace(path, dir.filePath("ledger.json"));
+        QVERIFY(workspace.perform("loadDemo"));
+        const auto primary = workspace.snapshot();
+        QVERIFY(workspace.createWorkplace("Acme Studio"));
+        const auto studio = workspace.workplace();
+        QVERIFY(!studio.isEmpty());
+        QCOMPARE(workspace.view().value("name").toString(), QString("Acme Studio"));
+        QVERIFY(!workspace.view().value("hasRecords").toBool());
+        QCOMPARE(workspace.workplaces().size(), 2);
+        QVERIFY(workspace.selectWorkplace({}));
+        QCOMPARE(workspace.snapshot(), primary);
+        QVERIFY(workspace.selectWorkplace(studio));
+        Workspace reopened(path, dir.filePath("ledger.json"));
+        reopened.restoreWorkplace();
+        QCOMPARE(reopened.workplace(), studio);
+        QVERIFY(!reopened.view().value("hasRecords").toBool());
+    }
+
     void nativeWindowOpensPlanningAndEditors() {
         QTemporaryDir dir;
         QVERIFY(write(dir.filePath("language"),"en"));
@@ -1215,7 +1236,13 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!editor->property("visible").toBool());
         clickNamed("mobileNav_plan");
-        QTRY_VERIFY(visibleItem("addMonthlyPlan"));
+        QTRY_VERIFY(visibleItem("mobilePlanAdd"));
+        clickNamed("mobileNav_categories");
+        auto *categoryOverview = item(window->contentItem(), "mobileCategoriesOverview");
+        QTRY_VERIFY(categoryOverview && categoryOverview->isVisible());
+        QCOMPARE(categoryOverview->property("caption").toString(), QString("spent"));
+        clickNamed("mobileCategorySwitch");
+        QTRY_COMPARE(categoryOverview->property("caption").toString(), QString("expected"));
         clickNamed("mobileNav_reports");
         QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("Reports & Analytics"));
         QVERIFY(!visibleItem("nav_settings"));

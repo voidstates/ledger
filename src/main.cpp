@@ -63,8 +63,10 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Workspace workspace(Workspace::defaultPath(), Backend::defaultPath());
-    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
+    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
+        workspace.restoreWorkplace();
         QTimer::singleShot(0, &workspace, &Workspace::postSchedule);
+    }
 
     GoogleDrive googleDrive(workspace);
     QQmlApplicationEngine engine;

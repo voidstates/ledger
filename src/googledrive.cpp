@@ -86,6 +86,7 @@ void wipe(QByteArray &value) {
 GoogleDrive::GoogleDrive(Workspace &workspace, QObject *parent)
     : QObject(parent), m_workspace(workspace),
       m_state(workspace.cloudStatePath(), QSettings::IniFormat) {
+    connect(&workspace, &Workspace::workplaceChanging, this, &GoogleDrive::disconnectAccount);
 #ifdef Q_OS_ANDROID
     QMutexLocker guard(&androidServiceLock);
     androidService = this;
@@ -131,6 +132,8 @@ void GoogleDrive::update(const QString &status, bool busy) {
 }
 
 void GoogleDrive::chooseClient() {
+    if (!m_workspace.workplace().isEmpty())
+        return;
 #ifndef Q_OS_ANDROID
     if (!m_busy && m_account.isEmpty())
         m_files.choose("googleClient", tr("Choose Google Desktop OAuth credentials"), {}, {});
@@ -138,6 +141,8 @@ void GoogleDrive::chooseClient() {
 }
 
 void GoogleDrive::connectAccount() {
+    if (!m_workspace.workplace().isEmpty())
+        return;
     if (m_busy || !m_account.isEmpty())
         return;
 #ifdef Q_OS_ANDROID
@@ -197,6 +202,8 @@ void GoogleDrive::completeAndroidAuthorization(int request, const QString &token
 #endif
 
 void GoogleDrive::readClient(const QString &path) {
+    if (!m_workspace.workplace().isEmpty())
+        return;
     if (m_busy || !m_account.isEmpty())
         return;
     QFile file(path);
@@ -422,6 +429,8 @@ void GoogleDrive::withToken(std::function<void()> work) {
 }
 
 bool GoogleDrive::start() {
+    if (!m_workspace.workplace().isEmpty())
+        return false;
     if (m_busy || m_account.isEmpty() || !unlocked() || !m_workspace.ready() || m_editorOpen)
         return false;
     if (!m_workspace.cloudSnapshotCurrent()) {

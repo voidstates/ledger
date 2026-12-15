@@ -11,6 +11,7 @@
 #include <QLockFile>
 #include <QtNumeric>
 #include <QSaveFile>
+#include <QSettings>
 #include <QTimeZone>
 #include <QUuid>
 #include <limits>
@@ -65,7 +66,8 @@ bool atomicWrite(const QString &path, const QByteArray &bytes) {
 }
 
 Workspace::Workspace(QString path, QString legacyPath, QObject *parent)
-    : QObject(parent), m_path(std::move(path)), m_legacy(std::move(legacyPath)) {
+    : QObject(parent), m_primaryPath(std::move(path)), m_primaryLegacy(std::move(legacyPath)),
+      m_path(m_primaryPath), m_legacy(m_primaryLegacy) {
     connect(&m_files, &PortalFiles::selected, this, &Workspace::fileSelected);
     connect(&m_files, &PortalFiles::failed, this, [this](const QString &message) { fail(message); });
     QJSEngine::setObjectOwnership(this, QJSEngine::CppOwnership);
@@ -85,6 +87,90 @@ Workspace::Workspace(QString path, QString legacyPath, QObject *parent)
 
 QString Workspace::defaultPath() {
     return QFileInfo(Backend::defaultPath()).absolutePath() + "/workspace.json";
+}
+
+QDir Workspace::workplaceDirectory() const
+{
+    return QDir(QFileInfo(m_primaryPath).absolutePath() + "/workplaces");
+}
+
+QVariantList Workspace::workplaces() const
+{
+    const auto nameFrom = [](const QString &path) {
+        QByteArray bytes;
+        if (!read(path, &bytes))
+            return QString();
+        return QJsonDocument::fromJson(bytes).object().value("settings").toObject().value("name").toString();
+    };
+    QVariantList choices{QVariantMap{{"id", QString()}, {"name", nameFrom(m_primaryPath)}}};
+    const auto directory = workplaceDirectory();
+    for (const auto &entry : directory.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
+        if (const auto id = QUuid::fromString(entry); id.isNull() || id.toString(QUuid::WithoutBraces) != entry)
+            continue;
+        const auto file = directory.filePath(entry + "/workspace.json");
+        if (QFileInfo(file).isFile() && !QFileInfo(file).isSymLink())
+            choices.append(QVariantMap{{"id", entry}, {"name", nameFrom(file)}});
+    }
+    return choices;
+}
+
+bool Workspace::selectWorkplace(const QString &workplace)
+{
+    if (workplace == m_workplace)
+        return true;
+    if (!workplace.isEmpty()) {
+        const auto id = QUuid::fromString(workplace);
+        const QFileInfo directory(workplaceDirectory().filePath(workplace));
+        const QFileInfo file(directory.filePath() + "/workspace.json");
+        if (id.isNull() || id.toString(QUuid::WithoutBraces) != workplace || directory.isSymLink()
+            || !file.isFile() || file.isSymLink())
+            return fail(tr("The workplace could not be opened."));
+    }
+    const auto oldWorkplace = m_workplace;
+    const auto oldPath = m_path;
+    const auto oldLegacy = m_legacy;
+    const auto oldMonth = m_month;
+    const auto oldPlan = m_planId;
+    emit workplaceChanging();
+    m_workplace = workplace;
+    m_path = workplace.isEmpty() ? m_primaryPath : workplaceDirectory().filePath(workplace + "/workspace.json");
+    m_legacy = workplace.isEmpty() ? m_primaryLegacy : QString();
+    m_month.clear();
+    m_planId.clear();
+    if (!reload()) {
+        m_workplace = oldWorkplace;
+        m_path = oldPath;
+        m_legacy = oldLegacy;
+        m_month = oldMonth;
+        m_planId = oldPlan;
+        emit changed();
+        return false;
+    }
+    QSettings(m_primaryPath + ".workplaces.ini", QSettings::IniFormat).setValue("current", workplace);
+    return true;
+}
+
+bool Workspace::createWorkplace(const QString &name)
+{
+    const auto label = name.trimmed();
+    if (!m_ready || label.isEmpty() || label.size() > 80)
+        return false;
+    auto state = call("empty");
+    auto settings = state.property("settings");
+    settings.setProperty("name", label);
+    const auto workplace = uuid();
+    const auto directory = workplaceDirectory().filePath(workplace);
+    if (!Backend::ensureDataDirectory(directory)
+        || !atomicWrite(directory + "/workspace.json", QJsonDocument::fromVariant(state.toVariant()).toJson(QJsonDocument::Compact)))
+        return fail(tr("The workplace could not be saved."));
+    return selectWorkplace(workplace);
+}
+
+void Workspace::restoreWorkplace()
+{
+    const auto saved = QSettings(m_primaryPath + ".workplaces.ini", QSettings::IniFormat).value("current").toString();
+    if (!saved.isEmpty())
+        selectWorkplace(saved);
 }
 
 QJSValue Workspace::call(const QString &method, const QJSValueList &args) const {

@@ -165,6 +165,7 @@ function planPresentation(s,p,summary) {
   const linkedPaid=summary.items.filter(x=>!x.cancelled&&x.type!=='Savings').reduce((sum,x)=>sum+x.actual,0);
   const current=summary.updated+summary.commitments-summary.remainingIncome;
   return {
+    paidProgress:summary.expected>0?Math.max(0,Math.min(1,linkedPaid/summary.expected)):0,
     income:number(expectedPlanIncome(p)), opening:number(p?.opening||0),
     available:number(summary.available), forecastFunds:number(summary.forecastFunds??summary.available), planned:number(summary.expected), paid:number(linkedPaid),
     due:number(summary.commitments), projected:number(summary.updated), original:number(summary.projected),
@@ -209,7 +210,7 @@ function plannedRows(s,p,m,result){
       return {
         id:x.id, planId:p.id, name:x.name, due:x.due, expected:planNumber(s,x.expected),
         actual:planNumber(s,x.actual), remaining:planNumber(s,x.remaining),
-        status:x.status, over:x.status==='Paid'&&x.variance>0?planNumber(s,x.variance):'',
+        category:categoryLabel(s,x.category),status:x.status, over:x.status==='Paid'&&x.variance>0?planNumber(s,x.variance):'',
         detail:note, actions:ops, inUse:linked.has(x.id), inline:p.status==='Draft'?rawFor(s,x.expected):''
       };
     });
@@ -296,6 +297,65 @@ function reportView(s,m,kind,from,to,category,account){
   return {group:result,metrics:[metric('Income',fmt(s,out.income)),metric('Expenses',fmt(s,out.expenses)),metric('Net savings',fmt(s,out.net)),metric('Unplanned spending',fmt(s,out.unplanned))],
     chart:months.slice(-12).map(x=>({label:x.month.slice(5),income:x.income,expenses:x.expenses,incomeText:fmt(s,x.income),expensesText:fmt(s,x.expenses)}))};
 }
+function mobileDonut(s, values) {
+  const ordered = [...values].filter(([,amount])=>amount>0).sort((a,b)=>b[1]-a[1]);
+  const total = ordered.reduce((sum,[,amount])=>sum+amount,0);
+  const slices = ordered.length>4
+    ? [...ordered.slice(0,3),[null,ordered.slice(3).reduce((sum,[,amount])=>sum+amount,0)]]
+    : ordered;
+  return {total:fmt(s,total),slices:slices.map(([category,amount])=>({
+    label:category===null?'':categoryLabel(s,category),amount:fmt(s,amount),share:amount/total
+  }))};
+}
+function plannedCategories(items) {
+  const values = new Map();
+  for(const item of items){
+    if(!item.cancelled&&item.type!=='Savings')
+      values.set(item.category,(values.get(item.category)||0)+item.expected);
+  }
+  return values;
+}
+function monthlyCategoryView(s,actual,monthly,plans,limits,receipts) {
+  const expected = new Map(), received = new Map(), expenseCounts = new Map(), incomeCounts = new Map();
+  const incomeCategories = new Map(s.categories.filter(c=>c.type==='Income').map(c=>[c.name.toLowerCase(),c.id]));
+  const add = (values,key,amount) => values.set(key,(values.get(key)||0)+amount);
+  for (const tx of actual.rows) {
+    if(tx.type==='Income') {
+      add(received,tx.category,transactionBase(s,tx));
+      add(incomeCounts,tx.category,1);
+    } else if(actualAmount(s,tx)) {
+      add(expenseCounts,tx.category||'none',1);
+    }
+  }
+  for(const plan of plans) {
+    add(expected,incomeCategories.get('salary')||'',plan.salary);
+    add(expected,'',plan.additional);
+    for(const entry of plan.income||[])
+      add(expected,incomeCategories.get(entry.name.trim().toLowerCase())||'',entry.amount);
+  }
+  const incomeTotal = [...expected.values()].reduce((sum,value)=>sum+value,0);
+  const plannedIncome = plans.map(plan=>incomeProgress(plan,receipts));
+  const receivedTotal = plannedIncome.reduce((sum,plan)=>sum+plan.received,0);
+  const stillExpected = plannedIncome.reduce((sum,plan)=>sum+plan.remaining,0);
+  const hasLimits = limits.size>0;
+  const expenseTotal = (hasLimits ? [...limits.values()].reduce((sum,value)=>sum+value,0) : monthly.expected);
+  const rows = (type, amount, targets, counts) => [
+    ...s.categories.filter(c=>c.type===type&&!c.archived),
+    ...(amount.get(type==='Expense'?'none':'')||targets.get('')?[{id:'',name:categoryLabel(s,'')}]:[])
+  ].map(c=>{
+    const key=c.id||(type==='Expense'?'none':'');
+    const value=amount.get(key)||0, limit=targets.get(c.id)||0;
+    return {id:c.id,name:c.name,icon:c.icon||'pie',amount:planNumber(s,value),
+      limit:limit?planNumber(s,limit):'',count:counts.get(key)||0,ratio:limit>0?value/limit:0,sortAmount:value};
+  }).sort((a,b)=>b.sortAmount-a.sortAmount);
+  return {
+    expenses:{donut:mobileDonut(s,Object.entries(actual.groups)),total:planNumber(s,expenseTotal),
+      left:planNumber(s,expenseTotal-actual.expenses),hasLimits,
+      rows:rows('Expense',new Map(Object.entries(actual.groups)),hasLimits?limits:plannedCategories(monthly.items),expenseCounts)},
+    income:{donut:mobileDonut(s,expected),total:planNumber(s,incomeTotal),received:planNumber(s,receivedTotal),
+      left:planNumber(s,stillExpected), rows:rows('Income',received,expected,incomeCounts)}
+  };
+}
 function workspaceView(s,m,selected=''){
   const monthPlans=plansFor(s,m), p=planFor(s,m,selected)||monthPlans[0];
   const now=dayFor(s), actual=monthTotals(s,m), w=worth(s,now);
@@ -323,8 +383,10 @@ function workspaceView(s,m,selected=''){
     metric('Planned savings',fmt(s,summary.allocations)),metric('Balance after savings',fmt(s,summary.afterSavings)),
     ...(prev?[metric('Previous month planned',fmt(s,planMetrics(s,prev).expected))]:[])];
   const budgetList=s.budgets.filter(x=>x.month===m);
+  const budgetLimits=new Map();
   const budgetRows=budgetList.map(b=>{
     const x=budgetMetrics(s,b);
+    budgetLimits.set(b.category,x.available);
     const r=row(b.id,[categoryLabel(s,b.category),fmt(s,b.limit),fmt(s,x.spent),fmt(s,x.remaining),fmt(s,x.carry),x.remaining<0?'Overspent':'On track'],[action('Edit','budget',b.id)]);
     r.progress=Math.max(0,Math.min(1,x.spent/x.available));return r;
   });
@@ -340,14 +402,9 @@ function workspaceView(s,m,selected=''){
     return {month,income:totals.income/scale,expenses:totals.expenses/scale,
       incomeText:fmt(s,totals.income),expensesText:fmt(s,totals.expenses)};
   });
-  const positiveCategories=Object.entries(actual.groups).filter(([,amount])=>amount>0).sort((a,b)=>b[1]-a[1]);
-  const categoryTotal=positiveCategories.reduce((sum,[,amount])=>sum+amount,0);
-  const categorySlices=positiveCategories.length>4
-    ? [...positiveCategories.slice(0,3),[null,positiveCategories.slice(3).reduce((sum,[,amount])=>sum+amount,0)]]
-    : positiveCategories;
-  const dashboardCategories={total:fmt(s,categoryTotal),slices:categorySlices.map(([category,amount])=>({
-    label:category===null?'':categoryLabel(s,category),amount:fmt(s,amount),share:amount/categoryTotal
-  }))};
+  const dashboardCategories=mobileDonut(s,Object.entries(actual.groups));
+  const planCategories=mobileDonut(s,plannedCategories(summary.items));
+  const mobileCategories=monthlyCategoryView(s,actual,monthly,monthPlans,budgetLimits,receipts);
   const spendingRows=Object.entries(actual.groups).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([c,v])=>{
     const r=row(c,[categoryLabel(s,c),fmt(s,v)]);
     r.progress=actual.expenses>0?Math.min(1,Math.max(0,v/actual.expenses)):0;
@@ -400,8 +457,7 @@ function workspaceView(s,m,selected=''){
     monthLabel:native.monthLabel(m,s.settings.locale),today:dayFor(s),demo:s.demo,currency:s.settings.currency,name:s.settings.name,
     hasRecords:!!(s.accounts.length||s.transactions.length||s.plans.length||s.rules.length||s.goals.length||s.budgets.length||s.loans.length||s.savedTags?.length),
     hasAccounts:!!s.accounts.length,hasPlan:!!p,activePlanId:p?.id||'',planCards:cards,planStatus:p?.status||'', canEdit:p?.status==='Draft',planInUse:!!p&&(p.items.some(item=>planLinks.has(item.id))||(p.income||[]).some(entry=>receipts.has(entry.id))),
-    dashboardSummary,dashboardUpcoming:recent,cashFlow,dashboardCategories,dashboardAccounts,
-    moreDashboardAccounts:activeAccounts.length>dashboardAccounts.length,
+    dashboardSummary,dashboardUpcoming:recent,cashFlow,dashboardCategories,dashboardAccounts,planCategories,mobileCategories,
     dashboard:[metric('Available balance',dashboardSummary.available),metric('Monthly income',dashboardSummary.income,'Actual receipts','positive'),
       metric('Monthly expenses',dashboardSummary.expenses,'Net of refunds'),metric('Net savings',dashboardSummary.savings),
       metric('Net worth',dashboardSummary.worth),metric('Anticipated expenses',dashboardSummary.anticipated),metric('Unpaid commitments',dashboardSummary.unpaid),metric('Projected balance',dashboardSummary.projected)],

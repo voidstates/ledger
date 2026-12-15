@@ -10,7 +10,7 @@ LedgerFrame {
     legend: qsTr("Cash flow")
     legendGlyph: "trend"
     implicitHeight: 254
-    readonly property real maximum: Math.max(0, ...points.map(point => Math.max(point.income, point.expenses)))
+    readonly property real maximum: Math.max(0, ...points.map(point => point.income + Math.max(0, point.expenses)))
     readonly property real minimum: Math.min(0, ...points.map(point => Math.min(point.income, point.expenses)))
     readonly property real span: maximum - minimum
     readonly property real tickStep: span > 0 ? Math.pow(10, Math.floor(Math.log10(span)) - 1) : 1
@@ -109,20 +109,27 @@ LedgerFrame {
                             const month = chartPoints[monthIndex]
                             const visualIndex = LayoutMirroring.enabled ? chartPoints.length - monthIndex - 1 : monthIndex
                             for (let column = 0; column < 4; ++column) {
-                                const value = column < 2 ? month.income : month.expenses
-                                const endpoint = zero - height * value / domain
-                                const barTop = Math.min(endpoint, zero)
-                                const barBottom = Math.max(endpoint, zero)
+                                const incomeTop = zero - height * month.income / domain
+                                const expenseEnd = month.expenses >= 0
+                                    ? incomeTop - height * month.expenses / domain
+                                    : zero - height * month.expenses / domain
                                 const x = visualIndex * monthWidth + column * (cellWidth + cellGap) + 2
                                 for (let row = 0; row < 10; ++row) {
                                     const y = row * cellHeight
+                                    const cellBottom = y + cellHeight - cellGap
                                     context.fillStyle = gridColor
                                     context.fillRect(x, y, cellWidth, cellHeight - cellGap)
-                                    const fillTop = Math.max(y, barTop)
-                                    const fillBottom = Math.min(y + cellHeight - cellGap, barBottom)
-                                    if (fillTop < fillBottom) {
-                                        context.fillStyle = column < 2 ? incomeColor : expenseColor
-                                        context.fillRect(x, fillTop, cellWidth, fillBottom - fillTop)
+                                    const inkTop = Math.max(y, incomeTop)
+                                    const inkBottom = Math.min(cellBottom, zero)
+                                    if (inkTop < inkBottom) {
+                                        context.fillStyle = incomeColor
+                                        context.fillRect(x, inkTop, cellWidth, inkBottom - inkTop)
+                                    }
+                                    const amberTop = Math.max(y, Math.min(expenseEnd, month.expenses >= 0 ? incomeTop : zero))
+                                    const amberBottom = Math.min(cellBottom, month.expenses >= 0 ? incomeTop : expenseEnd)
+                                    if (amberTop < amberBottom) {
+                                        context.fillStyle = expenseColor
+                                        context.fillRect(x, amberTop, cellWidth, amberBottom - amberTop)
                                     }
                                 }
                             }

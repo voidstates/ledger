@@ -22,6 +22,7 @@ Rectangle {
             model: [
                 { key: "home", glyph: "home", title: qsTr("Home"), page: 0 },
                 { key: "plan", glyph: "calendar", title: qsTr("Plan"), page: 1 },
+                { key: "categories", glyph: "grid", title: qsTr("Categories"), page: 10 },
                 { key: "reports", glyph: "chart", title: qsTr("Reports"), page: 9 },
                 { key: "transactions", glyph: "transactions", title: qsTr("Transactions"), page: 2 },
                 { key: "more", glyph: "menu", title: qsTr("Open navigation"), page: -1 }
@@ -30,7 +31,7 @@ Rectangle {
                 id: tab
                 required property var modelData
                 readonly property bool selected: modelData.page === bar.page
-                    || (modelData.page === -1 && ![0, 1, 2, 9].includes(bar.page))
+                    || (modelData.page === -1 && ![0, 1, 2, 9, 10].includes(bar.page))
                 objectName: modelData.page === -1 ? "openPhoneNavigation" : "mobileNav_" + modelData.key
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -43,7 +44,7 @@ Rectangle {
                 rightInset: 0
                 Accessible.name: modelData.title
                 ToolTip.visible: hovered
-                ToolTip.text: modelData.page === -1 ? qsTr("More") : modelData.title
+                ToolTip.text: modelData.page === -1 ? qsTr("Menu") : modelData.title
                 onClicked: {
                     if (modelData.page === -1)
                         bar.menuRequested()

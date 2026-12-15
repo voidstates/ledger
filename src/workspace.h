@@ -1,6 +1,7 @@
 #pragma once
 
 #include "portalfiles.h"
+#include <QDir>
 #include <QJSEngine>
 #include <QObject>
 #include <QString>
@@ -12,11 +13,17 @@ class Workspace : public QObject {
     Q_PROPERTY(QString month READ month NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
+    Q_PROPERTY(QString workplace READ workplace NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
 public:
     explicit Workspace(QString path, QString legacyPath, QObject *parent = nullptr);
     static QString defaultPath();
+    QString workplace() const { return m_workplace; }
+    Q_INVOKABLE QVariantList workplaces() const;
+    Q_INVOKABLE bool selectWorkplace(const QString &workplace);
+    Q_INVOKABLE bool createWorkplace(const QString &name);
+    void restoreWorkplace();
     QString month() const { return m_month; }
     QString error() const { return m_error; }
     bool ready() const { return m_ready; }
@@ -46,13 +53,14 @@ public:
     QVariant snapshot() const;
     QByteArray cloudSnapshot() const;
     bool cloudSnapshotCurrent() const;
-    QString cloudStatePath() const { return m_path + ".google-drive.ini"; }
+    QString cloudStatePath() const { return m_primaryPath + ".google-drive.ini"; }
     bool writeBackup(const QString &path);
     bool readBackup(const QString &path);
     QVariant legacySummary() const;
     QVariant legacyBudget(const QString &month) const;
     bool legacyAction(const QString &action, const QStringList &args);
 signals:
+    void workplaceChanging();
     void changed();
     void attachmentChosen(const QVariantMap &attachment);
     void fileCompleted(const QString &message);
@@ -65,8 +73,12 @@ private:
     void refresh();
     QString pack(const QVariantMap &values) const;
     void fileSelected(const QString &task, const QString &path, const QVariantMap &options);
-    const QString m_path;
-    const QString m_legacy;
+    QDir workplaceDirectory() const;
+    const QString m_primaryPath;
+    const QString m_primaryLegacy;
+    QString m_path;
+    QString m_legacy;
+    QString m_workplace;
     PortalFiles m_files;
     mutable QJSEngine m_engine;
     QJSValue m_state;

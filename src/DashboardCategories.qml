@@ -6,9 +6,14 @@ LedgerFrame {
     id: categories
     required property var spending
     required property string currency
+    property string caption: qsTr("spent")
+    property string emptyText: qsTr("No spending in this month.")
+    property var overview: []
+    property string switchObjectName: ""
+    signal switchRequested()
     legend: qsTr("Categories")
     legendGlyph: "pie"
-    implicitHeight: slices.length ? 152 : 61
+    implicitHeight: slices.length || overview.length ? 148 : 61
     readonly property var slices: spending.slices || []
     readonly property var swatches: [colors.positive, colors.light ? "#156f94" : "#56c6e3",
                                      colors.caution, colors.light ? "#7645a8" : "#c89af9"]
@@ -32,6 +37,8 @@ LedgerFrame {
         case "Housing": return "home"
         case "Food & Groceries": return "bag"
         case "Healthcare": return "heart"
+        case "Utilities": return "bolt"
+        case "Shopping": return "bag"
         case "Transportation": return "transactions"
         default: return "pie"
         }
@@ -45,21 +52,22 @@ LedgerFrame {
     }
 
     CategoryLabel {
-        visible: !categories.slices.length
+        visible: !categories.slices.length && !categories.overview.length
         anchors.fill: parent
         anchors.margins: 12
-        text: qsTr("No spending in this month.")
+        text: categories.emptyText
         color: categories.colors.muted
         verticalAlignment: Text.AlignVCenter
         wrapMode: Text.Wrap
     }
 
     RowLayout {
-        visible: categories.slices.length > 0
+        visible: categories.slices.length > 0 || categories.overview.length > 0
         anchors.fill: parent
         anchors.margins: 15
         anchors.topMargin: 20
         spacing: 13
+        TapHandler { enabled: categories.overview.length > 0; onTapped: categories.switchRequested() }
 
         Item {
             id: ring
@@ -83,6 +91,10 @@ LedgerFrame {
                     if (radius <= 0)
                         return
                     context.lineWidth = thickness
+                    context.beginPath()
+                    context.strokeStyle = categories.colors.panel
+                    context.arc(width / 2, height / 2, radius, 0, Math.PI * 2)
+                    context.stroke()
                     let start = -Math.PI / 2
                     for (let index = 0; index < entries.length; ++index) {
                         const arc = entries[index].share * Math.PI * 2
@@ -110,7 +122,7 @@ LedgerFrame {
                 }
                 CategoryLabel {
                     Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("spent")
+                    text: categories.caption
                     font.pixelSize: 10
                     color: categories.colors.muted
                 }
@@ -122,14 +134,24 @@ LedgerFrame {
             Layout.minimumWidth: 0
             spacing: 7
             Repeater {
-                model: categories.slices
+                model: categories.overview
+                delegate: ColumnLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 2
+                    CategoryLabel { Layout.fillWidth: true; text: modelData.label; color: categories.colors.muted; elide: Text.ElideRight }
+                    CategoryLabel { Layout.fillWidth: true; text: modelData.value; color: modelData.tone || categories.colors.ink; font.pixelSize: 16; font.bold: true; elide: Text.ElideRight }
+                }
+            }
+            Repeater {
+                model: categories.overview.length ? [] : categories.slices
                 delegate: RowLayout {
                     id: entry
                     required property int index
                     required property var modelData
                     Layout.fillWidth: true
                     spacing: 5
-                                        Rectangle {
+                    Rectangle {
                         Layout.preferredWidth: 18
                         Layout.preferredHeight: 18
                         radius: 5
@@ -167,5 +189,18 @@ LedgerFrame {
                 }
             }
         }
+    }
+    ToolButton {
+        objectName: categories.switchObjectName
+        visible: categories.overview.length > 0
+        anchors.right: parent.right
+        anchors.rightMargin: 13
+        y: -13
+        height: 26
+        text: qsTr("Tap to switch")
+        Accessible.name: qsTr("Switch income and expenses")
+        onClicked: categories.switchRequested()
+        contentItem: CategoryLabel { text: qsTr("Tap to switch"); color: categories.colors.muted; verticalAlignment: Text.AlignVCenter }
+        background: Rectangle { color: categories.colors.canvas }
     }
 }

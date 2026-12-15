@@ -37,6 +37,20 @@ Canvas {
             ctx.moveTo(4, 8); ctx.lineTo(20, 8); ctx.lineTo(16, 4)
             ctx.moveTo(20, 16); ctx.lineTo(4, 16); ctx.lineTo(8, 20)
             break
+        case "grid":
+            ctx.rect(3, 3, 7, 7); ctx.rect(14, 3, 7, 7)
+            ctx.rect(3, 14, 7, 7); ctx.rect(14, 14, 7, 7)
+            break
+        case "bell":
+            ctx.moveTo(3, 17); ctx.lineTo(21, 17)
+            ctx.bezierCurveTo(17, 15, 19, 5, 12, 5)
+            ctx.bezierCurveTo(5, 5, 7, 15, 3, 17)
+            ctx.moveTo(10, 20); ctx.quadraticCurveTo(12, 23, 14, 20)
+            break
+        case "pencil":
+            ctx.moveTo(4, 20); ctx.lineTo(5, 14); ctx.lineTo(17, 2); ctx.lineTo(22, 7)
+            ctx.lineTo(10, 19); ctx.lineTo(4, 20); ctx.moveTo(14, 5); ctx.lineTo(19, 10)
+            break
         case "menu":
             for (let line = 6; line <= 18; line += 6) {
                 ctx.moveTo(4, line); ctx.lineTo(20, line)

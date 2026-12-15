@@ -51,6 +51,9 @@ ApplicationWindow {
     readonly property bool splitDashboard: width >= 1040
     readonly property string page: pages[currentPage].key
     readonly property bool planningPage: page === "planning"
+    property bool mobilePlanDetails: false
+    property bool mobileCategoryTools: false
+    readonly property bool phoneCategories: phoneLayout && page === "categories" && !mobileCategoryTools
     readonly property bool phoneHome: phoneLayout && page === "dashboard"
     property var transactionSelection: ({})
     property string transactionSearch: ""
@@ -82,7 +85,7 @@ ApplicationWindow {
     property var detailGroup: ({})
     property var detailTitle: ""
     readonly property bool textInputFocused: !!activeFocusItem && activeFocusItem.cursorPosition !== undefined
-    readonly property bool inDialog: editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened || quickCategoryDialog.opened || datePicker.visible
+    readonly property bool inDialog: workplaceDialog.opened || editDialog.opened || confirm.opened || details.opened || help.opened || planMonthDialog.opened || quickCategoryDialog.opened || datePicker.visible
     Binding {
         target: win.googleDrive
         property: "editorOpen"
@@ -90,9 +93,19 @@ ApplicationWindow {
         when: !!win.googleDrive
     }
 
+    function openMonthPicker() {
+        planMonthInput.text = workspace.month
+        planMonthDialog.open()
+    }
     function selectPage(i) {
         if (i < 0 || i >= pages.length)
             return
+        if (currentPage !== i) {
+            mobilePlanDetails = false
+            if (mobileCategoryTools)
+                showTags = false
+            mobileCategoryTools = false
+        }
         currentPage = i
         scroller.contentItem.cancelFlick()
         scroller.contentItem.contentY = scroller.contentItem.originY
@@ -478,7 +491,7 @@ ApplicationWindow {
         case "dashboard": return phoneLayout ? [] : splitDashboard ? (model.dashboardGroups || []).slice(1) : model.dashboardGroups || []
         case "planning": return []
         case "transactions": return [filteredTransactions(), model.history || {}]
-        case "categories": return categoryGroups()
+        case "categories": return phoneCategories ? [] : categoryGroups()
         case "reports": return reportResult.group ? [reportResult.group] : []
         default: return model[page] || []
         }
@@ -821,7 +834,7 @@ ApplicationWindow {
                 Rectangle { visible: !win.planningPage && !win.phoneLayout; Layout.fillWidth: true; Layout.preferredHeight: 1; color: appColors.edge }
 
                 GridLayout {
-                    visible: !win.planningPage && !win.phoneHome
+                    visible: !win.planningPage && !win.phoneHome && !win.phoneCategories
                     Layout.fillWidth: true
                     columns: win.phoneLayout ? 1 : 2
                     ColumnLayout {
@@ -899,13 +912,50 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         spacing: 0
-                        PlainLabel {
+                        ToolButton {
+                            id: workplaceButton
+                            objectName: "mobileWorkplaceSwitcher"
                             Layout.fillWidth: true
-                            text: qsTr("Home")
-                            font.pixelSize: win.width < 350 ? 22 : 25
-                            font.weight: Font.Bold
-                            elide: Text.ElideRight
-                            Accessible.role: Accessible.Heading
+                            Layout.preferredHeight: 30
+                            padding: 0
+                            text: win.model.name || qsTr("Personal")
+                            Accessible.name: qsTr("Switch workplace")
+                            Accessible.description: text
+                            onClicked: {
+                                workplaceMenu.entries = workspace.workplaces()
+                                workplaceMenu.open()
+                            }
+                            contentItem: RowLayout {
+                                spacing: 6
+                                PlainLabel {
+                                    Layout.maximumWidth: Math.max(0, workplaceButton.width - 20)
+                                    text: workplaceButton.text
+                                    font.pixelSize: win.width < 350 ? 16 : 20
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                }
+                                PlainLabel { text: "⌄"; color: appColors.accent; font.pixelSize: 16 }
+                                Item { Layout.fillWidth: true }
+                            }
+                            background: Rectangle { color: workplaceButton.activeFocus || workplaceButton.down ? appColors.hover : "transparent" }
+                            Menu {
+                                id: workplaceMenu
+                                property var entries: []
+                                Instantiator {
+                                    model: workplaceMenu.entries
+                                    delegate: MenuItem {
+                                        required property var modelData
+                                        text: modelData.name || qsTr("Personal")
+                                        checkable: true
+                                        checked: workspace.workplace === modelData.id
+                                        onTriggered: workspace.selectWorkplace(modelData.id)
+                                    }
+                                    onObjectAdded: (index, item) => workplaceMenu.insertItem(index, item)
+                                    onObjectRemoved: (index, item) => workplaceMenu.removeItem(item)
+                                }
+                                MenuItem { text: qsTr("Add workplace"); onTriggered: { workplaceName.clear(); workplaceDialog.open() } }
+                                MenuItem { text: qsTr("Edit preferences"); onTriggered: win.openEditor("settings", "", "") }
+                            }
                         }
                         ToolButton {
                             id: mobileMonth
@@ -913,7 +963,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 22
                             padding: 0
-                            text: win.model.monthLabel || workspace.month
+                            text: qsTr("Workplace · %1").arg(win.model.monthLabel || workspace.month)
                             Accessible.name: qsTr("Choose month")
                             Accessible.description: text
                             onClicked: {
@@ -933,11 +983,43 @@ ApplicationWindow {
                     }
 
                     ActionButton {
+                        objectName: "mobileNotifications"
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
+                        Accessible.name: qsTr("Notifications")
+                        onClicked: win.openEditor("notifications", "", "")
+                        contentItem: Item {
+                            LedgerGlyph {
+                                id: bell
+                                anchors.centerIn: parent
+                                symbol: "bell"
+                                ink: appColors.accent
+                                width: 21
+                                height: width
+                            }
+                            Rectangle {
+                                visible: (win.model.notifications?.rows || []).length > 0
+                                anchors.top: bell.top
+                                anchors.right: bell.right
+                                width: 8
+                                height: width
+                                radius: width / 2
+                                color: appColors.caution
+                                border.color: appColors.canvas
+                            }
+                        }
+                    }
+                    ActionButton {
                         objectName: "mobileDashboardRefresh"
                         Layout.preferredWidth: 44
                         Layout.preferredHeight: 44
-                        Accessible.name: qsTr("Reload workspace")
+                        Accessible.name: win.googleDrive && win.googleDrive.unlocked ? qsTr("Sync now") : qsTr("Reload workspace")
+                        enabled: !win.googleDrive || !win.googleDrive.busy
                         onClicked: {
+                            if (win.googleDrive && win.googleDrive.unlocked) {
+                                win.googleDrive.syncNow()
+                                return
+                            }
                             if (workspace.canUndo || workspace.canRedo)
                                 win.confirmAction(qsTr("Reload workspace?"), qsTr("Reloading clears undo and redo history."), () => workspace.reload())
                             else
@@ -987,7 +1069,7 @@ ApplicationWindow {
                         spacing: 12
 
                         Surface {
-                            visible: !!win.model.demo && !win.planningPage && !win.phoneHome
+                            visible: !!win.model.demo && !win.planningPage && !win.phoneHome && !win.phoneCategories
                             Layout.fillWidth: true
                             Layout.topMargin: 7
                             Layout.preferredHeight: 48
@@ -1031,7 +1113,6 @@ ApplicationWindow {
                             cashFlow: win.model.cashFlow || []
                             categories: win.model.dashboardCategories || ({})
                             accounts: win.model.dashboardAccounts || []
-                            moreAccounts: !!win.model.moreDashboardAccounts
                             ready: workspace.ready
                             onAccountRequested: account => win.action({name: "accountHistory", id: account})
                             onAddAccountRequested: win.openEditor("account", "", "")
@@ -1055,9 +1136,51 @@ ApplicationWindow {
                             text: qsTr("Load sample data")
                             onClicked: win.execute("loadDemo", {})
                         }
+                        MobilePlan {
+                            visible: win.phoneLayout && win.planningPage && !win.mobilePlanDetails
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            model: visible ? win.model : ({})
+                            colors: appColors
+                            onMonthRequested: win.openMonthPicker()
+                            onPlanRequested: planId => workspace.selectPlan(planId)
+                            onEditRequested: (kind, record, preset) => win.openEditor(kind, record, preset)
+                            onDetailsRequested: {
+                                win.mobilePlanDetails = true
+                                Qt.callLater(() => planner.openPlan(win.model.activePlanId))
+                            }
+                        }
+                        ActionButton {
+                            visible: win.phoneLayout && win.planningPage && win.mobilePlanDetails
+                            text: qsTr("Plan overview")
+                            onClicked: win.mobilePlanDetails = false
+                        }
+                        MobileCategories {
+                            visible: win.phoneCategories
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            model: visible ? win.model : ({})
+                            colors: appColors
+                            rightToLeft: win.rightToLeft
+                            onMonthRequested: win.openMonthPicker()
+                            onShiftRequested: step => workspace.shiftMonth(step)
+                            onCategoryRequested: (category, preset) => win.openEditor("category", category, preset)
+                            onTagsRequested: {
+                                win.mobileCategoryTools = true
+                                win.showTags = true
+                            }
+                        }
+                        ActionButton {
+                            visible: win.phoneLayout && win.page === "categories" && win.mobileCategoryTools
+                            text: qsTr("Categories")
+                            onClicked: {
+                                win.mobileCategoryTools = false
+                                win.showTags = false
+                            }
+                        }
                         PlanningView {
                             id: planner
-                            visible: win.planningPage
+                            visible: win.planningPage && (!win.phoneLayout || win.mobilePlanDetails)
                             Layout.minimumWidth: 0
                             Layout.fillWidth: true
                             model: visible ? win.model : ({})
@@ -1214,7 +1337,7 @@ ApplicationWindow {
                         }
 
                         GridLayout {
-                            visible: win.page === "categories"
+                            visible: win.page === "categories" && !win.phoneCategories
                             Layout.fillWidth: true
                             columns: win.phoneLayout ? 2 : 3
                             LedgerInput {
@@ -1291,11 +1414,18 @@ ApplicationWindow {
                             }
                         }
                         Loader {
-                            active: win.page === "settings" && !!win.googleDrive
+                            active: win.page === "settings" && !!win.googleDrive && !workspace.workplace
                             visible: active
                             Layout.fillWidth: true
                             Layout.topMargin: 7
                             sourceComponent: GoogleDrivePanel { service: win.googleDrive; colors: appColors }
+                        }
+                        PlainLabel {
+                            visible: win.page === "settings" && !!workspace.workplace
+                            Layout.fillWidth: true
+                            text: qsTr("Google Drive sync is available in the primary workplace.")
+                            color: appColors.muted
+                            wrapMode: Text.Wrap
                         }
                         Surface {
                             visible: win.page === "settings"
@@ -1444,6 +1574,48 @@ ApplicationWindow {
         colors: appColors
         today: win.model.today || ""
         rightToLeft: win.rightToLeft
+    }
+
+    Connections {
+        target: workspace
+        function onWorkplaceChanging() {
+            win.transactionAccount = ""
+            win.transactionSearch = ""
+            win.categorySearch = ""
+            win.transactionSelection = ({})
+        }
+    }
+    WindowDialog {
+        id: workplaceDialog
+        title: qsTr("Add workplace")
+        width: Math.min(345, win.width - 24)
+        onOpened: workplaceName.forceActiveFocus()
+        contentItem: ColumnLayout {
+            LedgerInput {
+                id: workplaceName
+                Layout.fillWidth: true
+                placeholderText: qsTr("Workplace name")
+                maximumLength: 80
+                onAccepted: if (text.trim() && workspace.createWorkplace(text)) workplaceDialog.accept()
+            }
+            PlainLabel {
+                visible: !!workspace.error
+                Layout.fillWidth: true
+                text: workspace.error
+                wrapMode: Text.Wrap
+                color: appColors.negative
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { text: qsTr("Cancel"); onClicked: workplaceDialog.reject() }
+                PrimaryButton {
+                    text: qsTr("Create")
+                    enabled: !!workplaceName.text.trim()
+                    onClicked: if (workspace.createWorkplace(workplaceName.text)) workplaceDialog.accept()
+                }
+            }
+        }
     }
 
     WindowDialog {
