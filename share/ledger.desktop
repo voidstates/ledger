@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Ledger
+Name[da]=Ledger
+Name[ar]=Ledger
+Comment=Local-first personal finance, budgets, and savings
+Comment[da]=Lokal privatøkonomi, budgetter og opsparing
+Comment[ar]=إدارة الأموال الشخصية والميزانيات والادخار محلياً
+Exec=ledger open
+Icon=ledger
+Terminal=false
+Categories=Office;Finance;
+Keywords=money;budget;accounts;expenses;savings;finance;
+StartupWMClass=ledger

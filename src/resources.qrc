@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="ledger.svg">../share/ledger.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/da.json">i18n/da.json</file>
+    <file>art/wallet.svg</file><file>art/home.svg</file><file>art/basket.svg</file><file>art/star.svg</file><file>art/savings.svg</file><file>art/chart.svg</file><file>art/calendar.svg</file><file>art/arrow.svg</file><file>art/lock.svg</file><file>art/folder.svg</file><file>art/coin.svg</file><file>art/penguin.svg</file><file>art/hero.svg</file><file>agent-skill.md</file><file alias="i18n/ar.json">i18n/ar.json</file></qresource>
+</RCC>
