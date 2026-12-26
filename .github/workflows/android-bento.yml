@@ -129,18 +129,28 @@ jobs:
             build-android/apk-info.txt
             build-android/apk-permissions.txt
           if-no-files-found: error
+      - name: Build the isolated desktop sync peer
+        if: matrix.abi == 'x86_64'
+        run: |
+          cmake -S . -B build-sync-peer -G Ninja -DBUILD_TESTING=OFF \
+            -DLEDGER_SYNC_HARNESS=ON -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/ledger-qt/6.10.3/gcc_64"
+          cmake --build build-sync-peer --target ledger_sync_peer --parallel 2
       - name: Make room for emulator
         if: matrix.abi == 'x86_64'
         run: |
           sdkmanager --uninstall 'ndk;27.2.12479018'
-          rm -rf -- "$RUNNER_TEMP/ledger-qt" build-android/android-build
+          rm -rf -- "$RUNNER_TEMP/ledger-qt/6.10.3/android_x86_64" build-android/android-build
       - name: Enable emulator acceleration
         if: matrix.abi == 'x86_64'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-ledger-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Test offline launch and mobile navigation
+      - name: Test offline UI, camera and local TLS sync
+        env:
+          LEDGER_SYNC_PEER: ${{ github.workspace }}/build-sync-peer/ledger_sync_peer
+          LEDGER_SYNC_QT_ROOT: ${{ runner.temp }}/ledger-qt/6.10.3/gcc_64
         if: matrix.abi == 'x86_64'
         uses: reactivecircus/android-emulator-runner@v2
         with:

@@ -5,6 +5,7 @@ ColumnLayout {
     id: budgets
     required property var app
     readonly property string table: app.page === 6 ? "goals" : app.page === 7 ? "bills" : app.page === 8 ? "debts" : "budgets"
+    readonly property bool inlineCount: app.tinyWindow && (table === "bills" || table === "goals")
     readonly property var records: app.visibleRecords()
     readonly property int overCount: backend.summary.budgets.filter(r => r.spent > r.amount).length
     readonly property real limits: backend.summary.budgets.reduce((sum, r) => sum + r.amount, 0)
@@ -71,6 +72,7 @@ ColumnLayout {
         }
     }
     GridLayout {
+        visible: !budgets.inlineCount
         Layout.fillWidth: true
         columns: budgets.width > 700 ? 3 : 2
         rowSpacing: budgets.spacing
@@ -109,6 +111,11 @@ ColumnLayout {
             font.pixelSize: 21
             font.weight: Font.ExtraBold
             Layout.fillWidth: true
+        }
+        LedgerBadge {
+            visible: budgets.inlineCount
+            text: qsTr("Records: %1").arg(budgets.app.count(budgets.records.length))
+            tint: LedgerStyle.blue
         }
         LedgerButton {
             text: qsTr("Add item")

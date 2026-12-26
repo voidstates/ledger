@@ -545,7 +545,7 @@ void LocalSync::scan() {
         m_state["error"]=tr("Could not open the camera scanner. Paste the pairing code instead.");emit changed();return;
     }
     const auto activity=QNativeInterface::QAndroidApplication::context();
-    activity.callMethod<void>("startPairingScan","(Ljava/lang/String;)V",QJniObject::fromString(tr("Scan the QR code shown by Ledger on your desktop")).object<jstring>());
+    activity.callMethod<void>("startPairingScan",QJniObject::fromString(tr("Scan the QR code shown by Ledger on your desktop")).object<jstring>());
 #endif
 }
 #include "localsync.moc"

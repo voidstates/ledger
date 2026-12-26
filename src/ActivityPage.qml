@@ -122,7 +122,7 @@ ColumnLayout {
         Layout.fillWidth: true
         pose: activity.accounts ? "coin" : "magnifier"
         title: activity.app.search ? qsTr("Nothing matches yet.") : activity.accounts ? qsTr("Give your money a home.") : qsTr("Your story starts here.")
-        detail: activity.app.search ? qsTr("Try another name or tag, or clear the search.") : activity.accounts ? qsTr("Add a bank account, savings account, or cash wallet.") : qsTr("Record income, an expense, or a transfer. Everything stays on this device.")
+        detail: activity.app.search ? qsTr("Try another name or tag, or clear the search.") : activity.accounts ? qsTr("Add a bank account, savings account, or cash wallet.") : qsTr("Record income, an expense, or a transfer. Your data stays local, with optional device sync.")
         action: activity.app.search ? qsTr("Clear search") : activity.accounts || backend.data.accounts.length === 0 ? qsTr("Add account") : qsTr("Add transaction")
         onTriggered: activity.app.search ? activity.app.search = "" : activity.app.openEditor(activity.accounts || backend.data.accounts.length === 0 ? "accounts" : "transactions", {})
     }

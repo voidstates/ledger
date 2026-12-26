@@ -16,11 +16,14 @@ if(ANDROID)
     URL https://codeload.github.com/KDAB/android_openssl/zip/b71f1470962019bd89534a2919f5925f93bc5779
     URL_HASH SHA256=9277d62ecdb4809801e2c369e0a639c154e0d9137e8d60863b44bf07d16ed5b3)
   FetchContent_MakeAvailable(ledger_android_openssl)
-  include("${ledger_android_openssl_SOURCE_DIR}/android_openssl.cmake")
 else()
   find_package(OpenSSL 3 REQUIRED)
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Svg)
+if(ANDROID)
+  # The helper selects OpenSSL 3 using Qt6_VERSION, so discover Qt first.
+  include("${ledger_android_openssl_SOURCE_DIR}/android_openssl.cmake")
+endif()
 if(BUILD_TESTING AND NOT ANDROID)
   find_package(Qt6 REQUIRED COMPONENTS Test)
 endif()
@@ -63,6 +66,12 @@ if(ANDROID)
     QT_QML_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/src")
 endif()
 qt_finalize_target(ledger)
+
+option(LEDGER_SYNC_HARNESS "Build the isolated Android LAN integration peer" OFF)
+if(LEDGER_SYNC_HARNESS AND NOT ANDROID)
+  add_executable(ledger_sync_peer tests/local-sync-peer.cpp)
+  target_link_libraries(ledger_sync_peer PRIVATE ledger_core)
+endif()
 
 # The tests load the real Main.qml, so they carry the resources too.
 if(BUILD_TESTING AND NOT ANDROID)

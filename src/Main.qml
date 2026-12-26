@@ -604,7 +604,7 @@ ApplicationWindow {
                                 Layout.rightMargin: win.mobile ? 16 : 28
                                 busy: true
                                 heading: qsTr("Getting your view ready…")
-                                detail: qsTr("Everything stays on this device.")
+                                detail: qsTr("Your data stays local, with optional device sync.")
                             }
                             LedgerState {
                                 visible: pageLoader.status === Loader.Error || LedgerStyle.bundledFont.status === FontLoader.Error
@@ -693,7 +693,7 @@ ApplicationWindow {
                     Layout.rightMargin: 64
                 }
                 LedgerLabel {
-                    text: qsTr("Saved only on this device.")
+                    text: qsTr("Saved locally. Paired devices sync saved changes.")
                     font.pixelSize: 11
                     color: LedgerStyle.muted
                 }
