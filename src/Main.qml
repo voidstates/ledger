@@ -268,7 +268,7 @@ ApplicationWindow {
                 r.saved = Math.round(Number(savedField.text) * 100);
             }
         }
-        if (completingPlan ? backend.completePlan(completingPlan, r) : backend.saveRecord(editTable, r)) {
+        if (completingPlan ? backend.completePlan(completingPlan, r) : backend.saveEditedRecord(editTable, r, original)) {
             editor.close();
             notice = qsTr("Saved on this device.");
         }
@@ -489,7 +489,7 @@ ApplicationWindow {
                     LedgerLabel {
                         text: {
                             const language = translator.language;
-                            return new Date(backend.month + "-15").toLocaleDateString(Qt.locale(language), "MMMM yyyy");
+                            return new Date(backend.month + "-15").toLocaleDateString(Qt.locale(language), win.width < 360 ? "MMM yyyy" : "MMMM yyyy");
                         }
                         font.pixelSize: 13
                         font.weight: Font.Bold

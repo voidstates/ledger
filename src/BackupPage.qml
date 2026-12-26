@@ -279,59 +279,8 @@ ColumnLayout {
             }
         }
     }
-    LedgerCard {
+    LedgerSyncPanel {
         visible: !backup.categories
         Layout.fillWidth: true
-        implicitHeight: cloud.implicitHeight + 44
-        color: LedgerStyle.mint
-        ColumnLayout {
-            id: cloud
-            anchors.fill: parent
-            anchors.margins: 22
-            spacing: 14
-            RowLayout {
-                Layout.fillWidth: true
-                LedgerIcon {
-                    name: "lock"
-                }
-                LedgerLabel {
-                    text: qsTr("Google Drive sync")
-                    font.pixelSize: 19
-                    font.weight: Font.ExtraBold
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                }
-                LedgerBadge {
-                    text: qsTr("Off")
-                    tint: LedgerStyle.paper
-                }
-            }
-            LedgerLabel {
-                text: qsTr("Encrypted Google Drive sync is not available in this version. No Google account is connected.")
-                font.pixelSize: 12
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-            Switch {
-                objectName: "driveSync"
-                text: qsTr("Enable sync")
-                checked: false
-                enabled: false
-                implicitHeight: 44
-                font.family: LedgerStyle.family
-                font.pixelSize: 13
-                Accessible.description: qsTr("Unavailable. Ledger continues to work entirely offline.")
-            }
-            LedgerLabel {
-                text: qsTr("Your local workspace is always available offline.")
-                font.pixelSize: 11
-                color: LedgerStyle.muted
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-        }
     }
 }

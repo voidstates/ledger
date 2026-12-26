@@ -17,6 +17,11 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "localsync.h"
+#include "syncstore.h"
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QSslSocket>
 #include "theme.h"
 #include "translator.h"
 
@@ -516,6 +521,160 @@ private slots:
         QCOMPARE(translator.translate("Main", "%n files", nullptr, 21), QString("%n files"));
     }
 
+    void localSyncMergesEditsDeletesAndRejectsInvalidFiles() {
+        QTemporaryDir dir;
+        Backend b(nullptr,dir.path());
+        QVERIFY(b.saveRecord("accounts",{{"id","cash"},{"name","Cash"},{"amount",1000},{"currency","LKR"}}));
+        QVERIFY(b.saveRecord("categories",{{"id","food"},{"name","Food"}}));
+        QString error;
+        const auto base=SyncStore::read(dir.path(),&error);QVERIFY2(error.isEmpty(),qPrintable(error));
+        auto local=base,remote=base;
+        auto ld=local["Personal"].toObject(),rd=remote["Personal"].toObject();
+        auto a=ld["accounts"].toArray()[0].toObject();a["name"]="Cash wallet";ld["accounts"]=QJsonArray{a};
+        rd["categories"]=QJsonArray();
+        local["Personal"]=ld;remote["Personal"]=rd;
+        QStringList conflicts;
+        const auto merged=SyncStore::merge(base,local,remote,&conflicts);
+        QVERIFY(conflicts.isEmpty());
+        QCOMPARE(merged["Personal"].toObject()["accounts"].toArray()[0].toObject()["name"].toString(),QString("Cash wallet"));
+        QVERIFY(merged["Personal"].toObject()["categories"].toArray().isEmpty());
+        auto other=a;other["name"]="Phone cash";rd["accounts"]=QJsonArray{other};remote["Personal"]=rd;
+        conflicts.clear();SyncStore::merge(base,local,remote,&conflicts);QCOMPARE(conflicts,QStringList{"Personal"});
+        const auto phoneWins=SyncStore::merge(base,local,remote,&conflicts,true);
+        QCOMPARE(phoneWins["Personal"].toObject()["accounts"].toArray()[0].toObject()["name"].toString(),QString("Phone cash"));
+        QVERIFY(SyncStore::apply(dir.path(),b.workspace(),base,merged,&error));
+        b.finishSync(SyncStore::read(dir.path(),&error)[b.workspace()].toObject());QCOMPARE(b.data()["accounts"].toList()[0].toMap()["name"].toString(),QString("Cash wallet"));
+        QVERIFY(!QDir(dir.path()+"/.device-sync/recovery").entryList(QDir::Dirs|QDir::NoDotAndDotDot).isEmpty());
+        QVERIFY(!SyncStore::apply(dir.path(),b.workspace(),base,remote,&error));
+        QVERIFY(error.contains("Data changed"));
+        error.clear();auto invalid=remote;invalid["../escape"]=rd;
+        QVERIFY(!SyncStore::validate(invalid,&error));
+        error.clear();QVERIFY(write(dir.path()+"/Broken.json","{not json}"));
+        QVERIFY(SyncStore::read(dir.path(),&error).isEmpty());QVERIFY(!error.isEmpty());
+    }
+
+    void localSyncPairsOverTlsAndSyncsBothWays() {
+        QTemporaryDir desktopDir,phoneDir;
+        Backend desktop(nullptr,desktopDir.path()),phone(nullptr,phoneDir.path());
+        // These isolated managers allow loopback only in tests. Production QR
+        // parsing accepts private LAN addresses and never public endpoints.
+        LocalSync host(&desktop,nullptr,true),client(&phone,nullptr,true);
+        QVERIFY(desktop.saveRecord("accounts",{{"id","cash"},{"name","Desktop wallet"},{"amount",10000},{"currency","LKR"}}));
+        host.host("127.0.0.1");
+        QTRY_VERIFY_WITH_TIMEOUT(!host.state()["code"].toString().isEmpty(),10000);
+        const auto code=host.state()["code"].toString();
+        QVERIFY(LocalSync::parsePairing(code).isEmpty());
+        QVERIFY(!LocalSync::parsePairing(code,true).isEmpty());
+        QVERIFY(host.state()["qr"].toString().startsWith("data:image/svg+xml;base64,"));
+        client.pair(code);
+        QTRY_VERIFY2_WITH_TIMEOUT(!host.state()["approval"].toString().isEmpty(), qPrintable(host.state()["error"].toString()+" | "+client.state()["error"].toString()+" | "+client.state()["status"].toString()),10000);
+        QVERIFY(!host.state()["paired"].toBool());QVERIFY(!client.state()["paired"].toBool());
+        host.approve(true);
+        QTRY_VERIFY_WITH_TIMEOUT(host.state()["paired"].toBool(),10000);
+        QTRY_VERIFY_WITH_TIMEOUT(client.state()["paired"].toBool(),10000);
+        QTRY_COMPARE_WITH_TIMEOUT(phone.data()["accounts"].toList().size(),1,12000);
+        QTRY_VERIFY_WITH_TIMEOUT(!host.state()["lastSync"].toString().isEmpty(),12000);
+        QCOMPARE(phone.data()["accounts"].toList()[0].toMap()["currency"].toString(),QString("LKR"));
+        QVERIFY(phone.saveRecord("categories",{{"id","gym"},{"name","Gym"},{"icon","gym"},{"kind","expense"}}));
+        QTRY_COMPARE_WITH_TIMEOUT(desktop.data()["categories"].toList().size(),1,12000);
+        QVERIFY(desktop.createWorkspace("Family"));
+        QVERIFY(desktop.saveRecord("categories",{{"id","rent"},{"name","Rent"}}));
+        QTRY_VERIFY_WITH_TIMEOUT(phone.workspaces().contains("Family"),12000);
+        QTRY_VERIFY(phone.selectWorkspace("Family"));
+        QTRY_COMPARE_WITH_TIMEOUT(phone.data()["categories"].toList().size(),1,12000);
+        QVERIFY(phone.removeRecord("categories","rent"));
+        QTRY_VERIFY_WITH_TIMEOUT(desktop.data()["categories"].toList().isEmpty(),12000);
+        // Disconnect both sides before making simultaneous edits to one record.
+        host.pause();client.pause();
+        QTRY_VERIFY(!host.state()["enabled"].toBool());QTRY_VERIFY(!client.state()["enabled"].toBool());
+        QVERIFY(desktop.selectWorkspace("Personal"));QVERIFY(phone.selectWorkspace("Personal"));
+        auto dl=desktop.data()["accounts"].toList()[0].toMap();dl["name"]="Desktop edit";
+        auto pl=phone.data()["accounts"].toList()[0].toMap();pl["name"]="Phone edit";
+        QVERIFY(desktop.saveRecord("accounts",dl));QVERIFY(phone.saveRecord("accounts",pl));
+        host.resume();client.resume();
+        QTRY_VERIFY_WITH_TIMEOUT(!host.state()["conflicts"].toStringList().isEmpty(),12000);
+        QCOMPARE(desktop.data()["accounts"].toList()[0].toMap()["name"].toString(),QString("Desktop edit"));
+        QCOMPARE(phone.data()["accounts"].toList()[0].toMap()["name"].toString(),QString("Phone edit"));
+        host.resolve(true);
+        QTRY_COMPARE_WITH_TIMEOUT(desktop.data()["accounts"].toList()[0].toMap()["name"].toString(),QString("Phone edit"),12000);
+        QTRY_VERIFY_WITH_TIMEOUT(!host.state()["busy"].toBool(),12000);
+        QVERIFY(!QDir(desktopDir.path()+"/.device-sync/recovery").entryList(QDir::Dirs|QDir::NoDotAndDotDot).isEmpty());
+        auto stale=dl;stale["name"]="Old form";QVERIFY(!desktop.saveEditedRecord("accounts",stale,dl));
+        QVERIFY(desktop.error().contains("another device"));
+        client.forget();host.forget();
+        QTRY_VERIFY(!host.state()["paired"].toBool());QTRY_VERIFY(!client.state()["paired"].toBool());
+        QCOMPARE(phone.data()["accounts"].toList().size(),1);
+    }
+
+    void localSyncRejectsInvalidPairingAndChangedCertificate() {
+        QTemporaryDir a,b;
+        Backend desktop(nullptr,a.path()),phone(nullptr,b.path());
+        LocalSync host(&desktop,nullptr,true),client(&phone,nullptr,true);
+        host.host("127.0.0.1");QTRY_VERIFY_WITH_TIMEOUT(!host.state()["code"].toString().isEmpty(),10000);
+        auto offer=LocalSync::parsePairing(host.state()["code"].toString(),true);
+        auto encode=[](const QJsonObject &o){return "ledger-sync://pair/"+QString::fromLatin1(QJsonDocument(o).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding|QByteArray::OmitTrailingEquals));};
+        auto invalid=offer;invalid["host"]="8.8.8.8";QVERIFY(LocalSync::parsePairing(encode(invalid),true).isEmpty());
+        invalid=offer;invalid["port"]=70000;QVERIFY(LocalSync::parsePairing(encode(invalid),true).isEmpty());
+        offer["pin"]=QString(64,'0');client.pair(encode(offer));
+        QTest::qWait(1500);
+        QVERIFY(!host.state()["paired"].toBool());QVERIFY(host.state()["approval"].toString().isEmpty());
+        QVERIFY(!client.state()["paired"].toBool());
+        host.pause();client.pause();
+    }
+
+    void localSyncPanelFitsDesktopAndMobile() {
+        QTemporaryDir dir;
+        Translator translator(dir.path()+"/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());Backend backend(nullptr,dir.path()+"/data");
+        backend.setReducedMotion(true);
+        LocalSync host(&backend,nullptr,true);
+        QQmlApplicationEngine engine;QStringList warnings;
+        connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors){for(const auto &e:errors) warnings<<e.toString();});
+        engine.rootContext()->setContextProperty("translator",&translator);
+        engine.rootContext()->setContextProperty("theme",&theme);
+        engine.rootContext()->setContextProperty("backend",&backend);
+        engine.load(QUrl("qrc:/Main.qml"));QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());QVERIFY(window);
+        window->setProperty("welcoming",false);window->setProperty("page",10);
+        QVERIFY(QTest::qWaitForWindowExposed(window));QTRY_VERIFY(window->property("viewReady").toBool());
+        auto *panel=item(window->contentItem(),"localSyncPanel");QVERIFY(panel);
+        QVERIFY(panel->setProperty("service",QVariant::fromValue(static_cast<QObject *>(&host))));
+        host.host("127.0.0.1");QTRY_VERIFY_WITH_TIMEOUT(!host.state()["code"].toString().isEmpty(),10000);
+        auto *qr=item(window->contentItem(),"localSyncQr");QVERIFY(qr);
+        QTRY_COMPARE(qr->property("status").toInt(),1); // Image.Ready
+        for(const auto &size:QList<QSize>{{1000,760},{820,480},{640,480},{390,844},{320,480}}) {
+            window->resize(size);QTest::qWait(120);
+            auto *flick=window->findChild<QQuickItem *>("pageFlick");QVERIFY(flick);
+            const double y=flick->property("contentY").toDouble()+qr->mapToItem(flick,QPointF()).y()-16;
+            const double max=qMax(0.0,flick->property("contentHeight").toDouble()-flick->height());
+            flick->setProperty("contentY",qBound(0.0,y,max));QTest::qWait(80);
+            QVERIFY(qr->width()<=panel->width());QVERIFY(qr->width()>=180);
+            const auto top=qr->mapToItem(window->contentItem(),QPointF());
+            QVERIFY(top.x()>=0);QVERIFY(top.x()+qr->width()<=window->width()+1);
+            if(qEnvironmentVariableIsSet("LEDGER_TEST_SYNC_SHOTS"))
+                QVERIFY(window->grabWindow().save(dir.path()+QString("/sync-%1x%2.png").arg(size.width()).arg(size.height())));
+        }
+        if(const auto output=qEnvironmentVariable("LEDGER_TEST_SYNC_SHOTS");!output.isEmpty()) {
+            QDir().mkpath(output);
+            for(const auto &f:QDir(dir.path()).entryList({"sync-*.png"},QDir::Files)) QVERIFY(QFile::copy(dir.path()+"/"+f,output+"/"+f));
+        }
+        QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
+        host.pause();QCoreApplication::removeTranslator(&translator);
+    }
+
+    void desktopStartsWithoutAnOpenGlContext() {
+        QTemporaryDir dir;
+        QProcess app;
+        auto env=QProcessEnvironment::systemEnvironment();env.remove("QT_QUICK_BACKEND");env.remove("QSG_RHI_BACKEND");
+        env.insert("QT_QPA_PLATFORM","offscreen");env.insert("LEDGER_DATA_DIR",dir.path());
+        env.insert("OMARCHY_LOOK_SCREENSHOT",dir.path()+"/startup.png");env.insert("OMARCHY_LOOK_SIZE","820x480");
+        app.setProcessEnvironment(env);app.start(QCoreApplication::applicationDirPath()+"/ledger",{"open"});
+        QVERIFY(app.waitForFinished(15000));QCOMPARE(app.exitStatus(),QProcess::NormalExit);QCOMPARE(app.exitCode(),0);
+        QVERIFY(QFile::exists(dir.path()+"/startup.png"));
+        QVERIFY2(!app.readAllStandardError().contains("Failed to initialize graphics backend"),"Desktop startup must use its safe renderer fallback.");
+    }
+
     void englishCatalogListsEveryString() {
         // en.json is what translators work from: every text the sources
         // translate is in it, as itself or, when counted, as its English
@@ -935,10 +1094,9 @@ private slots:
         QVERIFY(budgetStatus->property("text").toString().contains("Over budget"));
         window->setProperty("page",10);
         QTRY_VERIFY(window->property("viewReady").toBool());
-        auto *sync=item(window->contentItem(),"driveSync");
+        auto *sync=item(window->contentItem(),"localSyncStatus");
         QVERIFY(sync);
-        QVERIFY(!sync->property("enabled").toBool());
-        QVERIFY(!sync->property("checked").toBool());
+        QCOMPARE(sync->property("text").toString(),QString("Local sync is off"));
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

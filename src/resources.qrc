@@ -29,8 +29,12 @@
 <file>DashboardPage.qml</file>
 <file>WelcomePage.qml</file>
 <file>BackupPage.qml</file>
+<file>LedgerSyncPanel.qml</file>
 <file>fonts/Figtree-Variable.ttf</file>
 <file>fonts/OFL.txt</file>
+<file>licenses/Apache-2.0.txt</file>
+<file>licenses/README.md</file>
+<file alias="licenses/QR-Code-generator.txt">../vendor/qrcodegen/README.md</file>
 <file>art/wallet.svg</file>
 <file>art/home.svg</file>
 <file>art/basket.svg</file>

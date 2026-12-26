@@ -10,6 +10,16 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 include(CTest)
+if(ANDROID)
+  include(FetchContent)
+  FetchContent_Declare(ledger_android_openssl
+    URL https://codeload.github.com/KDAB/android_openssl/zip/b71f1470962019bd89534a2919f5925f93bc5779
+    URL_HASH SHA256=9277d62ecdb4809801e2c369e0a639c154e0d9137e8d60863b44bf07d16ed5b3)
+  FetchContent_MakeAvailable(ledger_android_openssl)
+  include("${ledger_android_openssl_SOURCE_DIR}/android_openssl.cmake")
+else()
+  find_package(OpenSSL 3 REQUIRED)
+endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Svg)
 if(BUILD_TESTING AND NOT ANDROID)
   find_package(Qt6 REQUIRED COMPONENTS Test)
@@ -19,10 +29,10 @@ endif()
 # compiles once and a new file in src/ needs no line here.
 file(GLOB ledger_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM ledger_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
-add_library(ledger_core STATIC ${ledger_sources})
-target_include_directories(ledger_core PUBLIC src)
+add_library(ledger_core STATIC ${ledger_sources} vendor/qrcodegen/qrcodegen.cpp)
+target_include_directories(ledger_core PUBLIC src vendor/qrcodegen)
 target_link_libraries(ledger_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg OpenSSL::Crypto)
 if(MSVC)
   target_compile_options(ledger_core PUBLIC /W4)
 else()
@@ -34,15 +44,23 @@ set_target_properties(ledger PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE
 
 target_link_libraries(ledger PRIVATE ledger_core)
 if(ANDROID)
+  add_android_openssl_libraries(ledger)
+  # Extend the matching Qt kit's Gradle template, keeping its SDK/tool versions.
+  set(ledger_android_package "${CMAKE_CURRENT_BINARY_DIR}/android-package")
+  file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/android/" DESTINATION "${ledger_android_package}")
+  get_target_property(ledger_qmake Qt6::qmake IMPORTED_LOCATION)
+  get_filename_component(ledger_qt_bin "${ledger_qmake}" DIRECTORY)
+  configure_file("${ledger_qt_bin}/../src/android/templates/build.gradle" "${ledger_android_package}/build.gradle" COPYONLY)
+  file(APPEND "${ledger_android_package}/build.gradle" "\nrepositories { mavenCentral() }\ndependencies { implementation 'com.journeyapps:zxing-android-embedded:4.3.0' }\n")
   set_target_properties(ledger_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
   set_target_properties(ledger PROPERTIES
     QT_ANDROID_PACKAGE_NAME com.voidstates.ledger.bento
     QT_ANDROID_APP_NAME "Ledger Bento Preview"
-    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${ledger_android_package}"
     QT_ANDROID_MIN_SDK_VERSION 28
     QT_ANDROID_TARGET_SDK_VERSION 35
-    QT_ANDROID_VERSION_NAME "0.1.2-bento.1"
-    QT_ANDROID_VERSION_CODE 3
+    QT_ANDROID_VERSION_NAME "0.2.0-bento.1"
+    QT_ANDROID_VERSION_CODE 4
     QT_QML_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/src")
 endif()
 qt_finalize_target(ledger)

@@ -5,8 +5,10 @@
 #include <QLockFile>
 #include <memory>
 
+class LocalSync;
 class Backend : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QObject* sync READ sync CONSTANT)
     Q_PROPERTY(QVariantMap data READ data NOTIFY changed)
     Q_PROPERTY(QVariantMap summary READ summary NOTIFY changed)
     Q_PROPERTY(QStringList workspaces READ workspaces NOTIFY changed)
@@ -20,6 +22,12 @@ class Backend : public QObject {
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
 public:
     explicit Backend(QObject *parent=nullptr, const QString &root=QString());
+    ~Backend() override;
+    QObject *sync() const;
+    bool beginSync();
+    void finishSync(const QJsonObject &document);
+    static bool validate(const QJsonObject &doc, QString *reason);
+    Q_INVOKABLE bool saveEditedRecord(const QString &table, const QVariantMap &record, const QVariantMap &original);
     QVariantMap data() const { return m_doc.toVariantMap(); }
     QVariantMap summary() const;
     QStringList workspaces() const;
@@ -50,15 +58,16 @@ public:
     static QStringList tables();
 signals:
     void changed();
+    void workspaceCommitted();
 private:
     QString m_root, m_workspace, m_month, m_currency="USD", m_error;
     QJsonObject m_doc;
-    bool m_reducedMotion=false;
+    bool m_reducedMotion=false, m_syncBusy=false;
+    mutable LocalSync *m_sync=nullptr;
     QList<QJsonObject> m_undo, m_redo;
     std::unique_ptr<QLockFile> m_lock;
     bool fail(const QString &text);
     bool commit(const QJsonObject &doc, bool history=true);
-    bool validate(const QJsonObject &doc, QString *reason) const;
     QString filePath() const;
     static QJsonObject emptyDocument();
 };

@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "localsync.h"
 #include <QDate>
 #include <QDir>
 #include <QFile>
@@ -65,6 +66,7 @@ void Backend::setReducedMotion(bool value) {
     emit changed();
 }
 bool Backend::selectWorkspace(const QString &name) {
+    if(m_syncBusy) return fail(tr("Sync is applying changes. Please try again in a moment."));
     if(!QRegularExpression("^[\\p{L}\\p{N} _-]{1,40}$").match(name).hasMatch()) return fail(tr("Use 1–40 letters, numbers, spaces, or dashes."));
     auto lock=std::make_unique<QLockFile>(m_root+"/"+name+".lock");
     if(name==m_workspace && m_lock) return true;
@@ -99,7 +101,7 @@ bool Backend::createWorkspace(const QString &name,bool demo) {
     d["plans"]=QJsonArray{QJsonObject{{"id",id()},{"name","Salary forecast"},{"type","income"},{"currency","USD"},{"month",m_month},{"amount",325000}},QJsonObject{{"id",id()},{"name","Living expenses"},{"type","expense"},{"currency","USD"},{"month",m_month},{"amount",180000}}};
     return commit(d);
 }
-bool Backend::validate(const QJsonObject &d,QString *reason) const {
+bool Backend::validate(const QJsonObject &d,QString *reason) {
     auto bad=[&](const QString &s){*reason=s; return false;};
     if(d["version"].toInt()!=1) return bad(tr("Unsupported workspace version."));
     QSet<QString> accounts,categories,ids;
@@ -152,6 +154,7 @@ bool Backend::validate(const QJsonObject &d,QString *reason) const {
     return true;
 }
 bool Backend::commit(const QJsonObject &input,bool history) {
+    if(m_syncBusy) return fail(tr("Sync is applying changes. Please try again in a moment."));
     auto doc=input;
     auto transactions=doc["transactions"].toArray();
     for(qsizetype i=0;i<transactions.size();++i) {
@@ -167,7 +170,7 @@ bool Backend::commit(const QJsonObject &input,bool history) {
     const auto bytes=QJsonDocument(doc).toJson();
     if(!m_lock || bytes.size()>10000000 || !f.open(QIODevice::WriteOnly)||f.write(bytes)!=bytes.size()||!f.commit()) return fail(tr("Could not save. Check free space and folder permissions."));
     if(history) { m_undo.append(m_doc); if(m_undo.size()>30) m_undo.removeFirst(); m_redo.clear(); }
-    m_doc=doc; m_error.clear(); emit changed(); return true;
+    m_doc=doc; m_error.clear(); emit changed(); emit workspaceCommitted(); return true;
 }
 bool Backend::saveRecord(const QString &table,const QVariantMap &record) {
     if(!tables().contains(table)) return fail(tr("Unknown record type."));
@@ -323,4 +326,36 @@ bool Backend::importCsv(const QString &path) {
         existing.insert(o["id"].toString()); list.append(o);
     }
     doc["transactions"]=list; return commit(doc);
+}
+
+Backend::~Backend() {delete m_sync;m_sync=nullptr;}
+QObject *Backend::sync() const {
+    if(!m_sync) m_sync=new LocalSync(const_cast<Backend *>(this),const_cast<Backend *>(this));
+    return m_sync;
+}
+bool Backend::beginSync() {
+    if(m_syncBusy || !m_lock) return false;
+    m_syncBusy=true;return true;
+}
+void Backend::finishSync(const QJsonObject &document) {
+    // The sync worker has already read and validated the document. Adopting an
+    // implicitly shared object keeps disk I/O and parsing off the GUI thread.
+    if(document.isEmpty()) m_error=tr("Could not reload synced data. Recovery copies are available.");
+    else {
+        if(m_doc!=document) {m_doc=document;m_undo.clear();m_redo.clear();}
+        m_error.clear();
+    }
+    m_syncBusy=false;emit changed();
+}
+bool Backend::saveEditedRecord(const QString &table,const QVariantMap &record,const QVariantMap &original) {
+    const QString id=original["id"].toString();
+    if(!id.isEmpty()) {
+        bool matches=false;
+        auto clean=[](QVariantMap r) {r.remove("balance");r.remove("spent");return r;};
+        for(const auto &v:m_doc[table].toArray()) if(v.toObject()["id"].toString()==id) {
+            matches=clean(v.toObject().toVariantMap())==clean(original);break;
+        }
+        if(!matches) return fail(tr("This record changed on another device. Reopen it to review the latest version."));
+    }
+    return saveRecord(table,record);
 }

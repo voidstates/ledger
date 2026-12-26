@@ -6,6 +6,8 @@ Personal finance, a little lighter. A local-first C++17 / Qt 6 Quick app with a 
 
 ![Ledger phone layout](docs/mobile.png)
 
+Version 0.2.0 adds **QR local device sync**: open Backup & workspaces on your desktop, show a pairing QR code, scan it from Ledger on your phone, and approve on the desktop. Keep both apps open on the same Wi-Fi or hotspot. All saved workspaces sync in both directions without Google or a cloud service. See [local sync](docs/local-sync.md). A desktop graphics fallback also avoids startup aborts when OpenGL is unavailable.
+
 Version 0.1.2 adds the category picker to Bills & subscriptions. Expense and shared categories show their stickers; selecting Record payment keeps the category on the expense transaction and future recurring bill.
 
 The 0.1.1 update adds short card, sidebar, button and chart transitions; a saved **Reduce motion** preference; code-drawn Spotify, Claude, money, gym, swimming and grocery stickers; custom income/expense categories; category icons in entry selectors; an offline date calendar; and full dates on monthly plans. Use **Record transaction** on a planned item to confirm its real amount, account and date. The transaction and completion link save atomically; duplicate completion is blocked and Undo reverses both.
@@ -23,7 +25,7 @@ Find **Ledger** with `Super + Space`. A new, empty workspace opens Welcome: choo
 - **Reports:** net worth, monthly savings, savings rate, six-month cash flow, and the full spending-by-category breakdown.
 - **Categories & Backup:** icons, colors, subcategories, tags, separate workspaces, JSON backup/restore, and CSV operations.
 
-Google sign-in, encrypted Drive sync, report-file export, and recurring-plan copying were not implemented in the existing backend. The interface identifies these as unavailable; Drive sync remains off. The working export action is explicitly labelled **Export transactions (CSV)**. No remote account or network service is needed.
+Google sign-in, encrypted Drive sync, report-file export, and recurring-plan copying were not implemented in the existing backend. The interface identifies these as unavailable; Google Drive is not used; local sync starts off until you enable pairing. The working export action is explicitly labelled **Export transactions (CSV)**. No remote account or network service is needed.
 
 ## Design and compatibility
 
@@ -31,7 +33,7 @@ The UI uses the requested white background, neutral `#F2F3F7` cards, dark `#1616
 
 Figtree is bundled unchanged as a variable TTF in the compiled resources, with weights 500–800 used by the interface. All app graphics are SVG source or framework drawing; no raster artwork or runtime image downloads are used. Documentation PNGs are screenshots made from isolated test fixtures.
 
-This is a presentation change. The C++ finance backend, schema, JSON storage, atomic saves, locking, undo/redo, local backup/recovery behavior, and CSV implementation are unchanged. No data migration is required. Omarchy language changes and right-to-left layout remain supported. The new palette and geometry intentionally use Ledger's design tokens rather than the desktop palette. English, Danish, and Arabic catalogs are included; existing untranslated backend errors fall back to English.
+The finance schema and integer amounts are preserved. Sync adds validated record merging, atomic incoming saves with recovery copies, a brief write lock while applying changes, and detection of stale forms. Undo history is cleared when incoming changes replace the active workspace; CSV behavior is preserved. No data migration is required. Omarchy language changes and right-to-left layout remain supported. The new palette and geometry intentionally use Ledger's design tokens rather than the desktop palette. English, Danish, and Arabic catalogs are included; existing untranslated backend errors fall back to English.
 
 See [the UI implementation notes](docs/ui-redesign.md) for the screen/component inventory and validation details.
 

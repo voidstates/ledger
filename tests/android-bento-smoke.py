@@ -92,7 +92,7 @@ try:
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     adb("logcat", "-c")
-    adb("shell", "am", "start", "-W", "-n", APP + "/org.qtproject.qt.android.bindings.QtActivity")
+    adb("shell", "am", "start", "-W", "-n", APP + "/com.voidstates.ledger.bento.LedgerActivity")
     for attempt in range(20):
         tree = snapshot("welcome")
         try:
@@ -130,9 +130,27 @@ try:
     tap(tree, "Today")
     tree = snapshot("calendar-date-selected")
     tap(tree, "Cancel")
-    snapshot("cancelled-transaction")
+    tree = snapshot("cancelled-transaction")
+    tap(tree, "Home")
+    tree = snapshot("home-for-sync")
+    tree = reveal(tree, "Backup & categories", "home-backup-link")
+    tap(tree, "Backup & categories")
+    tree = snapshot("backup")
+    tree = reveal(tree, "Scan desktop QR", "local-sync")
+    # The emulator has no physical pairing QR. Exercise scanner startup and
+    # cancellation without granting any financial data access.
+    adb("shell", "pm", "grant", APP, "android.permission.CAMERA")
+    tap(tree, "Scan desktop QR")
+    time.sleep(1)
+    scanner = snapshot("qr-camera-scanner")
+    resumed = adb("shell", "dumpsys", "activity", "activities").decode(errors="replace")
+    assert "CaptureActivity" in resumed, "Local QR camera activity did not open"
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(0.7)
+    snapshot("scanner-cancelled")
+    assert adb("shell", "pidof", APP).strip(), "Ledger did not survive scanner cancellation"
     adb("shell", "am", "force-stop", APP)
-    adb("shell", "am", "start", "-W", "-n", APP + "/org.qtproject.qt.android.bindings.QtActivity")
+    adb("shell", "am", "start", "-W", "-n", APP + "/com.voidstates.ledger.bento.LedgerActivity")
     time.sleep(1)
     tree = snapshot("relaunch")
     control(tree, "Start offline")

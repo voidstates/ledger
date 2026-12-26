@@ -92,7 +92,7 @@ jobs:
           mapfile -t apks < <(find build-android -path '*/outputs/apk/debug/*.apk')
           test "${#apks[@]}" -eq 1
           cp "${apks[0]}" build-android/Ledger-Bento-Android-x86_64.apk
-      - name: Verify package, signature, alignment and offline permissions
+      - name: Verify package, signature, alignment and minimal permissions
         env:
           ABI: ${{ matrix.abi }}
         run: |
@@ -107,7 +107,7 @@ jobs:
           grep -F "native-code: '$ABI'" build-android/apk-info.txt
           "$tools/aapt" dump permissions "$apk" > build-android/apk-permissions.txt
           # AndroidX adds a signature-only permission for its internal receivers.
-          unexpected=$(grep 'uses-permission:' build-android/apk-permissions.txt | grep -Fv "name='com.voidstates.ledger.bento.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'" || true)
+          unexpected=$(grep 'uses-permission:' build-android/apk-permissions.txt | grep -Ev "name='(com.voidstates.ledger.bento.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION|android.permission.INTERNET|android.permission.CAMERA)'" || true)
           if [[ -n "$unexpected" ]]; then
             cat build-android/apk-permissions.txt
             exit 1
@@ -183,11 +183,13 @@ jobs:
 
           LKR is available in the reporting selector and account currency fields. Transactions retain their account currency; no exchange-rate conversion is performed.
 
-          Google sign-in, Google Drive sync, recurring-plan copy, and report-file export remain unavailable. Android system document-picker/file-sharing integration is not finished; local path operations are intended for app-private storage. The app requests no Android network or shared-storage permissions, and automatic Android cloud backup is disabled.
+          QR pairing now supports direct two-way local sync of all saved workspaces, with TLS, desktop approval, conflict review, and recovery backups. Both apps must be open on the same Wi-Fi or hotspot. Pair one phone with one desktop; no Google account or cloud service is used.
+
+          Google sign-in, Google Drive sync, recurring-plan copy, and report-file export remain unavailable. Android system document-picker/file-sharing integration is not finished; local path operations are intended for app-private storage. The app requests network access for opt-in LAN sync and camera access only when scanning a QR code. It requests no shared-storage permission, and automatic Android cloud backup is disabled.
           NOTES
           tag="android-bento-preview-$RUN_ID"
           gh release create "$tag" apk/Ledger-Bento-Android-arm64-v8a.apk apk/SHA256SUMS \
             --target "$SOURCE_SHA" --prerelease --latest=false \
-            --title "Ledger Bento 0.1.2 — Android preview" \
+            --title "Ledger Bento 0.2.0 — Android preview" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
           echo "Download: https://github.com/$GH_REPO/releases/download/$tag/Ledger-Bento-Android-arm64-v8a.apk" >> "$GITHUB_STEP_SUMMARY"
