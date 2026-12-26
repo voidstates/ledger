@@ -55,6 +55,19 @@ try:
             time.sleep(1)
     tap(tree, "Start offline")
     tree = snapshot("home")
+    control(tree, "Overview")
+    screen = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size").decode())
+    assert screen, "Cannot read emulator screen size"
+    width, height = map(int, screen.groups())
+    for attempt in range(5):
+        try:
+            control(tree, "Total balance")
+            break
+        except AssertionError:
+            adb("shell", "input", "swipe", str(width // 2), str(height * 7 // 10),
+                str(width // 2), str(height * 4 // 10), "350")
+            time.sleep(0.4)
+            tree = snapshot("home-balances")
     control(tree, "Total balance")
     for label in ("Plan", "Activity", "Budgets", "Home"):
         tap(tree, label)
