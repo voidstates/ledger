@@ -215,41 +215,6 @@ bool Backend::completePlan(const QString &planId,const QVariantMap &record) {
     }
     return fail(tr("Record no longer exists."));
 }
-bool Backend::addCategorySet(const QString &kind) {
-    if(kind!="income" && kind!="expense") return fail(tr("Choose income or expense categories."));
-    struct Preset { QString key,name,icon,color; };
-    QList<Preset> presets;
-    if(kind=="income") presets={
-        {"salary",tr("Salary"),"salary","#DDF5E9"},
-        {"freelance",tr("Freelance"),"freelance","#BFE1FB"},
-        {"business",tr("Business income"),"store","#FFEBB0"},
-        {"investment",tr("Investment income"),"investment","#DDF5E9"},
-        {"gifts",tr("Gifts received"),"gift","#FFDCE6"},
-        {"other",tr("Other income"),"money","#E6DFFD"}
-    };
-    else presets={
-        {"groceries",tr("Groceries"),"grocery","#DDF5E9"},
-        {"spotify","Spotify","spotify","#DDF5E9"},
-        {"claude","Claude","claude","#FFEBB0"},
-        {"gym",tr("Gym"),"gym","#FFDCE6"},
-        {"swimming",tr("Swimming"),"pool","#BFE1FB"}
-    };
-    auto doc=m_doc; auto categories=doc["categories"].toArray(); bool added=false;
-    for(const auto &preset:presets) {
-        const QString key="ledger-category-"+kind+"-"+preset.key;
-        bool exists=false;
-        for(const auto &v:categories) {
-            const auto c=v.toObject();
-            if(c["id"].toString()==key || (c["kind"].toString()==kind && c["name"].toString().compare(preset.name,Qt::CaseInsensitive)==0)) exists=true;
-        }
-        if(exists) continue;
-        categories.append(QJsonObject{{"id",key},{"name",preset.name},{"kind",kind},{"icon",preset.icon},{"color",preset.color}});
-        added=true;
-    }
-    if(!added) {m_error.clear(); emit changed(); return true;}
-    doc["categories"]=categories;
-    return commit(doc);
-}
 bool Backend::payBill(const QString &billId,const QString &accountId) {
     auto doc=m_doc; auto bills=doc["bills"].toArray();
     for(qsizetype i=0;i<bills.size();++i) {

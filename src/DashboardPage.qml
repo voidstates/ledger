@@ -11,10 +11,11 @@ ColumnLayout {
         rowSpacing: dashboard.spacing
         columnSpacing: dashboard.spacing
         LedgerCard {
+            visible: !dashboard.app.tinyWindow
             Layout.fillWidth: true
             Layout.preferredWidth: 2
             Layout.columnSpan: dashboard.width > 850 ? 2 : 1
-            implicitHeight: dashboard.app.mobile ? 294 : 270
+            implicitHeight: dashboard.app.shortWindow ? (dashboard.app.mobile ? 230 : 240) : (dashboard.app.mobile ? 294 : 270)
             color: LedgerStyle.blue
             clip: true
             Image {
@@ -62,12 +63,12 @@ ColumnLayout {
         LedgerCard {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            implicitHeight: dashboard.app.mobile ? 220 : 270
+            implicitHeight: dashboard.app.mobile ? 220 : dashboard.app.shortWindow ? 240 : 270
             color: LedgerStyle.orange
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 24
-                spacing: 14
+                spacing: dashboard.app.mobile || dashboard.app.shortWindow ? 8 : 14
                 RowLayout {
                     Layout.fillWidth: true
                     LedgerLabel {

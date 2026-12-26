@@ -12,21 +12,23 @@ ColumnLayout {
     readonly property var paid: backend.data.transactions.filter(r => r.date.slice(0, 7) === backend.month && r.date <= app.today && r.tags === "bill" && app.currencyFor(r) === backend.currency)
     spacing: app.mobile ? 10 : 16
     LedgerCard {
+        visible: !plan.app.tinyWindow
         Layout.fillWidth: true
-        implicitHeight: plan.app.mobile ? 190 : 180
+        implicitHeight: plan.app.shortWindow ? (plan.app.mobile ? 140 : 120) : (plan.app.mobile ? 190 : 180)
         color: LedgerStyle.blue
         LedgerMascot {
             pose: "calendar"
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            width: plan.app.mobile ? 135 : 190
-            height: plan.app.mobile ? 130 : 175
+            width: plan.app.shortWindow ? 120 : (plan.app.mobile ? 135 : 190)
+            height: plan.app.shortWindow ? 115 : (plan.app.mobile ? 130 : 175)
         }
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 24
+            anchors.margins: plan.app.shortWindow ? 18 : 24
             spacing: 9
             LedgerLabel {
+                visible: !plan.app.shortWindow
                 text: qsTr("A LITTLE CLARITY FOR THE MONTH")
                 font.pixelSize: 9
                 font.weight: Font.ExtraBold
@@ -34,7 +36,7 @@ ColumnLayout {
             }
             LedgerLabel {
                 text: qsTr("Make space for\na good month.")
-                font.pixelSize: plan.app.mobile ? 27 : 32
+                font.pixelSize: plan.app.shortWindow ? 24 : (plan.app.mobile ? 26 : 30)
                 font.weight: Font.ExtraBold
                 Layout.maximumWidth: parent.width * 0.65
                 elide: Text.ElideNone
@@ -43,6 +45,7 @@ ColumnLayout {
                 Layout.fillHeight: true
             }
             LedgerLabel {
+                visible: !plan.app.shortWindow
                 text: qsTr("A little foresight. A little less worry.")
                 font.pixelSize: 11
                 Layout.maximumWidth: parent.width * 0.58

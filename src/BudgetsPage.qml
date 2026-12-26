@@ -32,21 +32,23 @@ ColumnLayout {
         ]
     }
     LedgerCard {
+        visible: !budgets.app.tinyWindow
         Layout.fillWidth: true
-        implicitHeight: budgets.app.mobile ? 190 : 180
+        implicitHeight: budgets.app.shortWindow ? (budgets.app.mobile ? 140 : 120) : (budgets.app.mobile ? 190 : 180)
         color: budgets.table === "goals" ? LedgerStyle.pink : budgets.table === "bills" ? LedgerStyle.blue : budgets.table === "debts" ? LedgerStyle.butter : LedgerStyle.mint
         LedgerMascot {
             pose: budgets.table === "bills" ? "calendar" : "jar"
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            width: budgets.app.mobile ? 135 : 190
-            height: budgets.app.mobile ? 130 : 175
+            width: budgets.app.shortWindow ? 120 : (budgets.app.mobile ? 135 : 190)
+            height: budgets.app.shortWindow ? 115 : (budgets.app.mobile ? 130 : 175)
         }
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 24
+            anchors.margins: budgets.app.shortWindow ? 18 : 24
             spacing: 10
             LedgerLabel {
+                visible: !budgets.app.shortWindow
                 text: qsTr("SMALL HABITS, BIG POSSIBILITIES")
                 font.pixelSize: 9
                 font.weight: Font.ExtraBold
@@ -57,7 +59,7 @@ ColumnLayout {
             }
             LedgerLabel {
                 text: budgets.table === "goals" ? qsTr("Save for your\nsomeday.") : budgets.table === "bills" ? qsTr("Fewer surprises.\nMore peace of mind.") : budgets.table === "debts" ? qsTr("A little closer\nto debt-free.") : qsTr("A little structure.\nA lot more freedom.")
-                font.pixelSize: budgets.app.mobile ? 25 : 30
+                font.pixelSize: budgets.app.shortWindow ? 24 : (budgets.app.mobile ? 26 : 30)
                 font.weight: Font.ExtraBold
                 Layout.maximumWidth: parent.width * 0.68
                 wrapMode: Text.Wrap

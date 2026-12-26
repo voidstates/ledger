@@ -7,6 +7,7 @@ ColumnLayout {
     required property var app
     readonly property bool categories: app.page === 4
     property string categoryType: "all"
+    readonly property bool compactControls: app.tinyWindow && width >= 500
     readonly property var records: app.visibleRecords().filter(r => categoryType === "all" || !r.kind || r.kind === "both" || r.kind === categoryType)
     spacing: app.mobile ? 10 : 16
     LedgerTabs {
@@ -24,21 +25,23 @@ ColumnLayout {
         ]
     }
     LedgerCard {
+        visible: !backup.app.tinyWindow
         Layout.fillWidth: true
-        implicitHeight: backup.app.mobile ? 190 : 180
+        implicitHeight: backup.app.shortWindow ? (backup.app.mobile ? 140 : 120) : (backup.app.mobile ? 190 : 180)
         color: backup.categories ? LedgerStyle.blue : LedgerStyle.butter
         LedgerMascot {
             pose: backup.categories ? "waving" : "padlock"
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            width: backup.app.mobile ? 135 : 190
-            height: backup.app.mobile ? 130 : 175
+            width: backup.app.shortWindow ? 120 : (backup.app.mobile ? 135 : 190)
+            height: backup.app.shortWindow ? 115 : (backup.app.mobile ? 130 : 175)
         }
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 24
+            anchors.margins: backup.app.shortWindow ? 18 : 24
             spacing: 10
             LedgerLabel {
+                visible: !backup.app.shortWindow
                 text: backup.categories ? qsTr("ORGANIZED YOUR WAY") : qsTr("YOUR DATA. YOUR RULES.")
                 font.pixelSize: 9
                 font.weight: Font.ExtraBold
@@ -46,7 +49,7 @@ ColumnLayout {
             }
             LedgerLabel {
                 text: backup.categories ? qsTr("A place for\nevery little thing.") : qsTr("Safe here.\nYours everywhere.")
-                font.pixelSize: backup.app.mobile ? 26 : 30
+                font.pixelSize: backup.app.shortWindow ? 24 : (backup.app.mobile ? 26 : 30)
                 font.weight: Font.ExtraBold
                 Layout.maximumWidth: parent.width * 0.65
                 wrapMode: Text.Wrap
@@ -58,7 +61,7 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible: backup.categories
+        visible: backup.categories && !backup.compactControls
         Layout.fillWidth: true
         LedgerLabel {
             text: qsTr("Categories & subcategories")
@@ -68,34 +71,50 @@ ColumnLayout {
             wrapMode: Text.Wrap
             elide: Text.ElideNone
         }
+        LedgerBadge {
+            visible: !backup.app.mobile
+            text: qsTr("Records: %1").arg(backup.app.count(backup.records.length))
+            tint: LedgerStyle.mint
+        }
         LedgerButton {
             text: qsTr("Add category")
             fill: LedgerStyle.yellow
             onClicked: backup.app.openEditor("categories", {})
         }
     }
-    LedgerField {
+    RowLayout {
         visible: backup.categories
         Layout.fillWidth: true
-        placeholderText: qsTr("Search names or tags…")
-        text: backup.app.search
-        onTextEdited: backup.app.search = text
-        Accessible.name: qsTr("Search categories")
+        spacing: 8
+        LedgerField {
+            Layout.fillWidth: true
+            placeholderText: qsTr("Search names or tags…")
+            text: backup.app.search
+            onTextEdited: backup.app.search = text
+            Accessible.name: qsTr("Search categories")
+        }
+        LedgerCombo {
+            visible: backup.app.tinyWindow
+            Layout.preferredWidth: 156
+            model: [qsTr("All categories"), qsTr("Income"), qsTr("Expenses")]
+            currentIndex: ["all", "income", "expense"].indexOf(backup.categoryType)
+            onActivated: function(index) { backup.categoryType = ["all", "income", "expense"][index]; }
+            accessibleLabel: qsTr("Category type")
+        }
+        LedgerButton {
+            visible: backup.compactControls
+            text: qsTr("Add category")
+            fill: LedgerStyle.yellow
+            onClicked: backup.app.openEditor("categories", {})
+        }
     }
     Flow {
-        visible: backup.categories
+        visible: backup.categories && !backup.app.tinyWindow
         Layout.fillWidth: true
         spacing: 8
         LedgerButton { text: qsTr("All categories"); fill: backup.categoryType === "all" ? LedgerStyle.yellow : LedgerStyle.card; onClicked: backup.categoryType = "all" }
         LedgerButton { text: qsTr("Income"); fill: backup.categoryType === "income" ? LedgerStyle.yellow : LedgerStyle.card; onClicked: backup.categoryType = "income" }
         LedgerButton { text: qsTr("Expenses"); fill: backup.categoryType === "expense" ? LedgerStyle.yellow : LedgerStyle.card; onClicked: backup.categoryType = "expense" }
-    }
-    Flow {
-        visible: backup.categories
-        Layout.fillWidth: true
-        spacing: 8
-        LedgerButton { objectName: "addIncomeCategories"; text: qsTr("Add income categories"); fill: LedgerStyle.mint; onClicked: backend.addCategorySet("income") }
-        LedgerButton { objectName: "addExpenseCategories"; text: qsTr("Add expense categories"); fill: LedgerStyle.blue; onClicked: backend.addCategorySet("expense") }
     }
     Repeater {
         model: backup.categories ? backup.records : []

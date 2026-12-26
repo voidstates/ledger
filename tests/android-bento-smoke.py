@@ -41,6 +41,13 @@ def tap(tree, label):
     time.sleep(0.6)
 
 
+def dismiss_keyboard():
+    state = adb("shell", "dumpsys", "input_method").decode(errors="replace")
+    if re.search(r"(?:mInputShown|mIsInputViewShown|isInputViewShown)=true", state):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(0.6)
+
+
 def reveal(tree, label, name):
     screen = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size").decode())
     assert screen, "Cannot read emulator screen size"
@@ -84,8 +91,17 @@ try:
     tree = reveal(tree, "Search transactions and accounts", "activity-search-visible")
     tap(tree, "Add")
     tree = snapshot("add-transaction")
+    dismiss_keyboard()
+    tree = snapshot("entry-keyboard-dismissed")
     tree = reveal(tree, "Payee / description", "add-transaction-fields")
     control(tree, "Save")
+    tree = reveal(tree, "Who was it for?", "entry-payee-field")
+    tap(tree, "Who was it for?")
+    tree = snapshot("entry-with-keyboard")
+    control(tree, "Who was it for?")
+    control(tree, "Save")
+    dismiss_keyboard()
+    tree = snapshot("entry-ready-for-calendar")
     tree = reveal(tree, "Calendar", "entry-calendar-control")
     tap(tree, "Calendar")
     tree = snapshot("date-calendar")

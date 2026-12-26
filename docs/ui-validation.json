@@ -22,13 +22,18 @@
       "Category selector renders Spotify, Claude, groceries, gym and swimming SVG stickers",
       "Planned versus actual amounts remain separate; duplicate recording rejected",
       "Monthly plan cards show full dates, Paid/Planned status and wrapping actions",
-      "LKR account/reporting persistence verified"
+      "LKR account/reporting persistence verified",
+      "All eleven screens at 820x480 and 640x480",
+      "Compact categories at actual desktop window size 1332x718",
+      "Keyboard-aware editor and stable custom number pad"
     ],
     "graphics": "SVG source and QML animations only",
     "new_previews": [
       "calendar-mobile.png",
       "categories-mobile.png",
-      "plan-mobile.png"
+      "plan-mobile.png",
+      "short-desktop.png",
+      "tiled-desktop.png"
     ]
   }
 }

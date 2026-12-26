@@ -39,7 +39,6 @@ public:
     Q_INVOKABLE bool saveRecord(const QString &table, const QVariantMap &record);
     Q_INVOKABLE bool removeRecord(const QString &table, const QString &id);
     Q_INVOKABLE bool completePlan(const QString &planId, const QVariantMap &transaction);
-    Q_INVOKABLE bool addCategorySet(const QString &kind);
     Q_INVOKABLE bool payBill(const QString &billId, const QString &accountId);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();

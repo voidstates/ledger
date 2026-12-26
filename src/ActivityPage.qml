@@ -22,21 +22,23 @@ ColumnLayout {
         ]
     }
     LedgerCard {
+        visible: !activity.app.tinyWindow
         Layout.fillWidth: true
-        implicitHeight: activity.app.mobile ? 185 : 170
+        implicitHeight: activity.app.shortWindow ? (activity.app.mobile ? 140 : 120) : (activity.app.mobile ? 190 : 180)
         color: activity.accounts ? LedgerStyle.mint : LedgerStyle.butter
         LedgerMascot {
             pose: activity.accounts ? "coin" : "magnifier"
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            width: activity.app.mobile ? 130 : 180
-            height: activity.app.mobile ? 125 : 165
+            width: activity.app.shortWindow ? 120 : (activity.app.mobile ? 135 : 190)
+            height: activity.app.shortWindow ? 115 : (activity.app.mobile ? 130 : 175)
         }
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 24
+            anchors.margins: activity.app.shortWindow ? 18 : 24
             spacing: 9
             LedgerLabel {
+                visible: !activity.app.shortWindow
                 text: activity.accounts ? qsTr("EVERY POCKET HAS A PURPOSE") : qsTr("THE LITTLE DETAILS ADD UP")
                 font.pixelSize: 9
                 font.weight: Font.ExtraBold
@@ -47,7 +49,7 @@ ColumnLayout {
             }
             LedgerLabel {
                 text: activity.accounts ? qsTr("A home for\nevery kind of money.") : qsTr("Every little thing.\nAll in one place.")
-                font.pixelSize: activity.app.mobile ? 25 : 30
+                font.pixelSize: activity.app.shortWindow ? 24 : (activity.app.mobile ? 26 : 30)
                 font.weight: Font.ExtraBold
                 Layout.maximumWidth: parent.width * 0.65
                 wrapMode: Text.Wrap

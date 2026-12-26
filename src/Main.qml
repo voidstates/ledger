@@ -7,8 +7,8 @@ ApplicationWindow {
     id: win
     width: 1320
     height: 900
-    minimumWidth: Qt.platform.os === "android" ? 0 : 360
-    minimumHeight: Qt.platform.os === "android" ? 0 : 600
+    minimumWidth: Qt.platform.os === "android" ? 0 : 320
+    minimumHeight: Qt.platform.os === "android" ? 0 : 380
     visible: true
     font.family: LedgerStyle.family
     font.pixelSize: 14
@@ -20,9 +20,43 @@ ApplicationWindow {
     Material.background: LedgerStyle.paper
     Material.foreground: LedgerStyle.ink
     readonly property bool mobile: width < 760
+    readonly property bool shortWindow: height < 800
+    readonly property bool tinyWindow: height < 600
     readonly property real systemTopInset: Qt.platform.os === "android" ? SafeArea.margins.top : 0
     readonly property real systemBottomInset: Qt.platform.os === "android" ? SafeArea.margins.bottom : 0
     readonly property real usableHeight: height - systemTopInset - systemBottomInset
+    readonly property bool compactEditor: usableHeight < 500
+    readonly property bool numericPadAvailable: mobile && editTable === "transactions" && usableHeight >= 620
+    property bool amountPadOpen: false
+    onActiveFocusItemChanged: {
+        if (editor && editor.opened) {
+            let node = activeFocusItem;
+            let inForm = false;
+            let inAmount = false;
+            while (node) {
+                if (node === formScroll) inForm = true;
+                if (node === amountField) inAmount = true;
+                node = node.parent;
+            }
+            if (inForm) amountPadOpen = inAmount;
+        }
+        Qt.callLater(function() { win.revealFocusedFormField(); });
+    }
+    onHeightChanged: Qt.callLater(function() { win.revealFocusedFormField(); })
+    function revealFocusedFormField() {
+        if (!editor || !editor.opened || !win.activeFocusItem) return;
+        const flick = formScroll.contentItem as Flickable;
+        if (!flick) return;
+        let ancestor = win.activeFocusItem;
+        while (ancestor && ancestor !== flick.contentItem) ancestor = ancestor.parent;
+        if (!ancestor) return;
+        const field = win.activeFocusItem;
+        const point = field.mapToItem(flick.contentItem, 0, 0);
+        let position = flick.contentY;
+        if (point.y < position + 6) position = point.y - 6;
+        else if (point.y + field.height > position + flick.height - 6) position = point.y + field.height - flick.height + 6;
+        flick.contentY = Math.max(0, Math.min(position, Math.max(0, flick.contentHeight - flick.height)));
+    }
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property color ink: LedgerStyle.ink
     readonly property color muted: LedgerStyle.muted
@@ -239,6 +273,7 @@ ApplicationWindow {
         }
     }
     Binding { target: LedgerStyle; property: "motionEnabled"; value: !backend.reducedMotion }
+    Binding { target: LedgerStyle; property: "compactLayout"; value: win.shortWindow }
     Shortcut {
         sequence: "Ctrl+N"
         enabled: !typing && !welcoming && workspaceAvailable
@@ -389,7 +424,7 @@ ApplicationWindow {
                 Rectangle {
                     color: LedgerStyle.paper
                     Layout.fillWidth: true
-                    implicitHeight: win.mobile ? 82 : 94
+                    implicitHeight: win.shortWindow ? (win.mobile ? 72 : 74) : (win.mobile ? 82 : 94)
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: win.mobile ? 16 : 28
@@ -516,6 +551,8 @@ ApplicationWindow {
                 }
                 ScrollView {
                     id: contentScroll
+                    objectName: "mainScroll"
+                    ScrollBar.vertical.policy: ScrollBar.AlwaysOn
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -629,7 +666,7 @@ ApplicationWindow {
         modal: true
         focus: true
         closePolicy: Popup.NoAutoClose
-        padding: win.mobile ? 16 : 24
+        padding: win.compactEditor ? 10 : win.mobile ? 16 : 24
         title: original.id ? qsTr("Edit record") : editTable === "transactions" ? qsTr("Add a transaction") : qsTr("A new little entry")
         font.family: LedgerStyle.family
         Material.roundedScale: theme.radius
@@ -640,16 +677,16 @@ ApplicationWindow {
         header: Item {
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
-            implicitHeight: 98
+            implicitHeight: win.compactEditor ? 60 : 98
             ColumnLayout {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 24
+                anchors.margins: win.compactEditor ? 12 : 24
                 spacing: 6
                 LedgerLabel {
                     text: editor.title
-                    font.pixelSize: 24
+                    font.pixelSize: win.compactEditor ? 20 : 24
                     font.weight: Font.ExtraBold
                     Layout.fillWidth: true
                     Layout.rightMargin: 64
@@ -666,14 +703,19 @@ ApplicationWindow {
                 anchors.top: parent.top
                 anchors.rightMargin: 12
                 anchors.topMargin: 10
-                width: 80
-                height: 76
+                width: win.compactEditor ? 50 : 80
+                height: win.compactEditor ? 44 : 76
             }
         }
-        onOpened: nameField.forceActiveFocus()
+        onOpened: {
+            win.amountPadOpen = win.mobile && win.editTable === "transactions";
+            if (win.mobile && win.editTable === "transactions") amountField.forceActiveFocus();
+            else nameField.forceActiveFocus();
+        }
         contentItem: ScrollView {
             id: formScroll
             objectName: "entryForm"
+            onAvailableHeightChanged: Qt.callLater(function() { win.revealFocusedFormField(); })
             contentWidth: availableWidth
             clip: true
             ColumnLayout {
@@ -707,6 +749,7 @@ ApplicationWindow {
                 LedgerField {
                     id: amountField
                     objectName: "amountField"
+                    readOnly: Qt.platform.os === "android" && win.numericPadAvailable
                     visible: win.editTable !== "categories"
                     Layout.fillWidth: true
                     implicitHeight: win.editTable === "transactions" ? 78 : 54
@@ -1073,7 +1116,7 @@ ApplicationWindow {
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
             GridLayout {
-                visible: win.mobile && win.editTable === "transactions"
+                visible: win.numericPadAvailable && win.amountPadOpen
                 Layout.fillWidth: true
                 Layout.leftMargin: 16
                 Layout.rightMargin: 16
@@ -1088,6 +1131,7 @@ ApplicationWindow {
                     delegate: LedgerButton {
                         required property string modelData
                         objectName: "keypad" + modelData
+                        focusPolicy: Qt.NoFocus
                         text: modelData
                         Layout.fillWidth: true
                         implicitHeight: 44
@@ -1105,7 +1149,7 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Layout.margins: 16
+                Layout.margins: win.compactEditor ? 8 : 16
                 spacing: 10
                 LedgerButton {
                     text: qsTr("Cancel")

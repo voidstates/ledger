@@ -3,6 +3,7 @@ import QtQuick
 
 QtObject {
     property bool motionEnabled: true
+    property bool compactLayout: false
     readonly property int motionFast: motionEnabled ? 140 : 0
     readonly property int motionNormal: motionEnabled ? 220 : 0
     readonly property color paper: "#FFFFFF"

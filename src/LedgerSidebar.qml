@@ -6,9 +6,21 @@ Rectangle {
     id: sidebar
     required property var app
     color: LedgerStyle.ink
-    ColumnLayout {
+    ScrollView {
         anchors.fill: parent
-        anchors.margins: 18
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        Flickable {
+            objectName: "sidebarFlick"
+            contentWidth: width
+            contentHeight: Math.max(height, navigation.implicitHeight + 36)
+            boundsBehavior: Flickable.StopAtBounds
+            ColumnLayout {
+        id: navigation
+        x: 18
+        y: 18
+        width: parent.width - 36
+        height: Math.max(implicitHeight, parent.height - 36)
         spacing: sidebar.height < 720 ? 6 : 10
         RowLayout {
             Layout.fillWidth: true
@@ -192,6 +204,8 @@ Rectangle {
                     font.pixelSize: 10
                 }
             }
+        }
+    }
         }
     }
 }

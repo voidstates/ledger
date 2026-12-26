@@ -7,7 +7,7 @@ LedgerCard {
     property string value: ""
     property string icon: "wallet"
     property string caption: ""
-    implicitHeight: 148
+    implicitHeight: LedgerStyle.compactLayout ? 132 : 148
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 18

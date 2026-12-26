@@ -261,16 +261,15 @@ private slots:
         QCOMPARE(b.data()["transactions"].toList().size(),1);
     }
 
-    void categorySetsAndMotionPreferencesPersist() {
+    void categoryTypesAndMotionPreferencesPersist() {
         QTemporaryDir dir;
         {
             Backend b(nullptr,dir.path());
-            QVERIFY(b.addCategorySet("income"));
-            QCOMPARE(b.data()["categories"].toList().size(),6);
-            QVERIFY(b.addCategorySet("income"));
-            QCOMPARE(b.data()["categories"].toList().size(),6);
-            QVERIFY(b.addCategorySet("expense"));
-            QCOMPARE(b.data()["categories"].toList().size(),11);
+            QVERIFY(b.saveRecord("categories",{{"id","salary"},{"name","Salary"},{"kind","income"},{"icon","salary"},{"color","#DDF5E9"}}));
+            QVERIFY(b.saveRecord("categories",{{"id","spotify"},{"name","Spotify"},{"kind","expense"},{"icon","spotify"},{"color","#DDF5E9"}}));
+            QCOMPARE(b.data()["categories"].toList().size(),2);
+            QVERIFY(!b.saveRecord("categories",{{"name","Invalid category"},{"kind","invalid"}}));
+            QCOMPARE(b.data()["categories"].toList().size(),2);
             for(const auto &v:b.data()["categories"].toList()) {
                 const auto category=v.toMap();
                 QVERIFY((QStringList{"income","expense"}.contains(category["kind"].toString())));
@@ -283,7 +282,7 @@ private slots:
         }
         Backend reopened(nullptr,dir.path());
         QVERIFY(reopened.reducedMotion());
-        QCOMPARE(reopened.data()["categories"].toList().size(),11);
+        QCOMPARE(reopened.data()["categories"].toList().size(),2);
     }
 
     void undoRedoAndReload() {
@@ -633,8 +632,9 @@ private slots:
         backend.setCurrency("LKR");
         backend.setReducedMotion(true);
         QVERIFY(backend.saveRecord("accounts",{{"id","cash"},{"name","Cash"},{"currency","LKR"},{"amount",100000}}));
-        QVERIFY(backend.addCategorySet("income"));
-        QVERIFY(backend.addCategorySet("expense"));
+        for(const auto &icon:QStringList{"grocery","spotify","claude","gym","pool"})
+            QVERIFY(backend.saveRecord("categories",{{"id",icon},{"name",icon},{"kind","expense"},{"icon",icon},{"color","#DDF5E9"}}));
+        QVERIFY(backend.saveRecord("categories",{{"id","salary"},{"name","Salary"},{"kind","income"},{"icon","salary"},{"color","#DDF5E9"}}));
         QVERIFY(backend.saveRecord("plans",{{"id","salary-plan"},{"name","Salary"},{"currency","LKR"},{"amount",50000},{"type","income"},{"month",backend.month()}}));
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -797,11 +797,16 @@ private slots:
         QVERIFY(name);
         name->forceActiveFocus();
         for(char c:QByteArray("Mobile coffee")) QTest::keyClick(window,c);
+        auto *amountInput=item(window->contentItem(),"amountField");
+        QVERIFY(amountInput);
+        amountInput->forceActiveFocus();
+        QTRY_VERIFY(item(window->contentItem(),"keypad1")->isVisible());
+        QTest::qWait(80); // Let the footer finish laying out after amount focus.
         for(const QString &key:QStringList{"1","2",".","3","4"}) {
             auto *button=item(window->contentItem(),"keypad"+key);
             QVERIFY(button);
             QVERIFY(button->height()>=44);
-            QVERIFY(click("keypad"+key));
+            QVERIFY2(click("keypad"+key),qPrintable("Keypad key became unavailable: "+key));
         }
         QCOMPARE(item(window->contentItem(),"amountField")->property("text").toString(),QString("12.34"));
         QVERIFY(click("saveEntry"));
@@ -908,6 +913,11 @@ private slots:
         for(int i=0;i<11;++i) {
             window->setProperty("page",i);
             QTRY_VERIFY(window->property("viewReady").toBool());
+        }
+        for(const auto size:QList<QSize>{QSize(820,480),QSize(640,480)}) {
+            window->resize(size);
+            QTRY_COMPARE(window->size(),size);
+            for(int i=0;i<11;++i) {window->setProperty("page",i); QTRY_VERIFY(window->property("viewReady").toBool());}
         }
         window->resize(390,844);
         QTest::qWait(50);

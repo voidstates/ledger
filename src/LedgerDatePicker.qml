@@ -35,7 +35,7 @@ Control {
         objectName: "dateCalendar"
         parent: Overlay.overlay
         width: Math.min(picker.app.width, 384)
-        height: calendarBody.implicitHeight + padding * 2
+        height: Math.min(calendarBody.implicitHeight + padding * 2, picker.app.usableHeight - 16)
         padding: picker.app.width < 360 ? 6 : 12
         x: (parent.width - width) / 2
         y: picker.app.systemTopInset + Math.max(0, (picker.app.usableHeight - height) / 2)
@@ -48,8 +48,14 @@ Control {
             shownMonth = isNaN(date.getTime()) ? new Date() : date;
         }
         background: Rectangle { color: LedgerStyle.paper; radius: 22; border.color: LedgerStyle.border; border.width: 1.5 }
-        contentItem: ColumnLayout {
+        contentItem: ScrollView {
+            id: calendarScroll
+            contentWidth: availableWidth
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ColumnLayout {
             id: calendarBody
+            width: calendarScroll.availableWidth
             spacing: 8
             LayoutMirroring.enabled: picker.app.rightToLeft
             LayoutMirroring.childrenInherit: true
@@ -119,6 +125,7 @@ Control {
                 Item { Layout.fillWidth: true }
                 LedgerButton { text: qsTr("Close"); onClicked: calendar.close() }
             }
+        }
         }
     }
 }

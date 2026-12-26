@@ -6,21 +6,23 @@ ColumnLayout {
     required property var app
     spacing: app.mobile ? 10 : 16
     LedgerCard {
+        visible: !reports.app.tinyWindow
         Layout.fillWidth: true
-        implicitHeight: reports.app.mobile ? 195 : 180
+        implicitHeight: reports.app.shortWindow ? (reports.app.mobile ? 140 : 120) : (reports.app.mobile ? 190 : 180)
         color: LedgerStyle.violet
         LedgerMascot {
             pose: "chart"
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            width: reports.app.mobile ? 140 : 190
-            height: reports.app.mobile ? 135 : 175
+            width: reports.app.shortWindow ? 120 : (reports.app.mobile ? 135 : 190)
+            height: reports.app.shortWindow ? 115 : (reports.app.mobile ? 130 : 175)
         }
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 24
+            anchors.margins: reports.app.shortWindow ? 18 : 24
             spacing: 10
             LedgerLabel {
+                visible: !reports.app.shortWindow
                 text: qsTr("A LITTLE PERSPECTIVE GOES A LONG WAY")
                 font.pixelSize: 9
                 font.weight: Font.ExtraBold
@@ -31,7 +33,7 @@ ColumnLayout {
             }
             LedgerLabel {
                 text: qsTr("See the bigger\npicture.")
-                font.pixelSize: reports.app.mobile ? 28 : 32
+                font.pixelSize: reports.app.shortWindow ? 24 : (reports.app.mobile ? 26 : 30)
                 font.weight: Font.ExtraBold
                 Layout.maximumWidth: parent.width * 0.65
                 wrapMode: Text.Wrap
