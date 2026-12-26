@@ -23,6 +23,18 @@ def snapshot(name):
     return ET.fromstring(xml)
 
 
+def form_viewport(tree):
+    for node in tree.iter("node"):
+        if ".entryForm.ScrollBar" not in node.get("resource-id", ""):
+            continue
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+        if match:
+            left, top, right, bottom = map(int, match.groups())
+            if bottom - top >= 44 and bottom - top > right - left:
+                return top, bottom
+    return None
+
+
 def control(tree, label):
     for node in tree.iter("node"):
         description = node.get("content-desc", "")
@@ -31,6 +43,11 @@ def control(tree, label):
             if match and node.get("enabled") == "true":
                 left, top, right, bottom = map(int, match.groups())
                 if right > left and bottom > top:
+                    # Qt can expose an offscreen nested button outside its clipped form.
+                    if node.get("resource-id", "").endswith(".chooseDate"):
+                        clip = form_viewport(tree)
+                        if clip and min(bottom, clip[1]) - max(top, clip[0]) < min(44, bottom - top):
+                            continue
                     return ((left + right) // 2, (top + bottom) // 2)
     raise AssertionError("Missing accessible control: " + label)
 
@@ -59,8 +76,12 @@ def reveal(tree, label, name):
         except AssertionError:
             if attempt == 5:
                 raise
-            adb("shell", "input", "swipe", str(width // 2), str(height * 7 // 10),
-                str(width // 2), str(height * 4 // 10), "350")
+            clip = form_viewport(tree) if label == "Calendar" else None
+            top, bottom = clip if clip else (height * 2 // 10, height * 8 // 10)
+            start = top + (bottom - top) * 8 // 10
+            end = top + (bottom - top) * 2 // 10
+            adb("shell", "input", "swipe", str(width // 2), str(start),
+                str(width // 2), str(end), "350")
             time.sleep(0.4)
             tree = snapshot(name)
     raise AssertionError("Cannot reveal " + label)

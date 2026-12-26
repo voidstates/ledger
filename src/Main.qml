@@ -38,7 +38,7 @@ ApplicationWindow {
                 if (node === amountField) inAmount = true;
                 node = node.parent;
             }
-            if (inForm) amountPadOpen = inAmount;
+            if (inForm && (inAmount || "cursorPosition" in activeFocusItem || "currentIndex" in activeFocusItem)) amountPadOpen = inAmount;
         }
         Qt.callLater(function() { win.revealFocusedFormField(); });
     }

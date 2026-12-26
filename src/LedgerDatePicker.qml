@@ -11,7 +11,7 @@ Control {
         dateInput.text = Qt.formatDate(value, "yyyy-MM-dd");
         calendar.close();
     }
-    function showCalendar(inputMethod) { inputMethod.hide(); calendar.open(); }
+    function showCalendar(inputMethod) { picker.app.amountPadOpen = false; inputMethod.hide(); calendar.open(); }
     contentItem: RowLayout {
     spacing: 8
     LedgerField {
