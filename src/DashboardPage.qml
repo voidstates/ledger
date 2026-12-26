@@ -24,6 +24,9 @@ ColumnLayout {
                 anchors.bottomMargin: 12
                 width: dashboard.app.mobile ? parent.width - 24 : parent.width * 0.75 - 12
                 height: dashboard.app.mobile ? 180 : 220
+                scale: LedgerStyle.motionEnabled && heroHover.hovered ? 1.025 : 1
+                Behavior on scale { NumberAnimation { duration: LedgerStyle.motionNormal; easing.type: Easing.OutCubic } }
+                HoverHandler { id: heroHover; enabled: LedgerStyle.motionEnabled }
                 source: "qrc:/art/hero.svg"
                 fillMode: Image.PreserveAspectFit
                 Accessible.ignored: true

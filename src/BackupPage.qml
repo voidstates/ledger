@@ -6,7 +6,8 @@ ColumnLayout {
     id: backup
     required property var app
     readonly property bool categories: app.page === 4
-    readonly property var records: app.visibleRecords()
+    property string categoryType: "all"
+    readonly property var records: app.visibleRecords().filter(r => categoryType === "all" || !r.kind || r.kind === "both" || r.kind === categoryType)
     spacing: app.mobile ? 10 : 16
     LedgerTabs {
         app: backup.app
@@ -80,6 +81,21 @@ ColumnLayout {
         text: backup.app.search
         onTextEdited: backup.app.search = text
         Accessible.name: qsTr("Search categories")
+    }
+    Flow {
+        visible: backup.categories
+        Layout.fillWidth: true
+        spacing: 8
+        LedgerButton { text: qsTr("All categories"); fill: backup.categoryType === "all" ? LedgerStyle.yellow : LedgerStyle.card; onClicked: backup.categoryType = "all" }
+        LedgerButton { text: qsTr("Income"); fill: backup.categoryType === "income" ? LedgerStyle.yellow : LedgerStyle.card; onClicked: backup.categoryType = "income" }
+        LedgerButton { text: qsTr("Expenses"); fill: backup.categoryType === "expense" ? LedgerStyle.yellow : LedgerStyle.card; onClicked: backup.categoryType = "expense" }
+    }
+    Flow {
+        visible: backup.categories
+        Layout.fillWidth: true
+        spacing: 8
+        LedgerButton { objectName: "addIncomeCategories"; text: qsTr("Add income categories"); fill: LedgerStyle.mint; onClicked: backend.addCategorySet("income") }
+        LedgerButton { objectName: "addExpenseCategories"; text: qsTr("Add expense categories"); fill: LedgerStyle.blue; onClicked: backend.addCategorySet("expense") }
     }
     Repeater {
         model: backup.categories ? backup.records : []
@@ -222,6 +238,25 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
+            }
+        }
+    }
+    LedgerCard {
+        visible: !backup.categories
+        Layout.fillWidth: true
+        implicitHeight: 90
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            LedgerIcon { name: "settings" }
+            Switch {
+                objectName: "reducedMotion"
+                text: qsTr("Reduce motion")
+                checked: backend.reducedMotion
+                onToggled: backend.reducedMotion = checked
+                font.family: LedgerStyle.family
+                Layout.fillWidth: true
+                implicitHeight: 48
             }
         }
     }

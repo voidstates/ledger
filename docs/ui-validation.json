@@ -14,5 +14,21 @@
     "theme.h",
     "translator.cpp",
     "translator.h"
-  ]
+  ],
+  "followup_0_1_1": {
+    "checks": [
+      "26 automated checks",
+      "Real calendar and payment workflow at 1000x900 and 390x844",
+      "Category selector renders Spotify, Claude, groceries, gym and swimming SVG stickers",
+      "Planned versus actual amounts remain separate; duplicate recording rejected",
+      "Monthly plan cards show full dates, Paid/Planned status and wrapping actions",
+      "LKR account/reporting persistence verified"
+    ],
+    "graphics": "SVG source and QML animations only",
+    "new_previews": [
+      "calendar-mobile.png",
+      "categories-mobile.png",
+      "plan-mobile.png"
+    ]
+  }
 }

@@ -44,6 +44,7 @@ Backend::Backend(QObject *parent,const QString &root):QObject(parent),m_root(roo
     QDir().mkpath(m_root);
     m_doc=emptyDocument();
     QSettings settings(m_root+"/settings.ini",QSettings::IniFormat);
+    m_reducedMotion=settings.value("reducedMotion",false).toBool();
     const auto code=settings.value("currency","USD").toString();
     if(QRegularExpression("^[A-Z]{3}$").match(code).hasMatch()) m_currency=code;
     selectWorkspace(settings.value("workspace","Personal").toString());
@@ -57,6 +58,12 @@ QStringList Backend::workspaces() const {
 }
 void Backend::setMonth(const QString &v) { if(QDate::fromString(v+"-01",Qt::ISODate).isValid()) { m_month=v; emit changed(); } }
 void Backend::setCurrency(const QString &v) { if(QRegularExpression("^[A-Z]{3}$").match(v).hasMatch()) { m_currency=v; QSettings(m_root+"/settings.ini",QSettings::IniFormat).setValue("currency",v); emit changed(); } }
+void Backend::setReducedMotion(bool value) {
+    if(value==m_reducedMotion) return;
+    m_reducedMotion=value;
+    QSettings(m_root+"/settings.ini",QSettings::IniFormat).setValue("reducedMotion",value);
+    emit changed();
+}
 bool Backend::selectWorkspace(const QString &name) {
     if(!QRegularExpression("^[\\p{L}\\p{N} _-]{1,40}$").match(name).hasMatch()) return fail(tr("Use 1–40 letters, numbers, spaces, or dashes."));
     auto lock=std::make_unique<QLockFile>(m_root+"/"+name+".lock");
@@ -109,6 +116,7 @@ bool Backend::validate(const QJsonObject &d,QString *reason) const {
     for(const auto &t:tables()) for(const auto &v:d[t].toArray()) {
         auto o=v.toObject();
         if(t=="categories") {
+            if(o.contains("kind") && !QStringList{"income","expense","both"}.contains(o["kind"].toString())) return bad(tr("Choose income, expense, or both for a category."));
             const auto parent=o["parent"].toString();
             if(!parent.isEmpty() && (!categories.contains(parent)||parent==o["id"].toString())) return bad(tr("Choose a valid parent category."));
             QSet<QString> seen{o["id"].toString()}; QString next=parent;
@@ -136,6 +144,7 @@ bool Backend::validate(const QJsonObject &d,QString *reason) const {
         }
         if((t=="transactions"||t=="bills")&&!QDate::fromString(o["date"].toString(),Qt::ISODate).isValid()) return bad(tr("Use a valid date in YYYY-MM-DD format."));
         if((t=="plans"||t=="budgets")&&!QDate::fromString(o["month"].toString()+"-01",Qt::ISODate).isValid()) return bad(tr("Use a valid month in YYYY-MM format."));
+        if(t=="plans" && o.contains("date") && (!QDate::fromString(o["date"].toString(),Qt::ISODate).isValid() || o["date"].toString().left(7)!=o["month"].toString())) return bad(tr("The planned date must be valid and within its month."));
         if(t=="plans"&&!QStringList{"income","expense"}.contains(o["type"].toString())) return bad(tr("A plan must be income or expense."));
         if(t=="bills"&&!QStringList{"once","monthly","yearly"}.contains(o["frequency"].toString())) return bad(tr("Choose a supported recurrence."));
         if((t=="goals"||t=="debts")&&(!money(o["saved"])||o["saved"].toDouble()<0||o["saved"].toDouble()>o["amount"].toDouble())) return bad(tr("Progress must be between zero and the target amount."));
@@ -174,6 +183,72 @@ bool Backend::removeRecord(const QString &table,const QString &key) {
     auto doc=m_doc; auto list=doc[table].toArray();
     for(qsizetype i=0;i<list.size();++i) if(list[i].toObject()["id"].toString()==key) { list.removeAt(i); doc[table]=list; return commit(doc); }
     return fail(tr("Record no longer exists."));
+}
+bool Backend::completePlan(const QString &planId,const QVariantMap &record) {
+    auto doc=m_doc;
+    auto plans=doc["plans"].toArray();
+    auto transactions=doc["transactions"].toArray();
+    for(qsizetype i=0;i<plans.size();++i) {
+        auto plan=plans[i].toObject();
+        if(plan["id"].toString()!=planId) continue;
+        const auto linked=plan["transactionId"].toString();
+        for(const auto &v:transactions)
+            if(!linked.isEmpty() && v.toObject()["id"].toString()==linked)
+                return fail(tr("This planned item already has a recorded transaction."));
+        auto actual=QJsonObject::fromVariantMap(record);
+        bool accountMatches=false;
+        for(const auto &v:doc["accounts"].toArray()) {
+            const auto account=v.toObject();
+            if(account["id"]==actual["account"] && account["currency"]==plan["currency"]) accountMatches=true;
+        }
+        if(!accountMatches) return fail(tr("Choose an account in the planned item's currency."));
+        if(!actual["id"].toString().isEmpty() || actual["type"]!=plan["type"])
+            return fail(tr("Record a new transaction with the planned income or expense type."));
+        actual["id"]=id();
+        plan["transactionId"]=actual["id"];
+        transactions.append(actual);
+        plans[i]=plan;
+        doc["transactions"]=transactions;
+        doc["plans"]=plans;
+        // A single atomic save keeps payment creation and plan completion together.
+        return commit(doc);
+    }
+    return fail(tr("Record no longer exists."));
+}
+bool Backend::addCategorySet(const QString &kind) {
+    if(kind!="income" && kind!="expense") return fail(tr("Choose income or expense categories."));
+    struct Preset { QString key,name,icon,color; };
+    QList<Preset> presets;
+    if(kind=="income") presets={
+        {"salary",tr("Salary"),"salary","#DDF5E9"},
+        {"freelance",tr("Freelance"),"freelance","#BFE1FB"},
+        {"business",tr("Business income"),"store","#FFEBB0"},
+        {"investment",tr("Investment income"),"investment","#DDF5E9"},
+        {"gifts",tr("Gifts received"),"gift","#FFDCE6"},
+        {"other",tr("Other income"),"money","#E6DFFD"}
+    };
+    else presets={
+        {"groceries",tr("Groceries"),"grocery","#DDF5E9"},
+        {"spotify","Spotify","spotify","#DDF5E9"},
+        {"claude","Claude","claude","#FFEBB0"},
+        {"gym",tr("Gym"),"gym","#FFDCE6"},
+        {"swimming",tr("Swimming"),"pool","#BFE1FB"}
+    };
+    auto doc=m_doc; auto categories=doc["categories"].toArray(); bool added=false;
+    for(const auto &preset:presets) {
+        const QString key="ledger-category-"+kind+"-"+preset.key;
+        bool exists=false;
+        for(const auto &v:categories) {
+            const auto c=v.toObject();
+            if(c["id"].toString()==key || (c["kind"].toString()==kind && c["name"].toString().compare(preset.name,Qt::CaseInsensitive)==0)) exists=true;
+        }
+        if(exists) continue;
+        categories.append(QJsonObject{{"id",key},{"name",preset.name},{"kind",kind},{"icon",preset.icon},{"color",preset.color}});
+        added=true;
+    }
+    if(!added) {m_error.clear(); emit changed(); return true;}
+    doc["categories"]=categories;
+    return commit(doc);
 }
 bool Backend::payBill(const QString &billId,const QString &accountId) {
     auto doc=m_doc; auto bills=doc["bills"].toArray();

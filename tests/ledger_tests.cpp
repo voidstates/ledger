@@ -8,6 +8,7 @@
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlIncubationController>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -213,6 +214,76 @@ private slots:
         Backend restored(nullptr,dir.path());
         QCOMPARE(restored.currency(),QString("LKR"));
         QCOMPARE(restored.summary()["balance"].toLongLong(),874950);
+    }
+
+    void plannedPaymentsSaveAtomicallyAndUndoTogether() {
+        QTemporaryDir dir;
+        Backend b(nullptr,dir.path());
+        b.setCurrency("LKR");
+        const QString date=QDate::currentDate().toString(Qt::ISODate);
+        QVERIFY(b.saveRecord("accounts",{{"id","cash"},{"name","Cash"},{"currency","LKR"},{"amount",100000}}));
+        QVERIFY(b.saveRecord("accounts",{{"id","usd"},{"name","USD"},{"currency","USD"},{"amount",5000}}));
+        QVariantMap plan{{"id","rent"},{"name","Rent"},{"amount",10000},{"currency","LKR"},{"type","expense"},{"month",b.month()}};
+        QVERIFY(b.saveRecord("plans",plan)); // Older month-only plans remain readable.
+        plan["date"]="2026-02-30";
+        QVERIFY(!b.saveRecord("plans",plan));
+        plan["date"]=date;
+        QVERIFY(b.saveRecord("plans",plan));
+        QVariantMap payment{{"name","Rent paid"},{"amount",9000},{"type","expense"},{"account","usd"},{"date",date}};
+        QVERIFY(!b.completePlan("rent",payment));
+        QCOMPARE(b.data()["transactions"].toList().size(),0);
+        payment["account"]="cash";
+        payment["date"]="invalid";
+        QVERIFY(!b.completePlan("rent",payment));
+        QVERIFY(b.data()["plans"].toList()[0].toMap()["transactionId"].toString().isEmpty());
+        payment["date"]=date;
+        QVERIFY(b.completePlan("rent",payment));
+        QCOMPARE(b.summary()["plannedExpense"].toLongLong(),10000);
+        QCOMPARE(b.summary()["expense"].toLongLong(),9000);
+        QCOMPARE(b.summary()["balance"].toLongLong(),91000);
+        const auto posted=b.data();
+        const QString transaction=posted["plans"].toList()[0].toMap()["transactionId"].toString();
+        QCOMPARE(posted["transactions"].toList()[0].toMap()["id"].toString(),transaction);
+        QVERIFY(!b.completePlan("rent",payment));
+        QCOMPARE(b.data(),posted);
+        b.undo();
+        QCOMPARE(b.data()["transactions"].toList().size(),0);
+        QVERIFY(b.data()["plans"].toList()[0].toMap()["transactionId"].toString().isEmpty());
+        b.redo();
+        QCOMPARE(b.data(),posted);
+        QVERIFY(b.backup(dir.path()+"/payment.ledger"));
+        QTemporaryDir other;
+        Backend restored(nullptr,other.path());
+        QVERIFY(restored.restore(dir.path()+"/payment.ledger"));
+        QCOMPARE(restored.data(),posted);
+        QVERIFY(b.removeRecord("transactions",transaction));
+        QVERIFY(b.completePlan("rent",payment));
+        QCOMPARE(b.data()["transactions"].toList().size(),1);
+    }
+
+    void categorySetsAndMotionPreferencesPersist() {
+        QTemporaryDir dir;
+        {
+            Backend b(nullptr,dir.path());
+            QVERIFY(b.addCategorySet("income"));
+            QCOMPARE(b.data()["categories"].toList().size(),6);
+            QVERIFY(b.addCategorySet("income"));
+            QCOMPARE(b.data()["categories"].toList().size(),6);
+            QVERIFY(b.addCategorySet("expense"));
+            QCOMPARE(b.data()["categories"].toList().size(),11);
+            for(const auto &v:b.data()["categories"].toList()) {
+                const auto category=v.toMap();
+                QVERIFY((QStringList{"income","expense"}.contains(category["kind"].toString())));
+                QVERIFY(QFile::exists(":/art/"+category["icon"].toString()+".svg"));
+            }
+            b.setReducedMotion(true);
+            QVERIFY(b.reducedMotion());
+            QCOMPARE(b.data()["accounts"].toList().size(),0);
+            QCOMPARE(b.data()["transactions"].toList().size(),0);
+        }
+        Backend reopened(nullptr,dir.path());
+        QVERIFY(reopened.reducedMotion());
+        QCOMPARE(reopened.data()["categories"].toList().size(),11);
     }
 
     void undoRedoAndReload() {
@@ -549,6 +620,115 @@ private slots:
         QFile preserved(original);
         QVERIFY(preserved.open(QIODevice::ReadOnly));
         QCOMPARE(preserved.readAll(),QByteArray("{broken"));
+        QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void calendarAndPlanCompletionWorkInTheRealWindow() {
+        QTemporaryDir dir;
+        Translator translator(dir.path()+"/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(nullptr,dir.path()+"/data");
+        backend.setCurrency("LKR");
+        backend.setReducedMotion(true);
+        QVERIFY(backend.saveRecord("accounts",{{"id","cash"},{"name","Cash"},{"currency","LKR"},{"amount",100000}}));
+        QVERIFY(backend.addCategorySet("income"));
+        QVERIFY(backend.addCategorySet("expense"));
+        QVERIFY(backend.saveRecord("plans",{{"id","salary-plan"},{"name","Salary"},{"currency","LKR"},{"amount",50000},{"type","income"},{"month",backend.month()}}));
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors) {for(const auto &e:errors) warnings<<e.toString();});
+        engine.rootContext()->setContextProperty("translator",&translator);
+        engine.rootContext()->setContextProperty("theme",&theme);
+        engine.rootContext()->setContextProperty("backend",&backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(qEnvironmentVariableIsSet("LEDGER_TEST_MOBILE") ? 390 : 1000, qEnvironmentVariableIsSet("LEDGER_TEST_MOBILE") ? 844 : 900);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->setProperty("page",2);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        auto click=[&](const QString &name) {
+            auto *target=item(window->contentItem(),name);
+            if(!target || !target->isVisible()) return false;
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,target->mapToScene(QPointF(target->width()/2,target->height()/2)).toPoint());
+            return true;
+        };
+        // The plan row may sit below the initial viewport.
+        auto *page=window->findChild<QObject *>("pageFlick");
+        QVERIFY(page);
+        QTRY_VERIFY(item(window->contentItem(),"completePlansalary-plan"));
+        auto *action=item(window->contentItem(),"completePlansalary-plan");
+        page->setProperty("contentY",action->y()>0 ? action->mapToScene(QPointF()).y()-250 : 350);
+        QTest::qWait(30);
+        QVERIFY(click("completePlansalary-plan"));
+        auto *editor=window->findChild<QObject *>("editor");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(window->property("completingPlan").toString(),QString("salary-plan"));
+        QVERIFY(click("saveEntry"));
+        QTRY_VERIFY(!editor->property("opened").toBool());
+        QCOMPARE(backend.data()["transactions"].toList().size(),1);
+        QVERIFY(!backend.data()["plans"].toList()[0].toMap()["transactionId"].toString().isEmpty());
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        auto *form=window->findChild<QObject *>("entryForm");
+        QVERIFY(form);
+        auto *flick=form->property("contentItem").value<QObject *>();
+        QVERIFY(flick);
+        flick->setProperty("contentY",qMax(0.0,flick->property("contentHeight").toDouble()-flick->property("height").toDouble()));
+        auto *categories=item(window->contentItem(),"categoryPicker");
+        QVERIFY(categories);
+        QCOMPARE(categories->property("iconRole").toString(),QString("icon"));
+        QVERIFY(click("categoryPicker"));
+        auto *options=categories->property("popup").value<QObject *>();
+        QVERIFY(options);
+        QTRY_VERIFY(options->property("opened").toBool());
+        QTRY_VERIFY(item(window->contentItem(),"categoryPickerOptionText2"));
+        QTest::qWait(100);
+        const QString categoryEvidence=qEnvironmentVariable("LEDGER_TEST_EVIDENCE");
+        if(!categoryEvidence.isEmpty()) {
+            QDir().mkpath(categoryEvidence);
+            window->grabWindow().save(categoryEvidence+"/category-picker.png");
+        }
+        QVERIFY(click("categoryPickerOptionText2"));
+        QTRY_VERIFY(!options->property("visible").toBool());
+        QCOMPARE(categories->property("selectedIcon").toString(),QString("spotify"));
+        QVERIFY(click("chooseDate"));
+        auto *calendar=window->findChild<QObject *>("dateCalendar");
+        QVERIFY(calendar);
+        QTRY_VERIFY(calendar->property("opened").toBool());
+        const QString chosen=backend.month()+"-15";
+        QTRY_VERIFY(item(window->contentItem(),"calendarDay"+chosen));
+        QTRY_VERIFY(item(window->contentItem(),"calendarDay"+chosen)->width() >= 44);
+        QTest::qWait(100);
+        const QString evidence=qEnvironmentVariable("LEDGER_TEST_EVIDENCE");
+        if(!evidence.isEmpty()) {
+            QDir().mkpath(evidence);
+            window->grabWindow().save(evidence+"/calendar.png");
+        }
+        QVERIFY(click("calendarDay"+chosen));
+        QTRY_VERIFY(!calendar->property("opened").toBool());
+        auto *date=window->findChild<QObject *>("entryDate");
+        QVERIFY(date);
+        QCOMPARE(date->property("text").toString(),chosen);
+        auto *name=item(window->contentItem(),"nameField");
+        auto *amount=item(window->contentItem(),"amountField");
+        QVERIFY(name && amount);
+        name->setProperty("text","Dated plan");
+        amount->setProperty("text","24.50");
+        QVERIFY(click("saveEntry"));
+        QTRY_VERIFY(!editor->property("opened").toBool());
+        const auto created=backend.data()["plans"].toList().last().toMap();
+        QCOMPARE(created["date"].toString(),chosen);
+        QCOMPARE(created["month"].toString(),backend.month());
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTest::qWait(100);
+        if(auto *controller=engine.incubationController()) controller->incubateFor(100);
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

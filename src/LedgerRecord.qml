@@ -7,6 +7,8 @@ LedgerCard {
     required property var record
     required property string table
     property bool actions: true
+    readonly property var recordedTransaction: table === "plans" && record.transactionId ? backend.data.transactions.find(r => r.id === record.transactionId) : null
+    readonly property bool completed: !!recordedTransaction
     readonly property bool progress: ["budgets", "goals", "debts"].includes(table)
     readonly property real used: table === "budgets" ? (record.spent || 0) : (record.saved || 0)
     readonly property bool overBudget: table === "budgets" && used > record.amount
@@ -21,7 +23,7 @@ LedgerCard {
             Layout.fillWidth: true
             spacing: 12
             LedgerIcon {
-                name: row.record.icon || (row.table === "transactions" ? row.app.iconFor(row.record) : row.table === "bills" ? "subscription" : row.table === "debts" ? "loan" : row.table === "plans" ? "calendar" : row.table === "budgets" ? "jar" : "wallet")
+                name: row.record.icon || (["transactions", "plans", "budgets"].includes(row.table) && row.record.category ? row.app.iconFor(row.record) : row.table === "bills" ? "subscription" : row.table === "debts" ? "loan" : row.table === "plans" ? "calendar" : row.table === "budgets" ? "jar" : "wallet")
                 Layout.preferredWidth: 40
                 Layout.preferredHeight: 40
             }
@@ -62,10 +64,10 @@ LedgerCard {
             }
         }
         RowLayout {
-            visible: row.table === "transactions" || row.table === "bills" || row.table === "plans"
+            visible: ["transactions", "bills", "plans", "categories"].includes(row.table)
             Layout.fillWidth: true
             LedgerBadge {
-                text: row.table === "transactions" ? row.app.typeText(row.record.type) : row.table === "plans" ? qsTr("Planned") : row.record.date < row.app.today ? qsTr("Overdue") : qsTr("Upcoming")
+                text: row.table === "transactions" ? row.app.typeText(row.record.type) : row.table === "categories" ? (row.record.kind === "income" ? qsTr("Income") : row.record.kind === "expense" ? qsTr("Expenses") : qsTr("Income and expenses")) : row.table === "plans" ? (row.completed ? (row.recordedTransaction.date > row.app.today ? qsTr("Scheduled") : row.record.type === "income" ? qsTr("Received") : qsTr("Paid")) : qsTr("Planned")) : row.record.date < row.app.today ? qsTr("Overdue") : qsTr("Upcoming")
                 tint: row.table === "transactions" ? (row.record.type === "income" ? LedgerStyle.mint : row.record.type === "expense" ? LedgerStyle.pink : LedgerStyle.blue) : row.table === "bills" && row.record.date < row.app.today ? LedgerStyle.pink : LedgerStyle.butter
             }
             LedgerLabel {
@@ -105,12 +107,17 @@ LedgerCard {
             maximumLineCount: 2
             wrapMode: Text.Wrap
         }
-        RowLayout {
+        Flow {
             visible: row.actions
             Layout.fillWidth: true
             spacing: 8
-            Item {
-                Layout.fillWidth: true
+            LedgerButton {
+                visible: row.table === "plans"
+                objectName: "completePlan" + row.record.id
+                text: row.completed ? qsTr("Edit transaction") : qsTr("Record transaction")
+                fill: row.completed ? LedgerStyle.mint : LedgerStyle.yellow
+                font.pixelSize: 11
+                onClicked: row.completed ? row.app.openEditor("transactions", row.recordedTransaction) : row.app.completePlannedItem(row.record)
             }
             LedgerButton {
                 visible: row.table === "bills"

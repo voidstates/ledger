@@ -34,3 +34,9 @@ File operations currently accept local paths. Android system document-picker int
 ## Sri Lankan rupees
 
 LKR is already in the reporting-currency selector on Linux and Android. Select **LKR** above the dashboard; enter **LKR** in the currency field when creating an account, budget, bill, or plan. New records default to the selected reporting currency. Transactions use their account's currency. Balances remain separate by currency; changing reporting currency does not perform exchange-rate conversion or relabel existing accounts. Automated tests verify LKR cents, reporting isolation from USD, and persistence after restart.
+
+## Planning and category compatibility
+
+Workspace version 1 remains supported. Plans optionally carry `date` (within `month`) and `transactionId`; month-only plans remain valid. A completion is a single atomic commit creating a normal transaction and linking it from the plan. Actual amount and date can differ from the forecast. The chosen account must use the plan currency. Repeated completion is rejected while its linked transaction exists. Removing that transaction reopens the planned item; Undo/Redo and local backups include both changes. Editing a plan preserves its link. CSV continues to use the existing transaction format.
+
+Categories optionally carry `kind` (`income`, `expense`, or `both`). Older categories default to shared use. Starter category sets are created only through the user's explicit button and are idempotent. Animation preference is stored with other local settings rather than financial data. All stickers are SVG source and all animation is QML.

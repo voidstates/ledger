@@ -2,6 +2,9 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    property bool motionEnabled: true
+    readonly property int motionFast: motionEnabled ? 140 : 0
+    readonly property int motionNormal: motionEnabled ? 220 : 0
     readonly property color paper: "#FFFFFF"
     readonly property color card: "#F2F3F7"
     readonly property color ink: "#16161A"

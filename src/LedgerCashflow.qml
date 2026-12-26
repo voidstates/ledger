@@ -54,14 +54,16 @@ LedgerCard {
                             Rectangle {
                                 Layout.alignment: Qt.AlignBottom
                                 implicitWidth: chart.width < 500 ? 13 : 22
-                                implicitHeight: Math.max(0, modelData.income / chart.peak * 126)
+                                implicitHeight: chart.appeared || !LedgerStyle.motionEnabled ? Math.max(0, modelData.income / chart.peak * 126) : 0
+                                Behavior on implicitHeight { NumberAnimation { duration: LedgerStyle.motionNormal; easing.type: Easing.OutCubic } }
                                 radius: 4
                                 color: LedgerStyle.sky
                             }
                             Rectangle {
                                 Layout.alignment: Qt.AlignBottom
                                 implicitWidth: chart.width < 500 ? 13 : 22
-                                implicitHeight: Math.max(0, modelData.expense / chart.peak * 126)
+                                implicitHeight: chart.appeared || !LedgerStyle.motionEnabled ? Math.max(0, modelData.expense / chart.peak * 126) : 0
+                                Behavior on implicitHeight { NumberAnimation { duration: LedgerStyle.motionNormal; easing.type: Easing.OutCubic } }
                                 radius: 4
                                 color: LedgerStyle.orange
                             }

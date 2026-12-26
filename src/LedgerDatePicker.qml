@@ -1,0 +1,124 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+Control {
+    id: picker
+    required property var app
+    property alias text: dateInput.text
+    implicitHeight: 54
+    function choose(value) {
+        dateInput.text = Qt.formatDate(value, "yyyy-MM-dd");
+        calendar.close();
+    }
+    function showCalendar(inputMethod) { inputMethod.hide(); calendar.open(); }
+    contentItem: RowLayout {
+    spacing: 8
+    LedgerField {
+        id: dateInput
+        objectName: "dateInput"
+        Layout.fillWidth: true
+        placeholderText: qsTr("YYYY-MM-DD")
+        Accessible.name: qsTr("Date")
+        maximumLength: 10
+    }
+    LedgerButton {
+        objectName: "chooseDate"
+        text: qsTr("Calendar")
+        fill: LedgerStyle.blue
+        implicitHeight: 54
+        onClicked: picker.showCalendar(Qt.inputMethod)
+    }
+    }
+    Popup {
+        id: calendar
+        objectName: "dateCalendar"
+        parent: Overlay.overlay
+        width: Math.min(picker.app.width, 384)
+        height: calendarBody.implicitHeight + padding * 2
+        padding: picker.app.width < 360 ? 6 : 12
+        x: (parent.width - width) / 2
+        y: picker.app.systemTopInset + Math.max(0, (picker.app.usableHeight - height) / 2)
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        property date shownMonth: new Date()
+        onOpened: {
+            const date = new Date(dateInput.text + "T12:00:00");
+            shownMonth = isNaN(date.getTime()) ? new Date() : date;
+        }
+        background: Rectangle { color: LedgerStyle.paper; radius: 22; border.color: LedgerStyle.border; border.width: 1.5 }
+        contentItem: ColumnLayout {
+            id: calendarBody
+            spacing: 8
+            LayoutMirroring.enabled: picker.app.rightToLeft
+            LayoutMirroring.childrenInherit: true
+            RowLayout {
+                Layout.fillWidth: true
+                LedgerButton {
+                    text: "‹"
+                    Accessible.name: qsTr("Previous month")
+                    onClicked: calendar.shownMonth = new Date(calendar.shownMonth.getFullYear(), calendar.shownMonth.getMonth() - 1, 1)
+                }
+                LedgerLabel {
+                    text: calendar.shownMonth.toLocaleDateString(Qt.locale(translator.language), "MMMM yyyy")
+                    font.weight: Font.ExtraBold
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                LedgerButton {
+                    text: "›"
+                    Accessible.name: qsTr("Next month")
+                    onClicked: calendar.shownMonth = new Date(calendar.shownMonth.getFullYear(), calendar.shownMonth.getMonth() + 1, 1)
+                }
+            }
+            DayOfWeekRow {
+                Layout.fillWidth: true
+                locale: days.locale
+                spacing: 0
+                font.family: LedgerStyle.family
+                palette.text: LedgerStyle.muted
+            }
+            MonthGrid {
+                id: days
+                objectName: "calendarGrid"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 264
+                spacing: 0
+                month: calendar.shownMonth.getMonth()
+                year: calendar.shownMonth.getFullYear()
+                locale: Qt.locale(translator.language)
+                delegate: AbstractButton {
+                    id: day
+                    required property var model
+                    objectName: "calendarDay" + Qt.formatDate(model.date, "yyyy-MM-dd")
+                    readonly property bool selected: picker.text === Qt.formatDate(model.date, "yyyy-MM-dd")
+                    focusPolicy: Qt.StrongFocus
+                    Accessible.name: model.date.toLocaleDateString(days.locale, Locale.LongFormat)
+                    Accessible.role: Accessible.Button
+                    Accessible.checked: selected
+                    onClicked: picker.choose(model.date)
+                    background: Rectangle {
+                        radius: 13
+                        color: day.selected ? LedgerStyle.yellow : day.model.today ? LedgerStyle.blue : "transparent"
+                        border.width: day.visualFocus ? 2 : 0
+                        border.color: LedgerStyle.violet
+                    }
+                    contentItem: LedgerLabel {
+                        text: days.locale.toString(day.model.date, "d")
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        color: day.model.month === days.month ? LedgerStyle.ink : LedgerStyle.muted
+                        font.weight: day.selected ? Font.ExtraBold : Font.Medium
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                LedgerButton { text: qsTr("Today"); fill: LedgerStyle.mint; onClicked: picker.choose(new Date()) }
+                Item { Layout.fillWidth: true }
+                LedgerButton { text: qsTr("Close"); onClicked: calendar.close() }
+            }
+        }
+    }
+}

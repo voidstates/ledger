@@ -21,6 +21,7 @@
 <file>LedgerTabs.qml</file>
 <file>LedgerSidebar.qml</file>
 <file>LedgerCombo.qml</file>
+<file>LedgerDatePicker.qml</file>
 <file>ActivityPage.qml</file>
 <file>BudgetsPage.qml</file>
 <file>PlanPage.qml</file>
@@ -85,4 +86,13 @@
 <file>i18n/en.json</file>
 <file>i18n/da.json</file>
 <file>i18n/ar.json</file>
+<file>art/spotify.svg</file>
+<file>art/claude.svg</file>
+<file>art/money.svg</file>
+<file>art/gym.svg</file>
+<file>art/pool.svg</file>
+<file>art/store.svg</file>
+<file>art/grocery.svg</file>
+<file>art/freelance.svg</file>
+<file>art/investment.svg</file>
 </qresource></RCC>

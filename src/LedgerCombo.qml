@@ -14,6 +14,9 @@ ComboBox {
     font.family: LedgerStyle.family
     font.pixelSize: 14
     font.weight: Font.Medium
+    readonly property var hostWindow: control.Window.window
+    property string iconRole: ""
+    readonly property string selectedIcon: iconRole && currentIndex >= 0 && model[currentIndex] ? (model[currentIndex][iconRole] || "other") : ""
     property string accessibleLabel: ""
     Accessible.name: accessibleLabel || displayText
     background: Rectangle {
@@ -39,13 +42,21 @@ ComboBox {
             ctx.stroke();
         }
     }
-    contentItem: Text {
-        text: control.displayText
-        horizontalAlignment: Text.AlignLeft
-        font: control.font
-        color: control.enabled ? LedgerStyle.ink : LedgerStyle.muted
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
+    contentItem: RowLayout {
+        spacing: 8
+        LedgerIcon {
+            visible: control.iconRole !== ""
+            name: control.selectedIcon
+            Layout.preferredWidth: 30
+            Layout.preferredHeight: 30
+        }
+        LedgerLabel {
+            text: control.displayText
+            font: control.font
+            color: control.enabled ? LedgerStyle.ink : LedgerStyle.muted
+            verticalAlignment: Text.AlignVCenter
+            Layout.fillWidth: true
+        }
     }
     delegate: ItemDelegate {
         id: option
@@ -56,13 +67,23 @@ ComboBox {
         text: control.textRole ? modelData[control.textRole] : modelData
         font: control.font
         highlighted: control.highlightedIndex === index
-        contentItem: LedgerLabel {
-            objectName: control.objectName + "OptionText" + option.index
-            text: option.text
-            font: option.font
-            verticalAlignment: Text.AlignVCenter
-            leftPadding: 8
-            rightPadding: 8
+        contentItem: RowLayout {
+            spacing: 8
+            LedgerIcon {
+                visible: control.iconRole !== ""
+                name: control.iconRole ? (option.modelData[control.iconRole] || "other") : "other"
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
+            }
+            LedgerLabel {
+                objectName: control.objectName + "OptionText" + option.index
+                text: option.text
+                font: option.font
+                verticalAlignment: Text.AlignVCenter
+                leftPadding: 8
+                rightPadding: 8
+                Layout.fillWidth: true
+            }
         }
         background: Rectangle {
             color: option.highlighted ? LedgerStyle.butter : LedgerStyle.paper
@@ -72,6 +93,8 @@ ComboBox {
     popup: Popup {
         objectName: "popup-" + control.objectName
         y: control.height + 5
+        topMargin: 8 + (control.hostWindow ? (control.hostWindow.systemTopInset || 0) : 0)
+        bottomMargin: 8 + (control.hostWindow ? (control.hostWindow.systemBottomInset || 0) : 0)
         width: control.width
         padding: 6
         implicitHeight: Math.min(contentItem.implicitHeight + 12, 280)

@@ -59,6 +59,7 @@ Rectangle {
                 Accessible.checked: selected
                 onClicked: modelData.page === -1 ? bar.app.openEditor("transactions", {}) : bar.app.page = modelData.page
                 background: Rectangle {
+                    Behavior on color { ColorAnimation { duration: LedgerStyle.motionFast } }
                     radius: 16
                     color: tab.selected ? LedgerStyle.butter : "transparent"
                     border.width: tab.visualFocus ? 2 : 0
@@ -77,6 +78,7 @@ Rectangle {
                             width: 28
                             height: 28
                             name: tab.modelData.icon
+                        active: tab.selected
                         }
                     }
                     LedgerLabel {

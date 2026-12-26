@@ -6,6 +6,10 @@ Personal finance, a little lighter. A local-first C++17 / Qt 6 Quick app with a 
 
 ![Ledger phone layout](docs/mobile.png)
 
+The 0.1.1 update adds short card, sidebar, button and chart transitions; a saved **Reduce motion** preference; code-drawn Spotify, Claude, money, gym, swimming and grocery stickers; income/expense category sets; category icons in entry selectors; an offline date calendar; and full dates on monthly plans. Use **Record transaction** on a planned item to confirm its real amount, account and date. The transaction and completion link save atomically; duplicate completion is blocked and Undo reverses both.
+
+In **Categories**, use **Add income categories** or **Add expense categories** to create editable category sets once. Existing categories remain available, including older categories without a type. These are category templates, not seeded account balances or transactions.
+
 ## Open Ledger
 
 Find **Ledger** with `Super + Space`. A new, empty workspace opens Welcome: choose **Start offline**, add an account with its opening balance, and begin recording transactions. Existing workspaces open with their actual financial data. The production UI never inserts demo records.

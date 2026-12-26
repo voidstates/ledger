@@ -50,6 +50,8 @@ ApplicationWindow {
     property string deleteId: ""
     property string deleteTable: ""
     property string fileAction: "backup"
+    property string completingPlan: ""
+    readonly property string completionCurrency: completingPlan ? ((backend.data.plans.find(r => r.id === completingPlan) || {}).currency || "") : ""
     property string payingBill: ""
     readonly property bool textEditing: activeFocusItem ? ("cursorPosition" in activeFocusItem || "currentIndex" in activeFocusItem) : false
     readonly property bool typing: editor.opened || files.opened || workspaceDialog.opened || payment.opened
@@ -92,6 +94,9 @@ ApplicationWindow {
     }
     function iconText(name) {
         const labels = {
+            spotify: "Spotify", claude: "Claude", money: qsTr("Money"), gym: qsTr("Gym"),
+            pool: qsTr("Swimming pool"), grocery: qsTr("Grocery store"), store: qsTr("Store"),
+            salary: qsTr("Salary"), freelance: qsTr("Freelance"), investment: qsTr("Investments"),
             wallet: qsTr("Wallet"),
             home: qsTr("Home"),
             basket: qsTr("Categories"),
@@ -145,7 +150,16 @@ ApplicationWindow {
     function frequencyText(value) {
         return value === "monthly" ? qsTr("Monthly") : value === "yearly" ? qsTr("Yearly") : qsTr("One time");
     }
+    function completePlannedItem(plan) {
+        const accounts = backend.data.accounts.filter(a => a.currency === plan.currency);
+        openEditor("transactions", {name: plan.name, amount: plan.amount, type: plan.type,
+            category: plan.category || "", currency: plan.currency, tags: plan.tags || "",
+            account: accounts.length ? accounts[0].id : "", date: today});
+        completingPlan = plan.id;
+        accountField.currentIndex = accounts.length ? 0 : -1;
+    }
     function openEditor(table, record) {
+        completingPlan = "";
         notice = "";
         editTable = table;
         original = record || {};
@@ -153,9 +167,10 @@ ApplicationWindow {
         amountField.text = original.amount === undefined ? "" : (original.amount / 100).toFixed(2);
         savedField.text = ((original.saved || 0) / 100).toFixed(2);
         currencyField.text = original.currency || backend.currency;
-        dateField.text = original.date || Qt.formatDate(new Date(), "yyyy-MM-dd");
+        dateField.text = original.date || (table === "plans" ? ((original.month || backend.month) === today.slice(0, 7) ? today : (original.month || backend.month) + "-01") : today);
         monthField.text = original.month || backend.month;
         tagsField.text = original.tags || "";
+        categoryKind.currentIndex = Math.max(0, categoryKind.model.indexOf(original.kind || "both"));
         colorField.text = original.color || "#a6c9ee";
         typeField.currentIndex = Math.max(0, typeField.model.indexOf(original.type || "expense"));
         frequencyField.currentIndex = Math.max(0, frequencyField.model.indexOf(original.frequency || "monthly"));
@@ -168,12 +183,13 @@ ApplicationWindow {
         editor.open();
     }
     function saveEditor() {
-        let r = {
+        let r = Object.assign({}, original, {
             id: original.id || "",
             name: nameField.text.trim(),
             tags: tagsField.text
-        };
+        });
         if (editTable === "categories") {
+            r.kind = categoryKind.currentText;
             r.color = colorField.text;
             r.icon = iconField.currentText;
             r.parent = parentField.currentValue || "";
@@ -197,10 +213,12 @@ ApplicationWindow {
                 r.type = typeField.currentText;
                 r.date = dateField.text;
             }
-            if (editTable === "plans")
+            if (editTable === "plans") {
                 r.type = typeField.currentText;
+                r.date = dateField.text;
+            }
             if (editTable === "plans" || editTable === "budgets") {
-                r.month = monthField.text;
+                r.month = editTable === "plans" ? dateField.text.slice(0, 7) : monthField.text;
                 r.category = categoryField.currentValue || "";
             }
             if (editTable === "bills") {
@@ -215,11 +233,12 @@ ApplicationWindow {
                 r.saved = Math.round(Number(savedField.text) * 100);
             }
         }
-        if (backend.saveRecord(editTable, r)) {
+        if (completingPlan ? backend.completePlan(completingPlan, r) : backend.saveRecord(editTable, r)) {
             editor.close();
             notice = qsTr("Saved on this device.");
         }
     }
+    Binding { target: LedgerStyle; property: "motionEnabled"; value: !backend.reducedMotion }
     Shortcut {
         sequence: "Ctrl+N"
         enabled: !typing && !welcoming && workspaceAvailable
@@ -527,7 +546,7 @@ ApplicationWindow {
                                 Layout.rightMargin: win.mobile ? 16 : 28
                                 Layout.preferredHeight: item ? (item as Item).implicitHeight : 0
                                 sourceComponent: win.page === 0 ? dashboardView : win.page === 2 ? planView : [1, 3].includes(win.page) ? activityView : [5, 6, 7, 8].includes(win.page) ? budgetsView : win.page === 9 ? reportsView : backupView
-                                onLoaded: pageFlick.contentY = 0
+                                onLoaded: { pageFlick.contentY = 0; pageArrival.restart(); }
                             }
                             LedgerState {
                                 objectName: "workspaceError"
@@ -587,6 +606,11 @@ ApplicationWindow {
                 }
             }
         }
+    }
+    SequentialAnimation {
+        id: pageArrival
+        PropertyAction { target: pageLoader; property: "opacity"; value: LedgerStyle.motionEnabled ? 0 : 1 }
+        NumberAnimation { target: pageLoader; property: "opacity"; to: 1; duration: LedgerStyle.motionNormal; easing.type: Easing.OutCubic }
     }
     WelcomePage {
         app: win
@@ -649,10 +673,27 @@ ApplicationWindow {
         onOpened: nameField.forceActiveFocus()
         contentItem: ScrollView {
             id: formScroll
+            objectName: "entryForm"
             contentWidth: availableWidth
             clip: true
             ColumnLayout {
                 width: formScroll.availableWidth
+                LedgerLabel {
+                    objectName: "entryError"
+                    visible: backend.error !== "" || win.notice !== ""
+                    text: backend.error || win.notice
+                    color: LedgerStyle.red
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                }
+                LedgerButton {
+                    visible: win.editTable === "transactions" && accountField.count === 0
+                    text: qsTr("Create an account first")
+                    fill: LedgerStyle.butter
+                    Layout.fillWidth: true
+                    onClicked: { editor.close(); win.page = 3; }
+                }
                 spacing: 10
                 LayoutMirroring.enabled: win.rightToLeft
                 LayoutMirroring.childrenInherit: true
@@ -720,6 +761,7 @@ ApplicationWindow {
                 }
                 LedgerCombo {
                     id: typeField
+                    enabled: !win.completingPlan
                     objectName: "typePicker"
                     visible: win.editTable === "transactions" || win.editTable === "plans"
                     Layout.fillWidth: true
@@ -756,7 +798,7 @@ ApplicationWindow {
                     objectName: "accountPicker"
                     visible: win.editTable === "transactions"
                     Layout.fillWidth: true
-                    model: backend.data.accounts
+                    model: win.completingPlan ? backend.data.accounts.filter(a => a.currency === win.completionCurrency) : backend.data.accounts
                     textRole: "name"
                     valueRole: "id"
                     accessibleLabel: qsTr("Account")
@@ -792,12 +834,36 @@ ApplicationWindow {
                     model: [
                         {
                             id: "",
-                            name: qsTr("Uncategorized")
+                            name: qsTr("Uncategorized"), icon: "other"
                         }
-                    ].concat(backend.data.categories)
+                    ].concat(backend.data.categories.filter(c => !c.kind || c.kind === "both" || c.id === win.original.category || c.kind === (win.editTable === "budgets" ? "expense" : typeField.currentText)))
                     textRole: "name"
                     valueRole: "id"
+                    iconRole: "icon"
                     accessibleLabel: qsTr("Category")
+                }
+                LedgerLabel {
+                    visible: win.editTable === "categories"
+                    text: qsTr("Category type")
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                }
+                LedgerCombo {
+                    id: categoryKind
+                    objectName: "categoryKind"
+                    visible: win.editTable === "categories"
+                    Layout.fillWidth: true
+                    model: ["both", "expense", "income"]
+                    displayText: currentText === "both" ? qsTr("Income and expenses") : win.typeText(currentText)
+                    accessibleLabel: qsTr("Category type")
+                    delegate: ItemDelegate {
+                        id: kindOption
+                        required property string modelData
+                        width: categoryKind.width
+                        height: 46
+                        text: modelData === "both" ? qsTr("Income and expenses") : win.typeText(modelData)
+                        contentItem: LedgerLabel { text: kindOption.text; verticalAlignment: Text.AlignVCenter }
+                    }
                 }
                 LedgerLabel {
                     visible: win.editTable === "categories"
@@ -819,23 +885,25 @@ ApplicationWindow {
                     ].concat(backend.data.categories)
                     textRole: "name"
                     valueRole: "id"
+                    iconRole: "icon"
                     accessibleLabel: qsTr("Parent category")
                 }
                 LedgerLabel {
-                    visible: win.editTable === "transactions" || win.editTable === "bills"
+                    visible: ["transactions", "bills", "plans"].includes(win.editTable)
                     text: qsTr("Date")
                     font.pixelSize: 12
                     font.weight: Font.Bold
                     Layout.fillWidth: true
                 }
-                LedgerField {
+                LedgerDatePicker {
                     id: dateField
-                    visible: win.editTable === "transactions" || win.editTable === "bills"
+                    objectName: "entryDate"
+                    app: win
+                    visible: ["transactions", "bills", "plans"].includes(win.editTable)
                     Layout.fillWidth: true
-                    placeholderText: qsTr("YYYY-MM-DD")
                 }
                 LedgerLabel {
-                    visible: win.editTable === "plans" || win.editTable === "budgets"
+                    visible: win.editTable === "budgets"
                     text: qsTr("Month")
                     font.pixelSize: 12
                     font.weight: Font.Bold
@@ -843,7 +911,7 @@ ApplicationWindow {
                 }
                 LedgerField {
                     id: monthField
-                    visible: win.editTable === "plans" || win.editTable === "budgets"
+                    visible: win.editTable === "budgets"
                     Layout.fillWidth: true
                     placeholderText: qsTr("YYYY-MM")
                 }
@@ -932,7 +1000,7 @@ ApplicationWindow {
                         }
                         objectName: "iconPicker"
                         Layout.fillWidth: true
-                        model: ["wallet", "home", "basket", "star", "savings", "chart", "calendar", "coin", "penguin", "coffee", "transport", "health", "shopping", "travel", "education", "gift", "jar", "subscription", "loan"]
+                        model: ["wallet", "home", "basket", "star", "savings", "chart", "calendar", "coin", "penguin", "coffee", "transport", "health", "shopping", "travel", "education", "gift", "jar", "subscription", "loan", "spotify", "claude", "money", "gym", "pool", "grocery", "store", "salary", "freelance", "investment"]
                         accessibleLabel: qsTr("Icon")
                     }
                 }
@@ -1050,7 +1118,13 @@ ApplicationWindow {
                     text: qsTr("Save")
                     Layout.fillWidth: true
                     fill: LedgerStyle.yellow
-                    onClicked: win.saveEditor()
+                    onClicked: {
+                        win.saveEditor();
+                        if (editor.opened && (backend.error || win.notice)) {
+                            const flick = formScroll.contentItem as Flickable;
+                            if (flick) flick.contentY = 0;
+                        }
+                    }
                 }
             }
         }

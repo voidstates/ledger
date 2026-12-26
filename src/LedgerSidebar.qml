@@ -99,6 +99,7 @@ Rectangle {
                     sidebar.app.search = "";
                 }
                 background: Rectangle {
+                    Behavior on color { ColorAnimation { duration: LedgerStyle.motionFast } }
                     radius: 16
                     color: nav.selected ? LedgerStyle.yellow : nav.hovered ? "#29292F" : "transparent"
                     border.width: nav.visualFocus ? 2 : 0
@@ -108,6 +109,7 @@ Rectangle {
                     spacing: 10
                     LedgerIcon {
                         name: nav.modelData.icon
+                        active: nav.selected
                         Layout.preferredWidth: 29
                         Layout.preferredHeight: 29
                         Layout.leftMargin: 12
