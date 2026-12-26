@@ -95,10 +95,16 @@ int main(int argc, char *argv[]) {
     // Offscreen platforms cannot create a usable GL render thread on many
     // desktops. Probe before loading QML so startup has a software fallback
     // instead of Qt's fatal scenegraph initialization failure.
-    if(!qEnvironmentVariableIsSet("QT_QUICK_BACKEND") && !qEnvironmentVariableIsSet("QSG_RHI_BACKEND")) {
+    const auto quickBackend=qEnvironmentVariable("QT_QUICK_BACKEND");
+    const bool offscreen=QGuiApplication::platformName()=="offscreen" || QGuiApplication::platformName()=="minimal";
+    if(offscreen && (quickBackend.isEmpty() || quickBackend=="rhi")) {
+        // Omarchy's screenshot helper first requests RHI, even where no GL
+        // context exists. Avoid a crash notification for that preview attempt.
+        qputenv("QT_QUICK_BACKEND","software");
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    } else if(quickBackend.isEmpty() && !qEnvironmentVariableIsSet("QSG_RHI_BACKEND")) {
         QOpenGLContext probe;
-        if(QGuiApplication::platformName()=="offscreen" || QGuiApplication::platformName()=="minimal" || !probe.create())
-            QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        if(!probe.create()) QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     }
 #endif
     backend.sync();

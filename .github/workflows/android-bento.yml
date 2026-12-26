@@ -129,6 +129,11 @@ jobs:
             build-android/apk-info.txt
             build-android/apk-permissions.txt
           if-no-files-found: error
+      - name: Install desktop peer build dependencies
+        if: matrix.abi == 'x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libssl-dev
       - name: Build the isolated desktop sync peer
         if: matrix.abi == 'x86_64'
         run: |

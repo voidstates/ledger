@@ -665,14 +665,17 @@ private slots:
 
     void desktopStartsWithoutAnOpenGlContext() {
         QTemporaryDir dir;
-        QProcess app;
-        auto env=QProcessEnvironment::systemEnvironment();env.remove("QT_QUICK_BACKEND");env.remove("QSG_RHI_BACKEND");
-        env.insert("QT_QPA_PLATFORM","offscreen");env.insert("LEDGER_DATA_DIR",dir.path());
-        env.insert("OMARCHY_LOOK_SCREENSHOT",dir.path()+"/startup.png");env.insert("OMARCHY_LOOK_SIZE","820x480");
-        app.setProcessEnvironment(env);app.start(QCoreApplication::applicationDirPath()+"/ledger",{"open"});
-        QVERIFY(app.waitForFinished(15000));QCOMPARE(app.exitStatus(),QProcess::NormalExit);QCOMPARE(app.exitCode(),0);
-        QVERIFY(QFile::exists(dir.path()+"/startup.png"));
-        QVERIFY2(!app.readAllStandardError().contains("Failed to initialize graphics backend"),"Desktop startup must use its safe renderer fallback.");
+        for(const auto &renderer:QStringList{QString(),QString("rhi")}) {
+            QProcess app;
+            auto env=QProcessEnvironment::systemEnvironment();env.remove("QT_QUICK_BACKEND");env.remove("QSG_RHI_BACKEND");
+            if(!renderer.isEmpty()) env.insert("QT_QUICK_BACKEND",renderer);
+            env.insert("QT_QPA_PLATFORM","offscreen");env.insert("LEDGER_DATA_DIR",dir.path());
+            env.insert("OMARCHY_LOOK_SCREENSHOT",dir.path()+"/startup-"+renderer+".png");env.insert("OMARCHY_LOOK_SIZE","820x480");
+            app.setProcessEnvironment(env);app.start(QCoreApplication::applicationDirPath()+"/ledger",{"open"});
+            QVERIFY(app.waitForFinished(15000));QCOMPARE(app.exitStatus(),QProcess::NormalExit);QCOMPARE(app.exitCode(),0);
+            QVERIFY(QFile::exists(dir.path()+"/startup-"+renderer+".png"));
+            QVERIFY2(!app.readAllStandardError().contains("Failed to initialize graphics backend"),"Desktop startup must use its safe renderer fallback.");
+        }
     }
 
     void englishCatalogListsEveryString() {

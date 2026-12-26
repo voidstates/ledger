@@ -77,12 +77,12 @@ def reveal(tree, label, name):
     screen = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size").decode())
     assert screen, "Cannot read emulator screen size"
     width, height = map(int, screen.groups())
-    for attempt in range(6):
+    for attempt in range(12):
         try:
             control(tree, label)
             return tree
         except AssertionError:
-            if attempt == 5:
+            if attempt == 11:
                 raise
             clip = form_viewport(tree) or viewport(tree, "mainScroll")
             top, bottom = clip if clip else (height * 2 // 10, height * 8 // 10)
