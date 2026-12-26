@@ -81,7 +81,7 @@ For QML checks, include the local singleton module:
 /usr/lib/qt6/bin/qmllint -i src/qmldir --unqualified disable src/*.qml
 ```
 
-The local install adds the binary, launcher entry, icon, app license, and Figtree license under `~/.local`. Native Windows and Android packaging status is described in [platform build notes](docs/platforms.md). Phone viewport checks on Linux do not constitute an Android device test. The upstream-style CI workflow still expects a future `omarchy-pkgs` recipe; the local test suite is the verification available here. No release or package has been published.
+The local install adds the binary, launcher entry, icon, app license, and Figtree license under `~/.local`. Native Windows and Android packaging status is described in [platform build notes](docs/platforms.md). Phone viewport checks on Linux do not constitute an Android device test. The upstream-style CI workflow still expects a future `omarchy-pkgs` recipe; the local test suite is the verification available here. Signed Android Bento preview builds are available through the `Android Bento APK` workflow on `android/bento-preview`. This preview installs separately from older Ledger APKs. See [platform build notes](docs/platforms.md) for requirements and limitations.
 
 ## Existing command line
 

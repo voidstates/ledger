@@ -6,7 +6,8 @@ Rectangle {
     id: bar
     required property var app
     color: LedgerStyle.paper
-    implicitHeight: 80
+    property real bottomInset: 0
+    implicitHeight: 80 + bottomInset
     Rectangle {
         width: parent.width
         height: 1
@@ -15,6 +16,7 @@ Rectangle {
     RowLayout {
         anchors.fill: parent
         anchors.margins: 5
+        anchors.bottomMargin: 5 + bar.bottomInset
         spacing: 1
         Repeater {
             model: [

@@ -27,7 +27,7 @@ Signing uses the dedicated `LEDGER_BENTO_KEYSTORE` and `LEDGER_BENTO_KEYSTORE_PA
 
 To rebuild, push `android/bento-preview`, or run the workflow manually. Download the signed APK artifact after both jobs pass. The corresponding GitHub prerelease provides the APK directly without needing to extract an Actions artifact ZIP.
 
-The UI changes below 760 pixels: cards stack, forms fit the viewport, the sidebar becomes a bottom bar with Home, Plan, Add, Activity, and Budgets. Reports and Backup are reached from Home. Android minimum window size restrictions are relaxed so the system keyboard can resize editors.
+The UI changes below 760 pixels: cards stack, forms fit the viewport, the sidebar becomes a bottom bar with Home, Plan, Add, Activity, and Budgets. Reports and Backup are reached from Home. Android minimum window size restrictions are relaxed so the system keyboard can resize editors. The bottom tabs and transaction editor reserve the Android system-bar safe areas.
 
 File operations currently accept local paths. Android system document-picker integration and file sharing are still unfinished. Use app-private paths for local operations; do not assume the desktop import/export flow provides a native Android picker. Google sign-in and Drive sync are unavailable. The app requests no Android network or shared-storage permissions, and Android automatic cloud backup is disabled.
 

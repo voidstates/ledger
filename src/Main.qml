@@ -20,6 +20,9 @@ ApplicationWindow {
     Material.background: LedgerStyle.paper
     Material.foreground: LedgerStyle.ink
     readonly property bool mobile: width < 760
+    readonly property real systemTopInset: Qt.platform.os === "android" ? SafeArea.margins.top : 0
+    readonly property real systemBottomInset: Qt.platform.os === "android" ? SafeArea.margins.bottom : 0
+    readonly property real usableHeight: height - systemTopInset - systemBottomInset
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property color ink: LedgerStyle.ink
     readonly property color muted: LedgerStyle.muted
@@ -286,7 +289,8 @@ ApplicationWindow {
     footer: LedgerBottomBar {
         app: win
         visible: win.mobile && !win.welcoming
-        height: visible ? 80 : 0
+        bottomInset: win.systemBottomInset
+        height: visible ? implicitHeight : 0
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
     }
@@ -593,9 +597,11 @@ ApplicationWindow {
     Dialog {
         id: editor
         objectName: "editor"
-        anchors.centerIn: Overlay.overlay
+        parent: Overlay.overlay
+        x: (parent.width - width) / 2
+        y: win.systemTopInset + (win.usableHeight - height) / 2
         width: Math.min(win.width - 24, 560)
-        height: Math.min(win.height - 30, win.mobile ? 790 : 760)
+        height: Math.min(win.usableHeight - 30, win.mobile ? 790 : 760)
         modal: true
         focus: true
         closePolicy: Popup.NoAutoClose

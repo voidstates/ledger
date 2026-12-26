@@ -41,4 +41,4 @@ The existing explicit CLI demo helper is preserved because business logic is unc
 - QML lint uses the local `qmldir`; the inherited `QQmlApplication.layoutDirection` type warning is known to the scaffold and works at runtime.
 - Source diff checked to confirm `backend.*`, `theme.*`, and `translator.*` service files are unchanged.
 
-Native Windows builds and Android device/APK testing remain outside the available toolchains; see `platforms.md`.
+Native Windows builds remain untested. Android APK packaging and emulator testing were added in the subsequent GitHub Actions build work; see `platforms.md`.
