@@ -21,6 +21,6 @@ The GUI executable is `build-windows/Release/ledger.exe` with a multi-config gen
 
 Use Qt Creator with a Qt 6 Android kit and its supported Android SDK, NDK, and JDK. Open CMakeLists.txt, select an Android kit, and configure with `BUILD_TESTING=OFF`. The `qt_add_executable` target allows the Qt Android toolchain to create the application library and deployment targets. Build and deploy with the kit's generated APK target.
 
-The UI changes below 760 pixels: cards stack, forms fit the viewport, the sidebar becomes a section selector, and a bottom dock provides the main sections. This layout was checked at 390 × 844 on Linux; that is a layout check, not an Android device test.
+The UI changes below 760 pixels: cards stack, forms fit the viewport, the sidebar becomes a bottom bar with Home, Plan, Add, Activity, and Budgets. Reports and Backup are reached from Home. This layout was checked at 390 × 844 on Linux; that is a layout check, not an Android device test.
 
 Native Android document-provider integration, usable import/export through the system file picker, deployment metadata, signing, lifecycle/device tests, and release packaging remain necessary. Current file operations accept local paths, which works for Linux and desktop files but is not a finished Android file-sharing flow. No permissions to access the network are needed by Ledger's own code.

@@ -1,8 +1,88 @@
-<RCC>
-    <qresource prefix="/">
-        <file alias="Main.qml">Main.qml</file>
-        <file alias="ledger.svg">../share/ledger.svg</file>
-        <file alias="i18n/en.json">i18n/en.json</file>
-        <file alias="i18n/da.json">i18n/da.json</file>
-    <file>art/wallet.svg</file><file>art/home.svg</file><file>art/basket.svg</file><file>art/star.svg</file><file>art/savings.svg</file><file>art/chart.svg</file><file>art/calendar.svg</file><file>art/arrow.svg</file><file>art/lock.svg</file><file>art/folder.svg</file><file>art/coin.svg</file><file>art/penguin.svg</file><file>art/hero.svg</file><file>agent-skill.md</file><file alias="i18n/ar.json">i18n/ar.json</file></qresource>
-</RCC>
+<RCC><qresource prefix="/">
+<file alias="ledger.svg">../share/ledger.svg</file>
+<file>Main.qml</file>
+<file>qmldir</file>
+<file>agent-skill.md</file>
+<file>LedgerBadge.qml</file>
+<file>LedgerBottomBar.qml</file>
+<file>LedgerButton.qml</file>
+<file>LedgerCard.qml</file>
+<file>LedgerCashflow.qml</file>
+<file>LedgerEmpty.qml</file>
+<file>LedgerField.qml</file>
+<file>LedgerIcon.qml</file>
+<file>LedgerLabel.qml</file>
+<file>LedgerMascot.qml</file>
+<file>LedgerProgress.qml</file>
+<file>LedgerRecord.qml</file>
+<file>LedgerStat.qml</file>
+<file>LedgerState.qml</file>
+<file>LedgerStyle.qml</file>
+<file>LedgerTabs.qml</file>
+<file>LedgerSidebar.qml</file>
+<file>LedgerCombo.qml</file>
+<file>ActivityPage.qml</file>
+<file>BudgetsPage.qml</file>
+<file>PlanPage.qml</file>
+<file>ReportsPage.qml</file>
+<file>DashboardPage.qml</file>
+<file>WelcomePage.qml</file>
+<file>BackupPage.qml</file>
+<file>fonts/Figtree-Variable.ttf</file>
+<file>fonts/OFL.txt</file>
+<file>art/wallet.svg</file>
+<file>art/home.svg</file>
+<file>art/basket.svg</file>
+<file>art/star.svg</file>
+<file>art/savings.svg</file>
+<file>art/chart.svg</file>
+<file>art/calendar.svg</file>
+<file>art/arrow.svg</file>
+<file>art/lock.svg</file>
+<file>art/folder.svg</file>
+<file>art/coin.svg</file>
+<file>art/penguin.svg</file>
+<file>art/hero.svg</file>
+<file>art/activity.svg</file>
+<file>art/jar.svg</file>
+<file>art/search.svg</file>
+<file>art/health.svg</file>
+<file>art/coffee.svg</file>
+<file>art/gift.svg</file>
+<file>art/shopping.svg</file>
+<file>art/transport.svg</file>
+<file>art/education.svg</file>
+<file>art/travel.svg</file>
+<file>art/loan.svg</file>
+<file>art/subscription.svg</file>
+<file>art/plus.svg</file>
+<file>art/eye.svg</file>
+<file>art/eye-off.svg</file>
+<file>art/chevron-left.svg</file>
+<file>art/chevron-right.svg</file>
+<file>art/download.svg</file>
+<file>art/upload.svg</file>
+<file>art/close.svg</file>
+<file>art/check.svg</file>
+<file>art/warning.svg</file>
+<file>art/more.svg</file>
+<file>art/accounts.svg</file>
+<file>art/reports.svg</file>
+<file>art/backup.svg</file>
+<file>art/plan.svg</file>
+<file>art/budget.svg</file>
+<file>art/transfer.svg</file>
+<file>art/salary.svg</file>
+<file>art/other.svg</file>
+<file>art/settings.svg</file>
+<file>art/penguin-coin.svg</file>
+<file>art/penguin-calendar.svg</file>
+<file>art/penguin-magnifier.svg</file>
+<file>art/penguin-jar.svg</file>
+<file>art/penguin-chart.svg</file>
+<file>art/penguin-padlock.svg</file>
+<file>art/penguin-waving.svg</file>
+<file>i18n/en.json</file>
+<file>i18n/da.json</file>
+<file>i18n/ar.json</file>
+</qresource></RCC>

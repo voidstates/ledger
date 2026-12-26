@@ -1,0 +1,18 @@
+{
+  "screenshots": 59,
+  "completed": 59,
+  "failures": [],
+  "pending": [],
+  "platform": "Omarchy / Arch Linux; phone and tiled viewports simulated locally",
+  "test_result": "22 passed, 0 failed, 0 skipped",
+  "test_command": "QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --no-tests=error",
+  "fixtures": "Isolated temporary workspaces only; no personal financial files used.",
+  "services_unchanged": [
+    "backend.cpp",
+    "backend.h",
+    "theme.cpp",
+    "theme.h",
+    "translator.cpp",
+    "translator.h"
+  ]
+}

@@ -2,39 +2,42 @@
 
 # Ledger
 
-Personal finance, a little lighter. A local-first C++ / Qt Quick app for Omarchy with a responsive phone layout, illustrated finance icons, and a penguin companion. No account, network service, telemetry, or cloud is required.
+Personal finance, a little lighter. A local-first C++17 / Qt 6 Quick app with a bright bento interface, original sticker-style SVG illustrations, and an offline Figtree font. The same QML interface reflows for desktop, narrow tiled windows, and phone viewports.
 
 ![Ledger phone layout](docs/mobile.png)
 
-## Use it
+## Open Ledger
 
-Open **Ledger** from the Omarchy launcher (`Super + Space`). Your Personal workspace starts empty. Add an account with its opening balance, create categories, then record transactions. Explore made-up data through **Workspaces & backups → Explore a demo**; this creates a separate workspace.
+Find **Ledger** with `Super + Space`. A new, empty workspace opens Welcome: choose **Start offline**, add an account with its opening balance, and begin recording transactions. Existing workspaces open with their actual financial data. The production UI never inserts demo records.
 
-- Dashboard: account balances, monthly income, expenses, net savings, cash flow, upcoming bills, recent transactions, budgets, and savings goals.
-- Monthly planning: income and expense forecasts compared with actual posted transactions.
-- Transactions: dated income, expenses, same-currency transfers, notes, tags, search, CSV import/export, and editing.
-- Accounts: multiple accounts and currencies. Currency totals stay separate. Choose the reporting currency at the top; account records can use any three-letter uppercase currency code.
-- Categories: customizable icons and colors, parent categories, subcategories, and notes.
-- Budgets: monthly category limits. The dashboard compares spending against each limit.
-- Goals and debts: manually maintained savings progress and repayment balances. Debt balances reduce net worth.
-- Bills: one-time, monthly, and yearly reminders. **Record payment** creates an expense today and advances the recurring due date; it never sends money. One-time bills disappear after recording payment. Undo reverses both changes together.
-- Reports: six-month income and expense charts, current-month spending by category, and net worth.
-- Workspaces: independent offline files, atomic saves, workspace locking, recovery backups, and session undo/redo.
-- Desktop integration: live Omarchy palette, text size, language, and right-to-left layout. Rounded cards follow the requested visual reference; controls follow desktop rounding. English, Danish, and Arabic interface catalogs are included; untranslated error messages fall back to English.
+- **Home:** hide/show balances, native-currency account cards, income, expenses, monthly savings, net worth, six-month cash flow, upcoming payments, and budget/goal summaries. Reports and Backup are reachable from Home on mobile.
+- **Monthly plan:** planned versus actual amounts, existing next-month forecasts, upcoming bill status, and locally recorded bill payments.
+- **Transactions & Accounts:** search names/tags, record income or expenses, transfer between same-currency accounts, and use the existing CSV import/export.
+- **Budgets & savings:** category limits with labelled over-budget amounts, savings goals, subscriptions, bills, loans, and debt progress. Recording a bill payment retains its existing behavior: create a local expense and advance the due date.
+- **Reports:** net worth, monthly savings, savings rate, six-month cash flow, and the full spending-by-category breakdown.
+- **Categories & Backup:** icons, colors, subcategories, tags, separate workspaces, JSON backup/restore, and CSV operations.
 
-Changes save immediately. Undo history is kept for the current session and resets when switching workspaces. Cancelling an entry discards the unfinished form; closing the app while the form is open asks first.
+Google sign-in, encrypted Drive sync, report-file export, and recurring-plan copying were not implemented in the existing backend. The interface identifies these as unavailable; Drive sync remains off. The working export action is explicitly labelled **Export transactions (CSV)**. No remote account or network service is needed.
 
-## Accounting rules
+## Design and compatibility
 
-Amounts are stored as integer hundredths and entered with at most two decimal places, including currencies commonly displayed without decimals. This version does not implement currency conversion, exchange rates, bank connections, securities, interest amortization, or tax reporting. Transfers require the same currency on both accounts. Future transactions appear in the ledger but are excluded from posted totals until their date arrives.
+The UI uses the requested white background, neutral `#F2F3F7` cards, dark `#16161A` outlines/text, orange/yellow/sky/mint/pink/violet accents, 24px cards, 16px fields, and pill buttons. Desktop has a dark sidebar with yellow selection. Mobile has Home, Plan, Add, Activity, and Budgets in the bottom bar. Swipe section tabs horizontally on phones to reach additional budget views. Interactive targets are at least 44px; controls expose accessible labels and visible keyboard focus.
 
-Savings means income minus expenses; savings goals are manual progress trackers, not additional financial accounts. Account balances already include transfers. Debts are manual liabilities, so avoid also entering the same liability as a negative account if you want net worth to subtract it only once. Category reports and budgets currently count direct category assignments; parent categories organize the list but do not combine child spending. Multiple budget entries for the same category each compare against that category's spending.
+Figtree is bundled unchanged as a variable TTF in the compiled resources, with weights 500–800 used by the interface. All app graphics are SVG source or framework drawing; no raster artwork or runtime image downloads are used. Documentation PNGs are screenshots made from isolated test fixtures.
 
-## Files and backups
+This is a presentation change. The C++ finance backend, schema, JSON storage, atomic saves, locking, undo/redo, local backup/recovery behavior, and CSV implementation are unchanged. No data migration is required. Omarchy language changes and right-to-left layout remain supported. The new palette and geometry intentionally use Ledger's design tokens rather than the desktop palette. English, Danish, and Arabic catalogs are included; existing untranslated backend errors fall back to English.
 
-On Linux, data normally lives in `~/.local/share/ledger/`. **Workspaces & backups** shows the actual folder. Each workspace is a versioned JSON file. Preferences use `settings.ini`. `LEDGER_DATA_DIR` overrides the folder for tests and isolated demos.
+See [the UI implementation notes](docs/ui-redesign.md) for the screen/component inventory and validation details.
 
-Backups and CSV exports create new files and refuse to overwrite existing paths. Restore replaces the current workspace only after validation and saves the replaced workspace as `recovery-<id>.ledger` in the data folder. Backups are plain, unencrypted files. Keep copies in a private location. Files larger than 10 MB and collections over 20,000 records are rejected with an error; this is intended for personal-scale datasets.
+## Accounting and files
+
+Amounts remain stored in integer hundredths and entered with up to two decimal places, including currencies that are often displayed without decimals. Every displayed account balance uses that account's currency. Reporting totals use the selected currency; currencies are never added together. Transfers require matching currencies. Future transactions remain in the transaction list but are excluded from posted totals until their date.
+
+Savings = income − expenses. Net worth = current account balances − remaining debt. Goals and debt repayments are manually maintained progress trackers. Avoid representing the same liability as both a negative account and a debt if you want it subtracted once. Category budgets and reports use direct category assignments; parent categories organize records without aggregating child spending.
+
+Linux data normally lives in `~/.local/share/ledger/`; Backup shows the actual folder. `LEDGER_DATA_DIR` selects an isolated folder for tests. Workspace files retain JSON schema version 1. Preferences remain in `settings.ini`.
+
+Backups and CSV exports refuse to overwrite existing files. Restore validates the backup, saves a `recovery-<id>.ledger` copy in the data folder, and then replaces the current workspace. Local backups are plain, unencrypted files. The existing limits are 10 MB per workspace/import and 20,000 records per collection.
 
 CSV uses UTF-8, quoted fields, decimal amounts, ISO dates, and this exact header:
 
@@ -42,7 +45,7 @@ CSV uses UTF-8, quoted fields, decimal amounts, ISO dates, and this exact header
 id,name,type,amount,account,destination,category,date,tags
 ```
 
-Account and category columns contain IDs from the destination workspace. Use a JSON backup to move a complete workspace. CSV is for transactions between already configured workspaces, with existing IDs. Imports are all-or-nothing, validate every row, and reject duplicate transaction IDs.
+Account and category columns contain IDs that must already exist in the destination workspace. Use a complete JSON backup to move all workspace data. CSV imports are validated as a whole and reject duplicate transaction IDs.
 
 ## Keyboard
 
@@ -58,9 +61,11 @@ Account and category columns contain IDs from the destination workspace. Use a J
 | Ctrl+Q / Ctrl+W | Quit / close |
 | Q | Quit outside text fields |
 
-## Build and install
+Edits save through the existing backend. Undo history is session-local and resets when switching workspaces. Closing with an open entry form asks before discarding it.
 
-The app uses C++17, CMake, and Qt 6 Core, Gui, Network, Qml, Quick, QuickControls2, Svg, and Test. On Omarchy these are supplied by the desktop's development packages. `bin/build` builds in `build/`; `bin/test` builds and runs the registered offscreen tests, including real-window interactions and headless CLI tests. Theme tests need permission to create temporary local sockets.
+## Build, test, and install
+
+Requirements: CMake, a C++17 compiler, and Qt 6 Core, Gui, Network, Qml, Quick, QuickControls2, Svg, and Test.
 
 ```sh
 bin/build
@@ -68,27 +73,32 @@ bin/test
 cmake --install build --prefix ~/.local
 ```
 
-The local install places the binary, icon, desktop entry, and license in `~/.local`, with no system package changes. See [platform build notes](docs/platforms.md) for Windows and Android. The included upstream-style CI workflow expects a future `omarchy-pkgs` recipe; until that recipe is published, use `bin/test` locally. No package or release has been published.
+`bin/test` runs the finance regression tests, theme/translator/catalog tests, the real offscreen window, headless CLI, offline Welcome, font loading, balance privacy, mobile keypad entry, safe search shortcuts, over-budget text, and the disabled sync state. Temporary Unix sockets must be allowed for the theme fixtures.
 
-## Command line for agents
+For QML checks, include the local singleton module:
 
-The CLI runs without a display, returns JSON for data commands, and exits 0 on success or 1 on failure (errors also go to stderr). Close the GUI workspace before using it through another process.
+```sh
+/usr/lib/qt6/bin/qmllint -i src/qmldir --unqualified disable src/*.qml
+```
+
+The local install adds the binary, launcher entry, icon, app license, and Figtree license under `~/.local`. Native Windows and Android packaging status is described in [platform build notes](docs/platforms.md). Phone viewport checks on Linux do not constitute an Android device test. The upstream-style CI workflow still expects a future `omarchy-pkgs` recipe; the local test suite is the verification available here. No release or package has been published.
+
+## Existing command line
+
+The CLI is unchanged, works without a display, emits JSON for data commands, and exits 0/1. Close a workspace in the GUI before opening it in another process.
 
 ```sh
 ledger --help
 ledger summary --json
 ledger list accounts --json
-ledger workspace Family --json
-ledger add accounts '{"name":"Wallet","currency":"USD","amount":12500}' --json
-ledger backup /tmp/ledger-backup.ledger --json
-ledger export /tmp/ledger-transactions.csv --json
-ledger demo Example --json
-ledger summary --workspace Family --json
+ledger list transactions --workspace Personal --json
+ledger backup /tmp/my-ledger-backup.ledger --json
+ledger export /tmp/my-ledger-transactions.csv --json
 ledger skill install
 ```
 
-`add TABLE JSON` creates a record, or updates the record identified by its `id`; record amounts are integer hundredths. Tables are `accounts`, `categories`, `transactions`, `plans`, `budgets`, `goals`, `bills`, and `debts`. `remove TABLE ID`, `restore PATH`, and `import PATH` use the same validation and storage as the GUI. `ledger skill install` installs the bundled agent guide into `~/.agents/skills/ledger/SKILL.md` and refuses to overwrite an existing guide.
+Existing `add`, `remove`, `restore`, `import`, workspace, and explicit CLI demo commands retain their prior behavior. CLI record amounts use integer hundredths. The bundled agent guide installs to `~/.agents/skills/ledger/SKILL.md` without overwriting an existing guide.
 
-## Design and license
+## Credits and license
 
-The provided travel dashboard inspired the card composition, friendly palette, line icons, and penguin motif. The finance icons, app icon, and penguin illustration are original SVG artwork bundled with Ledger; the reference image is not shipped. The app starts from the Omarchy app scaffold and keeps its theme, translator, and offscreen test harness. MIT licensed; see LICENSE for the scaffold attribution.
+Ledger's illustrations, mascot poses, and icons are original SVG source. The app retains its Omarchy scaffold attribution in LICENSE. App code and artwork are MIT licensed. Figtree is by the Figtree Project Authors and is redistributed unchanged under the SIL Open Font License: [official source](https://github.com/google/fonts/tree/main/ofl/figtree), [bundled license](src/fonts/OFL.txt).

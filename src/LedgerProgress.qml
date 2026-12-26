@@ -1,0 +1,17 @@
+import QtQuick
+
+Rectangle {
+    property real value: 0
+    property color tint: LedgerStyle.green
+    implicitHeight: 10
+    radius: height / 2
+    color: "#E2E4EC"
+    Rectangle {
+        width: parent.width * Math.max(0, Math.min(1, parent.value))
+        height: parent.height
+        radius: height / 2
+        color: parent.tint
+    }
+    Accessible.role: Accessible.ProgressBar
+    Accessible.description: Math.round(value * 100) + "%"
+}

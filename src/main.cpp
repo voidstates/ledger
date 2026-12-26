@@ -103,12 +103,33 @@ int main(int argc, char *argv[]) {
     // press the keys in OMARCHY_LOOK_KEYS through the window's Shortcuts,
     // save it once it has settled, and quit.
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
-        if(qEnvironmentVariableIsSet("LEDGER_LOOK_PAGE"))
+        if(qEnvironmentVariableIsSet("LEDGER_LOOK_PAGE")) {
+            engine.rootObjects().constFirst()->setProperty("welcoming",false);
             engine.rootObjects().constFirst()->setProperty("page",qEnvironmentVariableIntValue("LEDGER_LOOK_PAGE"));
+        }
         const QString popupName=qEnvironmentVariable("LEDGER_LOOK_DIALOG");
         if(!popupName.isEmpty()) {
-            if(auto *popup=engine.rootObjects().constFirst()->findChild<QObject *>(popupName))
-                QTimer::singleShot(500,popup,[popup]{QMetaObject::invokeMethod(popup,"open");});
+            QTimer::singleShot(1400,&app,[&engine,popupName] {
+                auto *root=engine.rootObjects().constFirst();
+                QObject *popup=root->findChild<QObject *>(popupName);
+                if(!popup && popupName.startsWith("popup-")) {
+                    if(auto *control=root->findChild<QObject *>(popupName.mid(6)))
+                        popup=control->property("popup").value<QObject *>();
+                }
+                if(popup)
+                    QMetaObject::invokeMethod(popup,"open");
+                else
+                    qWarning("Preview popup was not found: %s",qPrintable(popupName));
+            });
+        }
+        if(qEnvironmentVariableIsSet("LEDGER_LOOK_SCROLL")) {
+            const double fraction=qBound(0.0,qEnvironmentVariable("LEDGER_LOOK_SCROLL").toDouble(),1.0);
+            QTimer::singleShot(700,&app,[&engine,fraction] {
+                if(auto *flick=engine.rootObjects().constFirst()->findChild<QObject *>("pageFlick")) {
+                    const double maximum=qMax(0.0,flick->property("contentHeight").toDouble()-flick->property("height").toDouble());
+                    flick->setProperty("contentY",fraction*maximum);
+                }
+            });
         }
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)

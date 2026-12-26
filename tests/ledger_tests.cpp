@@ -1,6 +1,7 @@
 #include <QDir>
 #include <QDate>
 #include <QFile>
+#include <QFont>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -492,6 +493,174 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void unreadableWorkspaceShowsUnavailableInsteadOfZeroBalances() {
+        QTemporaryDir dir;
+        const auto data=dir.path()+"/data";
+        QVERIFY(QDir().mkpath(data));
+        const auto original=data+"/Personal.json";
+        QVERIFY(write(original,"{broken"));
+        Backend backend(nullptr,data);
+        QVERIFY(backend.workspace().isEmpty());
+        Translator translator(dir.path()+"/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors) {
+            for(const auto &error:errors) warnings<<error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator",&translator);
+        engine.rootContext()->setContextProperty("theme",&theme);
+        engine.rootContext()->setContextProperty("backend",&backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->setProperty("welcoming",false);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY(!window->property("workspaceAvailable").toBool());
+        auto *state=item(window->contentItem(),"workspaceError");
+        QVERIFY(state);
+        QVERIFY(state->isVisible());
+        QVERIFY(!item(window->contentItem(),"balance"));
+        QVERIFY(backend.createWorkspace("Clean"));
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QVERIFY(item(window->contentItem(),"balance"));
+        QFile preserved(original);
+        QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(),QByteArray("{broken"));
+        QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void redesignSupportsOfflineWelcomeAndMobileEntry() {
+        QTemporaryDir dir;
+        Translator translator(dir.path()+"/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(nullptr,dir.path()+"/data");
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors) {
+            for(const auto &error:errors) warnings<<error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator",&translator);
+        engine.rootContext()->setContextProperty("theme",&theme);
+        engine.rootContext()->setContextProperty("backend",&backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(390,844);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(window->property("welcoming").toBool());
+        auto click=[&](const QString &name) {
+            auto *target=item(window->contentItem(),name);
+            if(!target || !target->isVisible()) return false;
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,target->mapToScene(QPointF(target->width()/2,target->height()/2)).toPoint());
+            return true;
+        };
+        QVERIFY(click("startOffline"));
+        QTRY_VERIFY(!window->property("welcoming").toBool());
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QCOMPARE(backend.data()["accounts"].toList().size(),0);
+        auto *balance=item(window->contentItem(),"balance");
+        QVERIFY(balance);
+        QCOMPARE(balance->property("font").value<QFont>().family(),QString("Figtree"));
+        QVERIFY(backend.saveRecord("accounts",{{"id","cash"},{"name","Cash"},{"currency","USD"},{"amount",10000}}));
+        const auto beforePrivacy=backend.data();
+        QVERIFY(click("toggleBalance"));
+        QVERIFY(balance->property("text").toString().contains(QChar(0x2022)));
+        QCOMPARE(backend.data(),beforePrivacy);
+        QVERIFY(click("toggleBalance"));
+
+        auto *currency=item(window->contentItem(),"reportingCurrency");
+        QVERIFY(currency);
+        QVERIFY(click("reportingCurrency"));
+        auto *currencyPopup=currency->property("popup").value<QObject *>();
+        QVERIFY(currencyPopup);
+        QTRY_VERIFY(currencyPopup->property("opened").toBool());
+        QTRY_VERIFY(item(window->contentItem(),"reportingCurrencyOptionText1"));
+        auto *option=item(window->contentItem(),"reportingCurrencyOptionText1");
+        QCOMPARE(option->property("text").toString(),QString("EUR"));
+        QVERIFY(option->property("color").value<QColor>().lightnessF()<0.3);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!currencyPopup->property("visible").toBool());
+
+        QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+        auto *editor=window->findChild<QObject *>("editor");
+        QVERIFY(editor);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        auto *name=item(window->contentItem(),"nameField");
+        QVERIFY(name);
+        name->forceActiveFocus();
+        for(char c:QByteArray("Mobile coffee")) QTest::keyClick(window,c);
+        for(const QString &key:QStringList{"1","2",".","3","4"}) {
+            auto *button=item(window->contentItem(),"keypad"+key);
+            QVERIFY(button);
+            QVERIFY(button->height()>=44);
+            QVERIFY(click("keypad"+key));
+        }
+        QCOMPARE(item(window->contentItem(),"amountField")->property("text").toString(),QString("12.34"));
+        QVERIFY(click("saveEntry"));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QCOMPARE(backend.data()["transactions"].toList().size(),1);
+        QCOMPARE(backend.data()["transactions"].toList()[0].toMap()["amount"].toLongLong(),1234);
+
+        QVERIFY(click("mobileNav1"));
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        auto *search=item(window->contentItem(),"activitySearch");
+        QVERIFY(search);
+        search->forceActiveFocus();
+        QTest::keyClick(window,'q');
+        QCOMPARE(search->property("text").toString(),QString("q"));
+        QVERIFY(window->isVisible());
+
+        window->setProperty("page",4);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        name=item(window->contentItem(),"nameField");
+        QVERIFY(name);
+        name->forceActiveFocus();
+        for(char c:QByteArray("Coffee category")) QTest::keyClick(window,c);
+        QVERIFY(click("iconPicker"));
+        auto *icons=item(window->contentItem(),"iconPicker");
+        QVERIFY(icons);
+        auto *iconPopup=icons->property("popup").value<QObject *>();
+        QVERIFY(iconPopup);
+        QTRY_VERIFY(iconPopup->property("opened").toBool());
+        for(int n=0;n<9;++n) QTest::keyClick(window,Qt::Key_Down);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_VERIFY(!iconPopup->property("visible").toBool());
+        QCOMPARE(icons->property("currentText").toString(),QString("coffee"));
+        QVERIFY(click("color#FF6B2C"));
+        QVERIFY(click("saveEntry"));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QCOMPARE(backend.data()["categories"].toList().size(),1);
+        QCOMPARE(backend.data()["categories"].toList()[0].toMap()["icon"].toString(),QString("coffee"));
+        QCOMPARE(backend.data()["categories"].toList()[0].toMap()["color"].toString(),QString("#FF6B2C"));
+
+        QVERIFY(backend.saveRecord("categories",{{"id","food"},{"name","Food"},{"icon","basket"},{"color","#FF6B2C"}}));
+        QVERIFY(backend.saveRecord("budgets",{{"id","limit"},{"name","Food limit"},{"category","food"},{"month",backend.month()},{"currency","USD"},{"amount",1000}}));
+        QVERIFY(backend.saveRecord("transactions",{{"name","Groceries"},{"account","cash"},{"category","food"},{"type","expense"},{"amount",1500},{"date",QDate::currentDate().toString(Qt::ISODate)}}));
+        window->setProperty("page",5);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        auto *budgetStatus=item(window->contentItem(),"budgetStatuslimit");
+        QVERIFY(budgetStatus);
+        QVERIFY(budgetStatus->property("text").toString().contains("Over budget"));
+        window->setProperty("page",10);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        auto *sync=item(window->contentItem(),"driveSync");
+        QVERIFY(sync);
+        QVERIFY(!sync->property("enabled").toBool());
+        QVERIFY(!sync->property("checked").toBool());
+        QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
@@ -518,7 +687,7 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
-        QVERIFY(item(window->contentItem(),"balance"));
+        QTRY_VERIFY(item(window->contentItem(),"balance"));
         QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
         auto *editor=window->findChild<QObject *>("editor");
         QTRY_VERIFY(editor->property("opened").toBool());
@@ -538,11 +707,11 @@ private slots:
         QCOMPARE(backend.summary()["expense"].toLongLong(),1234);
         for(int i=0;i<11;++i) {
             window->setProperty("page",i);
-            QTest::qWait(20);
+            QTRY_VERIFY(window->property("viewReady").toBool());
         }
         window->resize(390,844);
         QTest::qWait(50);
-        for(int i=0;i<11;++i) {window->setProperty("page",i); QTest::qWait(20);}
+        for(int i=0;i<11;++i) {window->setProperty("page",i); QTRY_VERIFY(window->property("viewReady").toBool());}
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());
