@@ -25,7 +25,8 @@ def snapshot(name):
 
 def control(tree, label):
     for node in tree.iter("node"):
-        if label in (node.get("text"), node.get("content-desc")):
+        description = node.get("content-desc", "")
+        if label == node.get("text") or description == label or description.startswith(label + ", "):
             match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
             if match and node.get("enabled") == "true":
                 left, top, right, bottom = map(int, match.groups())
@@ -38,6 +39,24 @@ def tap(tree, label):
     x, y = control(tree, label)
     adb("shell", "input", "tap", str(x), str(y))
     time.sleep(0.6)
+
+
+def reveal(tree, label, name):
+    screen = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size").decode())
+    assert screen, "Cannot read emulator screen size"
+    width, height = map(int, screen.groups())
+    for attempt in range(6):
+        try:
+            control(tree, label)
+            return tree
+        except AssertionError:
+            if attempt == 5:
+                raise
+            adb("shell", "input", "swipe", str(width // 2), str(height * 7 // 10),
+                str(width // 2), str(height * 4 // 10), "350")
+            time.sleep(0.4)
+            tree = snapshot(name)
+    raise AssertionError("Cannot reveal " + label)
 
 
 try:
@@ -56,28 +75,16 @@ try:
     tap(tree, "Start offline")
     tree = snapshot("home")
     control(tree, "Overview")
-    screen = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size").decode())
-    assert screen, "Cannot read emulator screen size"
-    width, height = map(int, screen.groups())
-    for attempt in range(5):
-        try:
-            control(tree, "Total balance")
-            break
-        except AssertionError:
-            adb("shell", "input", "swipe", str(width // 2), str(height * 7 // 10),
-                str(width // 2), str(height * 4 // 10), "350")
-            time.sleep(0.4)
-            tree = snapshot("home-balances")
-    control(tree, "Total balance")
+    tree = reveal(tree, "Total balance", "home-balances")
     for label in ("Plan", "Activity", "Budgets", "Home"):
         tap(tree, label)
         tree = snapshot(label.lower())
     tap(tree, "Activity")
     tree = snapshot("activity-search")
-    control(tree, "Search transactions and accounts")
+    tree = reveal(tree, "Search transactions and accounts", "activity-search-visible")
     tap(tree, "Add")
     tree = snapshot("add-transaction")
-    control(tree, "Payee / description")
+    tree = reveal(tree, "Payee / description", "add-transaction-fields")
     control(tree, "Save")
     tap(tree, "Cancel")
     snapshot("cancelled-transaction")
