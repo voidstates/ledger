@@ -27,7 +27,7 @@ All illustrations are source SVG. The seven mascot poses are coin, calendar, mag
 
 ## Scope boundaries
 
-No OAuth, Drive transport, encryption, report-file export, or recurring-plan copy service existed. Their requested UI is labelled unavailable, with sync off. The redesign neither simulates these services nor adds finance/storage behavior. CSV export remains a working transaction export, clearly labelled as such.
+At the initial redesign, no OAuth, Drive transport, report-file export, or recurring-plan copy service existed. Those remain unavailable. Version 0.2.0 replaces the disabled Drive placeholder with opt-in [local QR device sync](local-sync.md), including TLS, conflict review, and recovery copies. CSV export remains a working transaction export, clearly labelled as such.
 
 The existing explicit CLI demo helper is preserved because business logic is unchanged; demo creation is removed from the production UI. Preview screenshots use isolated fixture folders. Normal launch reads the actual selected workspace.
 

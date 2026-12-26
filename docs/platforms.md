@@ -8,28 +8,28 @@
 
 ## Windows
 
-Use a Qt 6 desktop kit with the MSVC compiler, CMake, and the modules listed in README. In that kit's command prompt:
+Use a Qt 6 desktop kit with the MSVC compiler, CMake, OpenSSL 3 development libraries, and the modules listed in README. In that kit's command prompt:
 
 ```powershell
 cmake -S . -B build-windows -DBUILD_TESTING=OFF
 cmake --build build-windows --config Release
 ```
 
-The GUI executable is `build-windows/Release/ledger.exe` with a multi-config generator, or `build-windows/ledger.exe` otherwise. Package its runtime with the matching kit's `windeployqt`, including QML imports from `src`. A native Windows smoke test and installer remain necessary before describing Windows as supported. Linux-specific shell/socket fixture tests have not been ported to Windows.
+The GUI executable is `build-windows/Release/ledger.exe` with a multi-config generator, or `build-windows/ledger.exe` otherwise. Package its runtime with the matching kit's `windeployqt`, including QML imports from `src`, the Qt OpenSSL backend, and the matching OpenSSL 3 runtime DLLs. A native Windows smoke test and installer remain necessary before describing Windows as supported. Linux-specific shell/socket fixture tests have not been ported to Windows.
 
 ## Android
 
-The `Android Bento APK` GitHub Actions workflow builds a signed ARM64 APK using Qt 6.10.3, JDK 17, Android SDK 36, and NDK 27.2.12479018. It also builds an x86_64 debug APK and runs a real Android 15 emulator smoke test with Wi-Fi and mobile data disabled. Package verification checks the signature, 16 KB ZIP alignment, app identity, native ABI, and absence of platform/network/storage permissions (AndroidX adds one app-private signature permission).
+The `Android Bento APK` GitHub Actions workflow builds a signed ARM64 APK using Qt 6.10.3, JDK 17, Android SDK 36, and NDK 27.2.12479018. It also builds an x86_64 debug APK. Its Android 15 emulator checks begin with Wi-Fi and mobile data disabled, exercise the local QR camera, then enable the emulator network to pair with an isolated desktop test peer and check changes in both directions. Package verification checks the signature, 16 KB ZIP alignment, app identity, native ABI, and a strict permission allowlist: INTERNET for opt-in local sync, CAMERA for QR scanning, and AndroidX's app-private signature permission. No shared-storage permission is requested.
 
 The preview uses package ID `com.voidstates.ledger.bento` and launcher name **Ledger Bento Preview**. It installs alongside earlier Ledger builds and uses separate app-private storage. It does not migrate or overwrite their data. Android 9 (API 28) or later and ARM64 hardware are required. Native ARM64 hardware testing remains necessary.
 
 Signing uses the dedicated `LEDGER_BENTO_KEYSTORE` and `LEDGER_BENTO_KEYSTORE_PASSWORD` repository secrets. The private key is never committed or uploaded as a build artifact. Retain the matching local key under `~/.local/share/ledger-build-tools/signing/` for subsequent preview updates.
 
-To rebuild, push `android/bento-preview`, or run the workflow manually. Download the signed APK artifact after both jobs pass. The corresponding GitHub prerelease provides the APK directly without needing to extract an Actions artifact ZIP.
+To rebuild, push `android/bento-preview`, or run the workflow manually. Download the signed APK artifact after both jobs pass. The corresponding GitHub prerelease provides the APK directly without needing to extract an Actions artifact ZIP. The tested 0.2.0 build is [available here](https://github.com/voidstates/ledger/releases/tag/android-bento-preview-51984638626).
 
 The UI changes below 760 pixels: cards stack, forms fit the viewport, the sidebar becomes a bottom bar with Home, Plan, Add, Activity, and Budgets. Reports and Backup are reached from Home. Android minimum window size restrictions are relaxed so the system keyboard can resize editors. The bottom tabs and transaction editor reserve the Android system-bar safe areas.
 
-File operations currently accept local paths. Android system document-picker integration and file sharing are still unfinished. Use app-private paths for local operations; do not assume the desktop import/export flow provides a native Android picker. Google sign-in and Drive sync are unavailable. The app requests no Android network or shared-storage permissions, and Android automatic cloud backup is disabled.
+File operations currently accept local paths. Android system document-picker integration and file sharing are still unfinished. Use app-private paths for local operations; do not assume the desktop import/export flow provides a native Android picker. Google sign-in and Drive sync are unavailable. Local device sync uses the network permission and requests camera access when scanning a QR code. Android automatic cloud backup is disabled. See [local pairing and sync](local-sync.md) for setup and limits.
 
 ## Sri Lankan rupees
 
