@@ -19,7 +19,7 @@ The GUI executable is `build-windows/Release/ledger.exe` with a multi-config gen
 
 ## Android
 
-The `Android Bento APK` GitHub Actions workflow builds a signed ARM64 APK using Qt 6.10.3, JDK 17, Android SDK 36, and NDK 27.2.12479018. It also builds an x86_64 debug APK and runs a real Android 15 emulator smoke test with Wi-Fi and mobile data disabled. Package verification checks the signature, 16 KB ZIP alignment, app identity, native ABI, and absence of Android permissions.
+The `Android Bento APK` GitHub Actions workflow builds a signed ARM64 APK using Qt 6.10.3, JDK 17, Android SDK 36, and NDK 27.2.12479018. It also builds an x86_64 debug APK and runs a real Android 15 emulator smoke test with Wi-Fi and mobile data disabled. Package verification checks the signature, 16 KB ZIP alignment, app identity, native ABI, and absence of platform/network/storage permissions (AndroidX adds one app-private signature permission).
 
 The preview uses package ID `com.voidstates.ledger.bento` and launcher name **Ledger Bento Preview**. It installs alongside earlier Ledger builds and uses separate app-private storage. It does not migrate or overwrite their data. Android 9 (API 28) or later and ARM64 hardware are required. Native ARM64 hardware testing remains necessary.
 

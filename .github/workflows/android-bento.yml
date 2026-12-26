@@ -106,7 +106,9 @@ jobs:
           grep -F "application-label:'Ledger Bento Preview'" build-android/apk-info.txt
           grep -F "native-code: '$ABI'" build-android/apk-info.txt
           "$tools/aapt" dump permissions "$apk" > build-android/apk-permissions.txt
-          if grep -q 'uses-permission' build-android/apk-permissions.txt; then
+          # AndroidX adds a signature-only permission for its internal receivers.
+          unexpected=$(grep 'uses-permission:' build-android/apk-permissions.txt | grep -Fv "name='com.voidstates.ledger.bento.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'" || true)
+          if [[ -n "$unexpected" ]]; then
             cat build-android/apk-permissions.txt
             exit 1
           fi
