@@ -29,10 +29,23 @@ else()
   target_compile_options(ledger_core PUBLIC -Wall -Wextra)
 endif()
 
-qt_add_executable(ledger src/main.cpp src/resources.qrc)
+qt_add_executable(ledger MANUAL_FINALIZATION src/main.cpp src/resources.qrc)
 set_target_properties(ledger PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE)
 
 target_link_libraries(ledger PRIVATE ledger_core)
+if(ANDROID)
+  set_target_properties(ledger_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  set_target_properties(ledger PROPERTIES
+    QT_ANDROID_PACKAGE_NAME com.voidstates.ledger.bento
+    QT_ANDROID_APP_NAME "Ledger Bento Preview"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+    QT_ANDROID_MIN_SDK_VERSION 28
+    QT_ANDROID_TARGET_SDK_VERSION 35
+    QT_ANDROID_VERSION_NAME "0.1.0-bento.1"
+    QT_ANDROID_VERSION_CODE 1
+    QT_QML_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/src")
+endif()
+qt_finalize_target(ledger)
 
 # The tests load the real Main.qml, so they carry the resources too.
 if(BUILD_TESTING AND NOT ANDROID)
@@ -44,6 +57,7 @@ endif()
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.
+if(NOT ANDROID)
 include(GNUInstallDirs)
 install(TARGETS ledger RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/ledger.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
@@ -52,3 +66,5 @@ install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ledger)
 
 # Figtree is bundled unchanged and carries its own Open Font License.
 install(FILES src/fonts/OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ledger RENAME Figtree-OFL.txt)
+
+endif()

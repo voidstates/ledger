@@ -195,6 +195,26 @@ private slots:
         QCOMPARE(b.summary()["balance"].toLongLong(),9999);
     }
 
+    void sriLankanRupeesPersistAndReportSeparately() {
+        QTemporaryDir dir;
+        const QString date=QDate::currentDate().toString(Qt::ISODate);
+        {
+            Backend b(nullptr,dir.path());
+            QVERIFY(b.saveRecord("accounts",{{"id","lkr"},{"name","Rupee wallet"},{"currency","LKR"},{"amount",1000000}}));
+            QVERIFY(b.saveRecord("accounts",{{"id","usd"},{"name","Dollar wallet"},{"currency","USD"},{"amount",5000}}));
+            b.setCurrency("LKR");
+            QVERIFY(b.saveRecord("transactions",{{"name","Lunch"},{"type","expense"},{"account","lkr"},{"amount",125050},{"date",date}}));
+            QCOMPARE(b.summary()["balance"].toLongLong(),874950);
+            QCOMPARE(b.summary()["expense"].toLongLong(),125050);
+            b.setCurrency("USD");
+            QCOMPARE(b.summary()["balance"].toLongLong(),5000);
+            b.setCurrency("LKR");
+        }
+        Backend restored(nullptr,dir.path());
+        QCOMPARE(restored.currency(),QString("LKR"));
+        QCOMPARE(restored.summary()["balance"].toLongLong(),874950);
+    }
+
     void undoRedoAndReload() {
         QTemporaryDir dir;
         {

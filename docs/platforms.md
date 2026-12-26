@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Omarchy / Arch Linux | Native Qt desktop app, live Omarchy integration, launcher installation | Built and tested here |
 | Windows | Shared C++ backend and responsive Qt desktop UI; CMake executable target | Build tools are not available here; no EXE or installer has been produced |
-| Android | Shared QML phone layout, touch controls, and Qt Android-aware executable target | Phone viewport tested on Linux; no SDK/NDK/JDK or Android Qt kit is available here; no APK has been produced |
+| Android | Shared QML phone layout, touch controls, and Qt Android-aware executable target | Signed ARM64 preview built by `.github/workflows/android-bento.yml`; Android 15 x86_64 emulator smoke test accompanies each build |
 
 ## Windows
 
@@ -19,8 +19,18 @@ The GUI executable is `build-windows/Release/ledger.exe` with a multi-config gen
 
 ## Android
 
-Use Qt Creator with a Qt 6 Android kit and its supported Android SDK, NDK, and JDK. Open CMakeLists.txt, select an Android kit, and configure with `BUILD_TESTING=OFF`. The `qt_add_executable` target allows the Qt Android toolchain to create the application library and deployment targets. Build and deploy with the kit's generated APK target.
+The `Android Bento APK` GitHub Actions workflow builds a signed ARM64 APK using Qt 6.10.3, JDK 17, Android SDK 36, and NDK 27.2.12479018. It also builds an x86_64 debug APK and runs a real Android 15 emulator smoke test with Wi-Fi and mobile data disabled. Package verification checks the signature, 16 KB ZIP alignment, app identity, native ABI, and absence of Android permissions.
 
-The UI changes below 760 pixels: cards stack, forms fit the viewport, the sidebar becomes a bottom bar with Home, Plan, Add, Activity, and Budgets. Reports and Backup are reached from Home. This layout was checked at 390 × 844 on Linux; that is a layout check, not an Android device test.
+The preview uses package ID `com.voidstates.ledger.bento` and launcher name **Ledger Bento Preview**. It installs alongside earlier Ledger builds and uses separate app-private storage. It does not migrate or overwrite their data. Android 9 (API 28) or later and ARM64 hardware are required. Native ARM64 hardware testing remains necessary.
 
-Native Android document-provider integration, usable import/export through the system file picker, deployment metadata, signing, lifecycle/device tests, and release packaging remain necessary. Current file operations accept local paths, which works for Linux and desktop files but is not a finished Android file-sharing flow. No permissions to access the network are needed by Ledger's own code.
+Signing uses the dedicated `LEDGER_BENTO_KEYSTORE` and `LEDGER_BENTO_KEYSTORE_PASSWORD` repository secrets. The private key is never committed or uploaded as a build artifact. Retain the matching local key under `~/.local/share/ledger-build-tools/signing/` for subsequent preview updates.
+
+To rebuild, push `android/bento-preview`, or run the workflow manually. Download the signed APK artifact after both jobs pass. The corresponding GitHub prerelease provides the APK directly without needing to extract an Actions artifact ZIP.
+
+The UI changes below 760 pixels: cards stack, forms fit the viewport, the sidebar becomes a bottom bar with Home, Plan, Add, Activity, and Budgets. Reports and Backup are reached from Home. Android minimum window size restrictions are relaxed so the system keyboard can resize editors.
+
+File operations currently accept local paths. Android system document-picker integration and file sharing are still unfinished. Use app-private paths for local operations; do not assume the desktop import/export flow provides a native Android picker. Google sign-in and Drive sync are unavailable. The app requests no Android network or shared-storage permissions, and Android automatic cloud backup is disabled.
+
+## Sri Lankan rupees
+
+LKR is already in the reporting-currency selector on Linux and Android. Select **LKR** above the dashboard; enter **LKR** in the currency field when creating an account, budget, bill, or plan. New records default to the selected reporting currency. Transactions use their account's currency. Balances remain separate by currency; changing reporting currency does not perform exchange-rate conversion or relabel existing accounts. Automated tests verify LKR cents, reporting isolation from USD, and persistence after restart.

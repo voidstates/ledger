@@ -7,8 +7,8 @@ ApplicationWindow {
     id: win
     width: 1320
     height: 900
-    minimumWidth: 360
-    minimumHeight: 600
+    minimumWidth: Qt.platform.os === "android" ? 0 : 360
+    minimumHeight: Qt.platform.os === "android" ? 0 : 600
     visible: true
     font.family: LedgerStyle.family
     font.pixelSize: 14
