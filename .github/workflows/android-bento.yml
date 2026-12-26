@@ -150,3 +150,44 @@ jobs:
           name: Ledger-Bento-Android-emulator-checks
           path: build-android/android-smoke/
           if-no-files-found: ignore
+
+  release:
+    name: Publish tested preview
+    needs: apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ledger-Bento-Android-arm64
+          path: apk
+      - name: Publish signed APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          (cd apk && sha256sum -c SHA256SUMS)
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          Ledger's new bento interface, bundled offline Figtree, and original SVG penguin graphics.
+
+          Download **Ledger-Bento-Android-arm64-v8a.apk** and open it on an ARM64 Android phone running Android 9 or later.
+
+          This signed preview installs as **Ledger Bento Preview** alongside older Ledger APKs. Its private storage is separate; it does not replace or migrate their data.
+
+          Validation: ARM64 package/signature/16 KB ZIP alignment checks, and Android 15 x86_64 emulator tests for offline startup, mobile navigation, transaction-dialog opening/canceling, and relaunch. Physical ARM64 device testing remains outstanding.
+
+          LKR is available in the reporting selector and account currency fields. Transactions retain their account currency; no exchange-rate conversion is performed.
+
+          Google sign-in, Google Drive sync, recurring-plan copy, and report-file export remain unavailable. Android system document-picker/file-sharing integration is not finished; local path operations are intended for app-private storage. The app requests no Android network or shared-storage permissions, and automatic Android cloud backup is disabled.
+          NOTES
+          tag="android-bento-preview-$RUN_ID"
+          gh release create "$tag" apk/Ledger-Bento-Android-arm64-v8a.apk apk/SHA256SUMS \
+            --target "$SOURCE_SHA" --prerelease --latest=false \
+            --title "Ledger Bento — Android preview" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+          echo "Download: https://github.com/$GH_REPO/releases/download/$tag/Ledger-Bento-Android-arm64-v8a.apk" >> "$GITHUB_STEP_SUMMARY"
