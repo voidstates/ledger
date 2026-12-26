@@ -48,9 +48,8 @@ if(ANDROID)
   # Extend the matching Qt kit's Gradle template, keeping its SDK/tool versions.
   set(ledger_android_package "${CMAKE_CURRENT_BINARY_DIR}/android-package")
   file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/android/" DESTINATION "${ledger_android_package}")
-  get_target_property(ledger_qmake Qt6::qmake IMPORTED_LOCATION)
-  get_filename_component(ledger_qt_bin "${ledger_qmake}" DIRECTORY)
-  configure_file("${ledger_qt_bin}/../src/android/templates/build.gradle" "${ledger_android_package}/build.gradle" COPYONLY)
+  get_filename_component(ledger_qt_prefix "${Qt6Core_DIR}/../../.." ABSOLUTE)
+  configure_file("${ledger_qt_prefix}/src/android/templates/build.gradle" "${ledger_android_package}/build.gradle" COPYONLY)
   file(APPEND "${ledger_android_package}/build.gradle" "\nrepositories { mavenCentral() }\ndependencies { implementation 'com.journeyapps:zxing-android-embedded:4.3.0' }\n")
   set_target_properties(ledger_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
   set_target_properties(ledger PROPERTIES

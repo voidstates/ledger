@@ -47,6 +47,14 @@ LedgerCard {
             elide: Text.ElideNone
             Accessible.role: Accessible.StaticText
         }
+        LedgerLabel {
+            visible: panel.syncState.host && panel.syncState.enabled
+            text: qsTr("Listening on %1:%2").arg(panel.syncState.address).arg(panel.syncState.port)
+            font.pixelSize: 12
+            Layout.fillWidth: true
+            wrapMode: Text.WrapAnywhere
+            elide: Text.ElideNone
+        }
         BusyIndicator {
             visible: panel.syncState.busy && !panel.syncState.conflicts.length
             running: visible

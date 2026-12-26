@@ -321,7 +321,7 @@ private:
                     {"status",m_status.isEmpty()?tr("Local sync is off"):m_status},{"error",m_error},
                     {"code",code},{"qr",qrSvg(code.isEmpty()?QString():code)},
                     {"approval",m_approval},{"conflicts",m_conflicts},{"lastSync",m_config["lastSync"] .toString()},
-                    {"address",m_config["address"].toString()},{"peer",m_config["peer"].toString()}});
+                    {"address",m_config["address"].toString()},{"port",m_config["port"].toInt()},{"peer",m_config["peer"].toString()}});
     }
     void fail(const QString &error) {m_error=error;publish();}
     void resetSync() {m_syncing=false;m_conflicts.clear();m_timeout->stop();m_candidate={};publish();}
@@ -480,7 +480,7 @@ private:
 LocalSync::LocalSync(Backend *backend,QObject *parent,bool loopback):QObject(parent),m_backend(backend),m_worker(new SyncWorker(backend->location(),loopback)),m_allowLoopback(loopback) {
     m_state={{"enabled",false},{"paired",false},{"connected",false},{"busy",false},{"host",false},
              {"status",tr("Local sync is off")},{"error",QString()},{"code",QString()},{"qr",QString()},
-             {"approval",QString()},{"conflicts",QStringList()},{"lastSync",QString()},{"address",QString()},{"peer",QString()}};
+             {"approval",QString()},{"conflicts",QStringList()},{"lastSync",QString()},{"address",QString()},{"port",0},{"peer",QString()}};
     m_worker->moveToThread(&m_thread);
     connect(&m_thread,&QThread::started,m_worker,&SyncWorker::init);
     connect(&m_thread,&QThread::finished,m_worker,&QObject::deleteLater);
