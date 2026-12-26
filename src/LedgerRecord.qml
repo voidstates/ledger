@@ -23,7 +23,7 @@ LedgerCard {
             Layout.fillWidth: true
             spacing: 12
             LedgerIcon {
-                name: row.record.icon || (["transactions", "plans", "budgets"].includes(row.table) && row.record.category ? row.app.iconFor(row.record) : row.table === "bills" ? "subscription" : row.table === "debts" ? "loan" : row.table === "plans" ? "calendar" : row.table === "budgets" ? "jar" : "wallet")
+                name: row.record.icon || (["transactions", "plans", "budgets", "bills"].includes(row.table) && row.record.category ? row.app.iconFor(row.record) : row.table === "bills" ? "subscription" : row.table === "debts" ? "loan" : row.table === "plans" ? "calendar" : row.table === "budgets" ? "jar" : "wallet")
                 Layout.preferredWidth: 40
                 Layout.preferredHeight: 40
             }
@@ -71,7 +71,7 @@ LedgerCard {
                 tint: row.table === "transactions" ? (row.record.type === "income" ? LedgerStyle.mint : row.record.type === "expense" ? LedgerStyle.pink : LedgerStyle.blue) : row.table === "bills" && row.record.date < row.app.today ? LedgerStyle.pink : LedgerStyle.butter
             }
             LedgerLabel {
-                visible: row.table === "transactions"
+                visible: row.table === "transactions" || row.table === "bills"
                 text: row.app.labelFor("categories", row.record.category)
                 font.pixelSize: 11
                 color: LedgerStyle.muted

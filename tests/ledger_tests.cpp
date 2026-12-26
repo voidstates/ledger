@@ -352,13 +352,17 @@ private slots:
         Backend b(nullptr,dir.path());
         QVERIFY(b.createWorkspace("Bills",true));
         auto bill=b.data()["bills"].toList()[0].toMap();
+        bill["category"]="home";
+        QVERIFY(b.saveRecord("bills",bill));
         const int before=b.data()["transactions"].toList().size();
         QVERIFY(!b.payBill(bill["id"].toString(),"missing"));
         QCOMPARE(b.data()["transactions"].toList().size(),before);
         QVERIFY(b.payBill(bill["id"].toString(),"bank"));
         QCOMPARE(b.data()["transactions"].toList().size(),before+1);
+        QCOMPARE(b.data()["transactions"].toList().last().toMap()["category"].toString(),QString("home"));
         auto after=b.data()["bills"].toList()[0].toMap();
         QVERIFY(after["date"].toString()>bill["date"].toString());
+        QCOMPARE(after["category"].toString(),QString("home"));
         b.undo();
         QCOMPARE(b.data()["bills"].toList()[0].toMap(),bill);
         QCOMPARE(b.data()["transactions"].toList().size(),before);
@@ -619,6 +623,79 @@ private slots:
         QFile preserved(original);
         QVERIFY(preserved.open(QIODevice::ReadOnly));
         QCOMPARE(preserved.readAll(),QByteArray("{broken"));
+        QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void billCategoryCanBeSelectedAndReopenedInTheWindow() {
+        QTemporaryDir dir;
+        Translator translator(dir.path()+"/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(nullptr,dir.path()+"/data");
+        backend.setReducedMotion(true);
+        QVERIFY(backend.saveRecord("accounts",{{"id","cash"},{"name","Cash"},{"currency","USD"},{"amount",100000}}));
+        QVERIFY(backend.saveRecord("categories",{{"id","spotify"},{"name","Spotify"},{"kind","expense"},{"icon","spotify"}}));
+        QVERIFY(backend.saveRecord("categories",{{"id","salary"},{"name","Salary"},{"kind","income"},{"icon","salary"}}));
+        QVERIFY(backend.saveRecord("categories",{{"id","shared"},{"name","Shared"},{"icon","wallet"}}));
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors) {for(const auto &e:errors) warnings<<e.toString();});
+        engine.rootContext()->setContextProperty("translator",&translator);
+        engine.rootContext()->setContextProperty("theme",&theme);
+        engine.rootContext()->setContextProperty("backend",&backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(qEnvironmentVariableIsSet("LEDGER_TEST_MOBILE") ? 390 : 1000, qEnvironmentVariableIsSet("LEDGER_TEST_MOBILE") ? 844 : 900);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->setProperty("page",7);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+        auto *editor=window->findChild<QObject *>("editor");
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(window->property("editTable").toString(),QString("bills"));
+        auto *category=item(window->contentItem(),"categoryPicker");
+        QVERIFY(category && category->isVisible());
+        QCOMPARE(category->property("iconRole").toString(),QString("icon"));
+        QCOMPARE(category->property("count").toInt(),3); // Uncategorized, expense, and legacy shared.
+        item(window->contentItem(),"nameField")->setProperty("text","Music subscription");
+        item(window->contentItem(),"amountField")->setProperty("text","10.99");
+        auto *form=window->findChild<QObject *>("entryForm");
+        auto *flick=form->property("contentItem").value<QObject *>();
+        flick->setProperty("contentY",qMax(0.0,flick->property("contentHeight").toDouble()-flick->property("height").toDouble()));
+        auto click=[&](const QString &name) {
+            auto *target=item(window->contentItem(),name);
+            if(!target || !target->isVisible()) return false;
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,target->mapToScene(QPointF(target->width()/2,target->height()/2)).toPoint());
+            return true;
+        };
+        QTest::qWait(80);
+        QVERIFY(click("categoryPicker"));
+        auto *popup=category->property("popup").value<QObject *>();
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTRY_VERIFY(item(window->contentItem(),"categoryPickerOptionText1"));
+        QTest::qWait(100);
+        const QString evidence=qEnvironmentVariable("LEDGER_TEST_EVIDENCE");
+        if(!evidence.isEmpty()) {QDir().mkpath(evidence); window->grabWindow().save(evidence+"/bill-category.png");}
+        QVERIFY(click("categoryPickerOptionText1"));
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QCOMPARE(category->property("selectedIcon").toString(),QString("spotify"));
+        QVERIFY(click("saveEntry"));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QCOMPARE(backend.data()["bills"].toList().size(),1);
+        const auto bill=backend.data()["bills"].toList()[0].toMap();
+        QCOMPARE(bill["category"].toString(),QString("spotify"));
+        QVERIFY(QMetaObject::invokeMethod(window,"openEditor",Q_ARG(QVariant,QVariant("bills")),Q_ARG(QVariant,QVariant(bill))));
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(category->property("currentValue").toString(),QString("spotify"));
+        QVERIFY(QMetaObject::invokeMethod(editor,"close"));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QVERIFY(backend.payBill(bill["id"].toString(),"cash"));
+        QCOMPARE(backend.data()["transactions"].toList().last().toMap()["category"].toString(),QString("spotify"));
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

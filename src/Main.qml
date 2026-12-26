@@ -256,6 +256,7 @@ ApplicationWindow {
                 r.category = categoryField.currentValue || "";
             }
             if (editTable === "bills") {
+                r.category = categoryField.currentValue || "";
                 r.date = dateField.text;
                 r.frequency = frequencyField.currentText;
             }
@@ -863,7 +864,7 @@ ApplicationWindow {
                     accessibleLabel: qsTr("Destination account")
                 }
                 LedgerLabel {
-                    visible: ["transactions", "budgets", "plans"].includes(win.editTable)
+                    visible: ["transactions", "budgets", "plans", "bills"].includes(win.editTable)
                     text: qsTr("Category")
                     font.pixelSize: 12
                     font.weight: Font.Bold
@@ -872,14 +873,14 @@ ApplicationWindow {
                 LedgerCombo {
                     id: categoryField
                     objectName: "categoryPicker"
-                    visible: ["transactions", "budgets", "plans"].includes(win.editTable)
+                    visible: ["transactions", "budgets", "plans", "bills"].includes(win.editTable)
                     Layout.fillWidth: true
                     model: [
                         {
                             id: "",
                             name: qsTr("Uncategorized"), icon: "other"
                         }
-                    ].concat(backend.data.categories.filter(c => !c.kind || c.kind === "both" || c.id === win.original.category || c.kind === (win.editTable === "budgets" ? "expense" : typeField.currentText)))
+                    ].concat(backend.data.categories.filter(c => !c.kind || c.kind === "both" || c.id === win.original.category || c.kind === (["budgets", "bills"].includes(win.editTable) ? "expense" : typeField.currentText)))
                     textRole: "name"
                     valueRole: "id"
                     iconRole: "icon"

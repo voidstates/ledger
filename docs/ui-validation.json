@@ -35,5 +35,18 @@
       "short-desktop.png",
       "tiled-desktop.png"
     ]
+  },
+  "bill_categories_0_1_2": {
+    "automated_checks": 27,
+    "desktop": "1000x900",
+    "mobile": "390x844",
+    "checks": [
+      "Expense and legacy shared categories selectable with icons",
+      "Income-only categories excluded from new bills",
+      "Selected category persists when saved and reopened",
+      "Recorded payment and recurring bill retain category",
+      "Recurring payment undo restores original state"
+    ],
+    "preview": "bill-categories-mobile.png"
   }
 }

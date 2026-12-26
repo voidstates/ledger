@@ -6,6 +6,8 @@ Personal finance, a little lighter. A local-first C++17 / Qt 6 Quick app with a 
 
 ![Ledger phone layout](docs/mobile.png)
 
+Version 0.1.2 adds the category picker to Bills & subscriptions. Expense and shared categories show their stickers; selecting Record payment keeps the category on the expense transaction and future recurring bill.
+
 The 0.1.1 update adds short card, sidebar, button and chart transitions; a saved **Reduce motion** preference; code-drawn Spotify, Claude, money, gym, swimming and grocery stickers; custom income/expense categories; category icons in entry selectors; an offline date calendar; and full dates on monthly plans. Use **Record transaction** on a planned item to confirm its real amount, account and date. The transaction and completion link save atomically; duplicate completion is blocked and Undo reverses both.
 
 In **Categories**, use **Add category** and choose Income, Expenses, or Income and expenses. Select its sticker, color, parent, and tags in the same form. Existing categories remain available, including older categories without a type. No categories or financial records are added automatically.

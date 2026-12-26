@@ -224,7 +224,7 @@ bool Backend::payBill(const QString &billId,const QString &accountId) {
         for(const auto &v:doc["accounts"].toArray()) {auto account=v.toObject(); if(account["id"].toString()==accountId && account["currency"]==bill["currency"]) accountFound=true;}
         if(!accountFound) return fail(tr("Choose an account in the bill's currency."));
         auto transactions=doc["transactions"].toArray();
-        transactions.append(QJsonObject{{"id",id()},{"name",bill["name"]},{"amount",bill["amount"]},{"type","expense"},{"account",accountId},{"date",QDate::currentDate().toString(Qt::ISODate)},{"tags","bill"}});
+        transactions.append(QJsonObject{{"id",id()},{"name",bill["name"]},{"amount",bill["amount"]},{"type","expense"},{"account",accountId},{"date",QDate::currentDate().toString(Qt::ISODate)},{"category",bill["category"].toString()},{"tags","bill"}});
         doc["transactions"]=transactions;
         if(bill["frequency"]=="once") bills.removeAt(i);
         else {
