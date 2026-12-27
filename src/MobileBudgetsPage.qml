@@ -7,8 +7,8 @@ ColumnLayout {
     readonly property bool billsView: [7, 8].includes(app.page)
     readonly property bool budgetView: app.page === 5
     readonly property var goals: backend.data.goals.filter(r => r.currency === backend.currency)
-    readonly property var bills: backend.data.bills.filter(r => r.currency === backend.currency).slice().sort((a, b) => a.date.localeCompare(b.date))
-    readonly property var debts: backend.data.debts.filter(r => r.currency === backend.currency)
+    readonly property var bills: app.recentRecords(backend.data.bills.filter(r => r.currency === backend.currency))
+    readonly property var debts: app.recentRecords(backend.data.debts.filter(r => r.currency === backend.currency))
     readonly property var budgets: backend.summary.budgets
     readonly property var featured: goals[0] || null
     readonly property real limit: budgets.reduce((s, r) => s + r.amount, 0)

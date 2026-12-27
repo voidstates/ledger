@@ -6,7 +6,7 @@ ColumnLayout {
     required property var app
     readonly property var accounts: backend.summary.accounts
     readonly property var goal: backend.data.goals.find(g => g.currency === backend.currency) || null
-    readonly property var bills: backend.data.bills.filter(b => b.currency === backend.currency).slice().sort((a, b) => a.date.localeCompare(b.date))
+    readonly property var bills: app.recentRecords(backend.data.bills.filter(b => b.currency === backend.currency))
     spacing: 16
     MobileHero {
         Layout.fillWidth: true

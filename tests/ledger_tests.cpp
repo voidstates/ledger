@@ -1,6 +1,8 @@
 #include <QPointer>
 #include <QDir>
 #include <QDate>
+#include <QDateTime>
+#include <QJSEngine>
 #include <QFile>
 #include <QFont>
 #include <QRawFont>
@@ -179,6 +181,46 @@ class LedgerTests : public QObject {
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
 
+    void recordsSortByDateTimeAndKeepCompletedPlansLast() {
+        QFile source(":/RecordOrder.js");
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        QString script=QString::fromUtf8(source.readAll());
+        script.remove(".pragma library");
+        QJSEngine js;
+        QVERIFY(!js.evaluate(script).isError());
+        auto result=js.evaluate(R"JS(
+            var records = [
+                {id:"late",date:"2026-12-20",time:"18:30"},
+                {id:"early",date:"2026-12-20",time:"09:00"},
+                {id:"new-day",date:"2026-12-21",time:"01:00"},
+                {id:"done",date:"2026-12-25",_done:true}
+            ];
+            newest(records,true).map(r=>r.id).join(",")
+        )JS");
+        QCOMPARE(result.toString(),QString("new-day,late,early,done"));
+        QCOMPARE(js.evaluate("newest(records,false)[0].id").toString(),QString("done"));
+        QCOMPARE(js.evaluate(R"JS(newest([
+            {id:"old",date:"2026-12-20"}, {id:"new",date:"2026-12-20"}
+        ],false)[0].id)JS").toString(),QString("new"));
+        QCOMPARE(js.evaluate(R"JS(newest([
+            {id:"later",createdAt:"2026-12-20T15:00:00.001Z"},
+            {id:"earlier",createdAt:"2026-12-20T09:00:00.001Z"}
+        ],false)[0].id)JS").toString(),QString("later"));
+        QCOMPARE(js.evaluate(R"JS(newest([
+            {id:"previous-utc-day",date:"2026-12-20",createdAt:"2026-12-19T23:30:00.001Z"},
+            {id:"current-utc-day",date:"2026-12-20",createdAt:"2026-12-20T00:30:00.001Z"}
+        ],false)[0].id)JS").toString(),QString("current-utc-day"));
+        QTemporaryDir dir;
+        Backend backend(nullptr,dir.path());
+        QVariantMap loan{{"id","loan"},{"name","Loan"},{"currency","USD"},{"amount",10000},{"saved",0}};
+        QVERIFY(backend.saveRecord("debts",loan));
+        const auto stamp=backend.data()["debts"].toList()[0].toMap()["createdAt"].toString();
+        QVERIFY(QDateTime::fromString(stamp,Qt::ISODateWithMs).isValid());
+        loan["name"]="Renamed loan";
+        QVERIFY(backend.saveRecord("debts",loan));
+        QCOMPARE(backend.data()["debts"].toList()[0].toMap()["createdAt"].toString(),stamp);
+    }
+
     void storesExactAmountsAndTransfers() {
         QTemporaryDir dir;
         Backend b(nullptr,dir.path());
@@ -249,6 +291,7 @@ private slots:
         QCOMPARE(b.summary()["expense"].toLongLong(),9000);
         QCOMPARE(b.summary()["balance"].toLongLong(),91000);
         const auto posted=b.data();
+        QVERIFY(QDateTime::fromString(posted["transactions"].toList()[0].toMap()["createdAt"].toString(),Qt::ISODateWithMs).isValid());
         const QString transaction=posted["plans"].toList()[0].toMap()["transactionId"].toString();
         QCOMPARE(posted["transactions"].toList()[0].toMap()["id"].toString(),transaction);
         QVERIFY(!b.completePlan("rent",payment));
@@ -946,6 +989,16 @@ private slots:
         QCOMPARE(backend.data()["transactions"].toList().size(),1);
         QVERIFY(!backend.data()["plans"].toList()[0].toMap()["transactionId"].toString().isEmpty());
         QTRY_VERIFY(!editor->property("visible").toBool());
+        QVERIFY(backend.saveRecord("plans",{{"id","pending-plan"},{"name","Pending plan"},{"currency","LKR"},{"amount",1000},{"type","expense"},{"month",backend.month()},{"date",backend.month()+"-01"}}));
+        auto *planPage=window->findChild<QObject *>("monthlyPlanPage");
+        QVERIFY(planPage);
+        auto entries=[&]() { return planPage->property("entries").value<QJSValue>().toVariant().toList(); };
+        QTRY_COMPARE(entries().size(),2);
+        QCOMPARE(entries().last().toMap()["id"].toString(),QString("salary-plan"));
+        QVERIFY(entries().last().toMap()["_done"].toBool());
+        auto *completed=item(window->contentItem(),"upcomingsalary-plan");
+        QVERIFY(completed);
+        QCOMPARE(completed->property("color").value<QColor>(),QColor("#DCFCE7"));
         QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
         QTRY_VERIFY(editor->property("opened").toBool());
         auto *form=window->findChild<QObject *>("entryForm");

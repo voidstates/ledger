@@ -7,7 +7,7 @@ ColumnLayout {
     readonly property bool accounts: app.page === 3
     property int kind: 0
     property string accountFilter: ""
-    readonly property var records: app.visibleRecords().filter(r => accounts || ((!kind || r.type === ["", "income", "expense", "transfer"][kind]) && (!accountFilter || r.account === accountFilter || r.destination === accountFilter))).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+    readonly property var records: app.recentRecords(app.visibleRecords().filter(r => accounts || ((!kind || r.type === ["", "income", "expense", "transfer"][kind]) && (!accountFilter || r.account === accountFilter || r.destination === accountFilter))))
     readonly property var allTransactions: backend.data.transactions.filter(t => t.date.slice(0, 7) === backend.month)
     readonly property var days: [...new Set(records.map(r => r.date))]
     readonly property var currencies: [...new Set(backend.data.accounts.map(a => a.currency))]

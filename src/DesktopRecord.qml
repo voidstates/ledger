@@ -11,13 +11,14 @@ DesktopPanel {
     readonly property color foreground: dark ? LedgerStyle.paper : LedgerStyle.ink
     readonly property color secondary: dark ? LedgerStyle.secondaryOnDark : LedgerStyle.muted
     readonly property var posted: table === "plans" && record.transactionId ? backend.data.transactions.find(t => t.id === record.transactionId) : null
+    readonly property bool completed: !!posted || !!record._done
     readonly property real used: table === "budgets" ? (record.spent || 0) : (record.saved || 0)
     readonly property bool progress: ["budgets", "goals", "debts"].includes(table)
     readonly property bool over: table === "budgets" && used > record.amount
     padding: 14
     spacing: 10
     radius: 16
-    color: dark ? "#18181B" : LedgerStyle.surface
+    color: completed ? "#DCFCE7" : dark ? "#18181B" : LedgerStyle.surface
     border.width: 0
     RowLayout {
         Layout.fillWidth: true
@@ -110,6 +111,13 @@ DesktopPanel {
         visible: row.actions
         Layout.fillWidth: true
         spacing: 6
+        LedgerLabel {
+            visible: row.completed
+            text: qsTr("Completed")
+            color: "#166534"
+            font.pixelSize: 11
+            font.weight: Font.Bold
+        }
         LedgerButton {
             visible: row.table === "plans"
             objectName: "completePlan" + row.record.id

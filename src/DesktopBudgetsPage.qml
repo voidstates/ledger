@@ -6,8 +6,8 @@ ColumnLayout {
     required property var app
     readonly property bool billsView: [7, 8].includes(app.page)
     readonly property var goals: backend.data.goals.filter(r => r.currency === backend.currency && (!app.search || r.name.toLowerCase().includes(app.search.toLowerCase())))
-    readonly property var bills: backend.data.bills.filter(r => r.currency === backend.currency && (!app.search || r.name.toLowerCase().includes(app.search.toLowerCase()))).slice().sort((a, b) => a.date.localeCompare(b.date))
-    readonly property var debts: backend.data.debts.filter(r => r.currency === backend.currency && (!app.search || r.name.toLowerCase().includes(app.search.toLowerCase())))
+    readonly property var bills: app.recentRecords(backend.data.bills.filter(r => r.currency === backend.currency && (!app.search || r.name.toLowerCase().includes(app.search.toLowerCase()))))
+    readonly property var debts: app.recentRecords(backend.data.debts.filter(r => r.currency === backend.currency && (!app.search || r.name.toLowerCase().includes(app.search.toLowerCase()))))
     readonly property var budgets: backend.summary.budgets.filter(r => !app.search || r.name.toLowerCase().includes(app.search.toLowerCase()))
     readonly property real saved: goals.reduce((s, r) => s + r.saved, 0)
     readonly property real target: goals.reduce((s, r) => s + r.amount, 0)
@@ -114,7 +114,7 @@ ColumnLayout {
                         },
                         {
                             label: qsTr("Next due"),
-                            value: page.bills.length ? page.bills[0].date : "—",
+                            value: page.bills.length ? page.bills.map(r => r.date).sort()[0] : "—",
                             icon: "calendar"
                         }
                     ] : [

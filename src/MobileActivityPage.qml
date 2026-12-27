@@ -6,7 +6,7 @@ ColumnLayout {
     required property var app
     readonly property bool accounts: app.page === 3
     property int filter: 0
-    readonly property var records: app.visibleRecords().filter(r => accounts || !filter || r.type === ["", "income", "expense", "transfer"][filter]).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+    readonly property var records: app.recentRecords(app.visibleRecords().filter(r => accounts || !filter || r.type === ["", "income", "expense", "transfer"][filter]))
     readonly property var days: [...new Set(records.map(r => r.date))]
     spacing: 16
     MobileHero {
