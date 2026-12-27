@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import "DesktopIcons.js" as Symbols
+import "LedgerSymbols.js" as Symbols
 
 Item {
     id: symbol
@@ -12,10 +12,6 @@ Item {
     implicitHeight: 40
     Layout.preferredWidth: 40
     Layout.preferredHeight: 40
-    FontLoader {
-        id: iconFont
-        source: "qrc:/fonts/DesktopSymbols.ttf"
-    }
     Rectangle {
         anchors.fill: parent
         visible: symbol.badge
@@ -26,7 +22,7 @@ Item {
         anchors.centerIn: parent
         text: Symbols.glyph(symbol.name)
         color: symbol.ink
-        font.family: iconFont.name
+        font.family: LedgerStyle.symbols
         font.pixelSize: Math.max(12, Math.min(symbol.width, symbol.height) * (symbol.badge ? 0.54 : 0.88))
         font.weight: Font.Normal
     }

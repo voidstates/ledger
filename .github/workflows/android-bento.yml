@@ -204,7 +204,7 @@ jobs:
           set -euo pipefail
           (cd apk && sha256sum -c SHA256SUMS)
           cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
-          Ledger's approved Neon Bento interface: white and obsidian surfaces, electric green highlights, offline Plus Jakarta Sans and JetBrains Mono typography, outlined Material Symbols, a floating mobile dock, and no mascot artwork. Includes category icon choices for music, AI tools, money, gym, swimming and groceries; custom income/expense categories; category selection for bills and subscriptions with category-preserving payments; icon-rich selectors; an offline calendar; dated monthly plans; and atomic planned-payment recording with duplicate prevention and undo.
+          Complete desktop and mobile implementation of the supplied Neon Bento references, including seven mobile navigation destinations and shared responsive entry forms. Ledger's approved Neon Bento interface: white and obsidian surfaces, electric green highlights, offline Plus Jakarta Sans and JetBrains Mono typography, outlined Material Symbols, a floating mobile dock, and no mascot artwork. Includes category icon choices for music, AI tools, money, gym, swimming and groceries; custom income/expense categories; category selection for bills and subscriptions with category-preserving payments; icon-rich selectors; an offline calendar; dated monthly plans; and atomic planned-payment recording with duplicate prevention and undo.
 
           Download **Ledger-Bento-Android-arm64-v8a.apk** and open it on an ARM64 Android phone running Android 9 or later.
 
@@ -221,6 +221,6 @@ jobs:
           tag="android-bento-preview-$RUN_ID"
           gh release create "$tag" apk/Ledger-Bento-Android-arm64-v8a.apk apk/SHA256SUMS \
             --target "$SOURCE_SHA" --prerelease --latest=false \
-            --title "Ledger Neon Bento 0.3.0 — Android preview" \
+            --title "Ledger Neon Bento 0.4.0 — Android preview" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
           echo "Download: https://github.com/$GH_REPO/releases/download/$tag/Ledger-Bento-Android-arm64-v8a.apk" >> "$GITHUB_STEP_SUMMARY"

@@ -1,9 +1,7 @@
-# Locally bundled Neon Bento typography
+# Bundled offline typography
 
-Plus Jakarta Sans variable font: headings, labels, and controls. JetBrains Mono variable font: amounts, percentages, exchange rates, and dates. Both are bundled unchanged with their SIL Open Font License files.
+Plus Jakarta Sans provides headings, labels, and controls. JetBrains Mono provides amounts, percentages, currencies, and dates. Both variable fonts retain their SIL Open Font License notices.
 
-Material Symbols Outlined: official Google Fonts icon-name subset, static outlined 24px / weight 400 configuration. Apache License 2.0; see ../licenses/Apache-2.0.txt. The Unicode codepoint mapping is in ../LedgerIcons.js. Existing financial records keep their stored icon names; their presentation maps to outlined symbols.
+LedgerSymbols.ttf is a Material Symbols Outlined subset (24px, weight 400, fill 0), licensed under Apache License 2.0; see ../licenses/Apache-2.0.txt. Its family is named Ledger Symbols Outlined to prevent collisions with other installed icon fonts. LedgerSymbols.js maps stored icon names to codepoints from this exact subset's ligature table, preserving old record icon identifiers and adding the reference design's symbols. The font's original notices are retained.
 
-DesktopSymbols.ttf adds the reference design’s desktop glyphs. Its family is named Ledger Desktop Symbols to avoid collisions with the preserved mobile subset. DesktopIcons.js maps glyphs from this exact font’s ligature table rather than assuming codepoints from a different font revision. This desktop subset retains the Material Symbols Apache 2.0 notices. The shipped mobile font and glyph mapping are unchanged.
-
-All fonts are compiled into the app and work entirely offline. There are no runtime font downloads.
+All three fonts are compiled into the app. No runtime downloads, CDN, web font service, or raster artwork is used.

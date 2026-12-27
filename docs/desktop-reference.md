@@ -1,4 +1,4 @@
-# Neon Bento desktop reference implementation
+# Neon Bento desktop and mobile reference implementation
 
 The desktop UI follows the supplied HTML compositions: a 240px white sidebar with eight routes, a contextual toolbar, a constrained content column, asymmetric neon summary grids, compact financial rows, account pockets, dark goal/debt/report cards, and dedicated entry presentations. All values come from the existing workspace. No demo data is inserted during normal use.
 
@@ -11,3 +11,5 @@ Desktop typography and icon resources are fully offline. The additional icon sub
 Validation: 34 passing local regression checks cover desktop entry, account/goal icons and saving, colored transaction modes, full dates, category pickers, planned completion, resize-safe unsaved drafts, local sync and mobile compatibility. Twenty-seven desktop captures cover all eleven routes at 1320px, principal routes at 1000px, and eight entry forms; the empty welcome screen is captured separately. Captures use isolated fictional workspaces.
 
 [Overview](desktop-reference/overview.png) · [Welcome](desktop-reference/welcome.png) · [Plan](desktop-reference/monthly-plan.png) · [Activity](desktop-reference/transactions.png) · [Accounts](desktop-reference/accounts.png) · [Bills/debt](desktop-reference/bills-debt.png) · [Budgets/goals](desktop-reference/budgets-goals.png) · [Reports](desktop-reference/reports.png) · [Settings](desktop-reference/settings.png)
+
+The mobile implementation includes the supplied welcome, overview, monthly plan, activity, accounts, goals, bills/debt, reports, settings and category compositions. Seven icon-only dock destinations remain reachable at narrow widths. The same responsive entry form serves desktop and mobile, with transaction color coding, icon selection, dates, real category/account choices, record deletion, and Android amount entry. Twenty-four additional warning-free captures cover every route at 390px, five routes at 320px, and eight entry forms. See [mobile evidence](mobile-reference/validation.json).

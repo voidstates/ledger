@@ -4,7 +4,7 @@
 
 Plan your month, track spending, and build savings in a crisp Neon Bento workspace. Ledger is local-first, offline-ready, and built with C++17 and Qt Quick for Omarchy / Arch Linux and Android.
 
-[**Download Android APK · 0.3.0**](https://github.com/voidstates/ledger/releases/download/android-bento-preview-52079886185/Ledger-Bento-Android-arm64-v8a.apk) · [Release notes](https://github.com/voidstates/ledger/releases/tag/android-bento-preview-52079886185) · [Build and install](#build-and-install) · [Local sync](docs/local-sync.md)
+[**Download Android APK · 0.4.0**](https://github.com/voidstates/ledger/releases?q=0.4.0) · [Release notes](https://github.com/voidstates/ledger/actions/workflows/android-bento.yml) · [Build and install](#build-and-install) · [Local sync](docs/local-sync.md)
 
 ![Ledger's new desktop design](docs/desktop.png)
 
@@ -19,7 +19,7 @@ Plan your month, track spending, and build savings in a crisp Neon Bento workspa
 
 A new workspace starts empty. Documentation screenshots use isolated demonstration data.
 
-The approved 0.3.0 redesign removes mascot and sticker artwork. Plus Jakarta Sans, JetBrains Mono, and Material Symbols Outlined are bundled for offline use. The existing finance schema, storage, backup, and QR local sync behavior are preserved.
+The complete 0.4.0 redesign removes mascot and sticker artwork. Plus Jakarta Sans, JetBrains Mono, and Material Symbols Outlined are bundled for offline use. The existing finance schema, storage, backup, and QR local sync behavior are preserved.
 
 ## Desktop and mobile, together
 
@@ -27,9 +27,9 @@ The approved 0.3.0 redesign removes mascot and sticker artwork. Plus Jakarta San
 | --- | --- | --- |
 | <img src="docs/mobile.png" width="230" alt="Ledger mobile dashboard"> | <img src="docs/plan-mobile.png" width="230" alt="Monthly planning on a phone"> | <img src="docs/categories-mobile.png" width="230" alt="Custom categories and icons"> |
 
-The desktop has white navigation with a black active pill, a neon balance card, account pockets, and an obsidian savings card. Narrow tiled windows reflow. Android uses a floating black, icon-only dock for Home, Plan, Activity, Accounts, and Budgets. Reports and Backup open from Home.
+The desktop has white navigation with a black active pill, a neon balance card, account pockets, and an obsidian savings card. Narrow tiled windows reflow. Android uses a floating black, icon-only dock for Home, Monthly plan, Activity, Accounts, Bills and debt, Goals, and Reports. Settings opens from Home; category management opens from Settings. Shared entry forms preserve drafts when the window changes size.
 
-Outlined Material Symbols, locally bundled Plus Jakarta Sans and JetBrains Mono, flat surfaces, and short code-based animations keep the interface consistent. **Reduce motion**, keyboard shortcuts, visible focus, and labelled controls are included. Icons use an offline vector font; the PNGs in this README are screenshots.
+The supplied desktop and mobile Neon Bento compositions use white cards, neon summaries, dark progress cards, and locally bundled typography and icons. **Reduce motion**, keyboard shortcuts, visible focus, and labelled controls are included. [Desktop implementation](docs/desktop-reference.md) · [Mobile screenshots](docs/mobile-reference/page-0-390.png).
 
 ## QR sync, without Google
 
@@ -47,7 +47,7 @@ Sync starts off. No Google account, cloud server, analytics, or internet relay i
 | Platform | Availability |
 | --- | --- |
 | Omarchy / Arch Linux | Native desktop app; build and install below. Launch **Ledger** with `Super + Space`. |
-| Android | [Signed ARM64 APK](https://github.com/voidstates/ledger/releases/download/android-bento-preview-52079886185/Ledger-Bento-Android-arm64-v8a.apk), Android 9 or later. Launcher name: **Ledger Bento Preview**. |
+| Android | [Signed ARM64 APK](https://github.com/voidstates/ledger/releases?q=0.4.0), Android 9 or later. Launcher name: **Ledger Bento Preview**. |
 | Windows | Shared source and CMake target; a new-design Windows installer and native verification are still pending. |
 
 The Android preview uses its own package and storage alongside older Ledger packages. It does not automatically migrate legacy app data. Existing Bento workspace version 1 remains supported. Read the [upgrade notes](docs/new-design-upgrade.md) before replacing an older release, and the [platform notes](docs/platforms.md) for packaging details.

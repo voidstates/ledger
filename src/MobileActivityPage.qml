@@ -5,95 +5,138 @@ ColumnLayout {
     id: activity
     required property var app
     readonly property bool accounts: app.page === 3
-    readonly property var records: app.visibleRecords()
-    spacing: app.mobile ? 10 : 16
-    LedgerTabs {
+    property int filter: 0
+    readonly property var records: app.visibleRecords().filter(r => accounts || !filter || r.type === ["", "income", "expense", "transfer"][filter]).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+    readonly property var days: [...new Set(records.map(r => r.date))]
+    spacing: 16
+    MobileHero {
+        visible: activity.accounts
         Layout.fillWidth: true
-        app: activity.app
-        items: [
-            {
-                page: 1,
-                label: qsTr("Transactions")
-            },
-            {
-                page: 3,
-                label: qsTr("Accounts")
-            }
-        ]
-    }
-
-    Flow {
-        Layout.fillWidth: true
-        spacing: 8
-        LedgerButton {
-            text: activity.accounts ? qsTr("Add account") : qsTr("Add transaction")
-            fill: LedgerStyle.ink
-            onClicked: activity.app.openEditor(activity.accounts ? "accounts" : "transactions", {})
-        }
-        LedgerButton {
-            text: qsTr("Transfer")
-            fill: LedgerStyle.card
-            onClicked: activity.app.openEditor("transactions", {
-                type: "transfer"
-            })
-        }
-        LedgerButton {
-            text: qsTr("Import CSV")
-            fill: LedgerStyle.card
-            onClicked: activity.app.openFile("import")
-        }
-        LedgerButton {
-            text: qsTr("Export CSV")
-            fill: LedgerStyle.card
-            onClicked: activity.app.openFile("export")
-        }
+        label: qsTr("Net worth")
+        badge: qsTr("%1 accounts").arg(activity.app.count(backend.data.accounts.length))
+        value: activity.app.money(backend.summary.netWorth)
+        subtitle: qsTr("Selected currency · %1").arg(backend.currency)
     }
     LedgerField {
         objectName: "activitySearch"
         Layout.fillWidth: true
-        placeholderText: qsTr("Search names or tags…")
+        implicitHeight: 46
+        Layout.minimumHeight: 46
+        font.pixelSize: 13
+        placeholderText: activity.accounts ? qsTr("Search accounts…") : qsTr("Search transactions…")
         text: activity.app.search
         onTextEdited: activity.app.search = text
         Accessible.name: qsTr("Search transactions and accounts")
     }
-    RowLayout {
+    DesktopSegment {
+        visible: !activity.accounts
         Layout.fillWidth: true
-        LedgerLabel {
-            text: activity.accounts ? qsTr("Your accounts") : qsTr("Your transactions")
-            font.pixelSize: 21
-            font.weight: Font.ExtraBold
-            Layout.fillWidth: true
-        }
-        LedgerBadge {
-            text: qsTr("Records: %1").arg(activity.app.count(activity.records.length))
-            tint: LedgerStyle.surface
+        options: [qsTr("All"), qsTr("Income"), qsTr("Expenses"), qsTr("Transfers")]
+        currentIndex: activity.filter
+        onSelected: function (index) {
+            activity.filter = index;
         }
     }
     Repeater {
-        model: activity.records
-        delegate: LedgerRecord {
+        model: activity.accounts ? activity.records : []
+        delegate: MobilePanel {
             required property var modelData
             Layout.fillWidth: true
-            app: activity.app
-            table: activity.accounts ? "accounts" : "transactions"
-            record: modelData
+            MobileFinanceRow {
+                Layout.fillWidth: true
+                app: activity.app
+                record: modelData
+                table: "accounts"
+            }
+        }
+    }
+    Repeater {
+        model: activity.accounts ? [] : activity.days
+        delegate: ColumnLayout {
+            id: day
+            required property string modelData
+            Layout.fillWidth: true
+            spacing: 10
+            LedgerAmount {
+                text: day.modelData === activity.app.today ? qsTr("Today · %1").arg(day.modelData) : day.modelData
+                font.pixelSize: 11
+                color: LedgerStyle.muted
+            }
+            MobilePanel {
+                Layout.fillWidth: true
+                padding: 16
+                spacing: 12
+                Repeater {
+                    model: activity.records.filter(r => r.date === day.modelData)
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Rectangle {
+                            visible: index > 0
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: LedgerStyle.border
+                        }
+                        MobileFinanceRow {
+                            Layout.fillWidth: true
+                            app: activity.app
+                            record: modelData
+                            table: "transactions"
+                        }
+                    }
+                }
+            }
         }
     }
     LedgerEmpty {
-        visible: activity.records.length === 0
+        visible: !activity.records.length
         Layout.fillWidth: true
-        icon: activity.accounts ? "coin" : "search"
-        title: activity.app.search ? qsTr("Nothing matches yet.") : activity.accounts ? qsTr("Give your money a home.") : qsTr("Your story starts here.")
-        detail: activity.app.search ? qsTr("Try another name or tag, or clear the search.") : activity.accounts ? qsTr("Add a bank account, savings account, or cash wallet.") : qsTr("Record income, an expense, or a transfer. Your data stays local, with optional device sync.")
-        action: activity.app.search ? qsTr("Clear search") : activity.accounts || backend.data.accounts.length === 0 ? qsTr("Add account") : qsTr("Add transaction")
-        onTriggered: activity.app.search ? activity.app.search = "" : activity.app.openEditor(activity.accounts || backend.data.accounts.length === 0 ? "accounts" : "transactions", {})
+        title: activity.accounts ? qsTr("Add your first account") : qsTr("No transactions yet")
+        detail: qsTr("Your saved records will appear here.")
+        action: activity.accounts || !backend.data.accounts.length ? qsTr("Add account") : qsTr("Add transaction")
+        onTriggered: activity.app.openEditor(activity.accounts || !backend.data.accounts.length ? "accounts" : "transactions", {})
     }
-    LedgerLabel {
-        text: activity.accounts ? qsTr("Balances use each account's currency. Opening balances and posted transactions are included; future transactions are excluded.") : qsTr("Transfers move money between two accounts in the same currency. CSV uses the existing Ledger format and account/category IDs.")
-        font.pixelSize: 11
-        color: LedgerStyle.muted
+    MobilePanel {
+        visible: activity.accounts
         Layout.fillWidth: true
-        wrapMode: Text.Wrap
-        elide: Text.ElideNone
+        color: LedgerStyle.ink
+        RowLayout {
+            Layout.fillWidth: true
+            ColumnLayout {
+                Layout.fillWidth: true
+                LedgerLabel {
+                    text: qsTr("Local-first storage")
+                    color: LedgerStyle.secondaryOnDark
+                    font.pixelSize: 11
+                }
+                LedgerLabel {
+                    text: qsTr("Keep a local backup")
+                    color: LedgerStyle.paper
+                    font.pixelSize: 16
+                    font.weight: Font.ExtraBold
+                    Layout.fillWidth: true
+                }
+            }
+            LedgerButton {
+                text: qsTr("Export")
+                fill: LedgerStyle.neon
+                onClicked: activity.app.openFile("backup")
+            }
+        }
+    }
+    Flow {
+        visible: !activity.accounts
+        Layout.fillWidth: true
+        spacing: 8
+        LedgerButton {
+            text: qsTr("Import CSV")
+            onClicked: activity.app.openFile("import")
+        }
+        LedgerButton {
+            text: qsTr("Export CSV")
+            onClicked: activity.app.openFile("export")
+        }
     }
 }

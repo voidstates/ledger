@@ -68,6 +68,12 @@ var glyphs = {
     "shield": "\ue75b",
     "computer": "\ue30c",
     "receipt": "\uef6e",
-    "fire": "\uea05"
+    "fire": "\uea05",
+    "back": "\ue5c4",
+    "notifications": "\ue7f4",
+    "fingerprint": "\ue90d",
+    "restaurant": "\ue56c",
+    "uploadfile": "\ue9fc",
+    "today": "\ue935"
 };
 function glyph(name) { return glyphs[name] || glyphs.other; }

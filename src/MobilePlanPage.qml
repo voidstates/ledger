@@ -4,245 +4,226 @@ import QtQuick.Layouts
 ColumnLayout {
     id: plan
     required property var app
-    readonly property var records: backend.data.plans.filter(r => r.month === backend.month && r.currency === backend.currency)
-    readonly property var nextRecords: backend.data.plans.filter(r => r.month === app.monthKey(1) && r.currency === backend.currency)
-    readonly property real nextIncome: nextRecords.filter(r => r.type === "income").reduce((sum, r) => sum + r.amount, 0)
-    readonly property real nextExpense: nextRecords.filter(r => r.type === "expense").reduce((sum, r) => sum + r.amount, 0)
-    readonly property var upcoming: backend.data.bills.filter(r => r.date.slice(0, 7) === backend.month && r.currency === backend.currency)
-    readonly property var paid: backend.data.transactions.filter(r => r.date.slice(0, 7) === backend.month && r.date <= app.today && r.tags === "bill" && app.currencyFor(r) === backend.currency)
-    spacing: app.mobile ? 10 : 16
-
+    property int filter: 0
+    readonly property var plans: backend.data.plans.filter(r => r.month === backend.month && r.currency === backend.currency)
+    readonly property var bills: backend.data.bills.filter(r => r.date.slice(0, 7) === backend.month && r.currency === backend.currency)
+    readonly property var entries: plans.map(r => Object.assign({
+            _table: "plans"
+        }, r)).concat(bills.map(r => Object.assign({
+            _table: "bills",
+            type: "expense"
+        }, r))).filter(r => !filter || r.type === (filter === 1 ? "income" : "expense")).sort((a, b) => (a.date || a.month).localeCompare(b.date || b.month))
+    readonly property real unallocated: backend.summary.plannedIncome - backend.summary.plannedExpense
+    readonly property real ratio: backend.summary.expense / Math.max(1, backend.summary.plannedExpense)
+    readonly property int remainingDays: {
+        const parts = backend.month.split("-");
+        const days = new Date(Number(parts[0]), Number(parts[1]), 0).getDate();
+        return backend.month < app.today.slice(0, 7) ? 0 : backend.month === app.today.slice(0, 7) ? days - Number(app.today.slice(8)) + 1 : days;
+    }
+    spacing: 16
+    MobileHero {
+        Layout.fillWidth: true
+        label: qsTr("Left to budget")
+        value: plan.app.money(plan.unallocated)
+        badge: qsTr("%1% spent").arg(Math.round(plan.ratio * 100))
+        subtitle: qsTr("Monthly plan · %1").arg(backend.month)
+        LedgerProgress {
+            Layout.fillWidth: true
+            value: plan.ratio
+            color: LedgerStyle.paper
+            tint: LedgerStyle.ink
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            LedgerAmount {
+                text: qsTr("%1 spent").arg(plan.app.money(backend.summary.expense))
+                font.pixelSize: 10
+                Layout.fillWidth: true
+            }
+            LedgerAmount {
+                text: qsTr("%1 planned").arg(plan.app.money(backend.summary.plannedExpense))
+                font.pixelSize: 10
+            }
+        }
+    }
     GridLayout {
         Layout.fillWidth: true
-        columns: plan.width > 650 ? 2 : 1
-        columnSpacing: plan.spacing
-        rowSpacing: plan.spacing
+        columns: 2
+        columnSpacing: 12
+        rowSpacing: 12
         Repeater {
             model: [
                 {
-                    label: qsTr("Income"),
-                    planned: backend.summary.plannedIncome,
-                    actual: backend.summary.income,
-                    tint: LedgerStyle.surface
+                    label: qsTr("Planned income"),
+                    value: backend.summary.plannedIncome,
+                    icon: "income"
                 },
                 {
-                    label: qsTr("Expenses"),
-                    planned: backend.summary.plannedExpense,
-                    actual: backend.summary.expense,
-                    tint: LedgerStyle.surface
+                    label: qsTr("Planned spend"),
+                    value: backend.summary.plannedExpense,
+                    icon: "expense"
+                },
+                {
+                    label: qsTr("Upcoming bills"),
+                    value: plan.bills.reduce((s, r) => s + r.amount, 0),
+                    icon: "receipt"
+                },
+                {
+                    label: qsTr("Safe daily pace"),
+                    value: plan.remainingDays && backend.summary.plannedExpense ? Math.max(0, backend.summary.plannedExpense - backend.summary.expense) / plan.remainingDays : null,
+                    icon: "calendar"
                 }
             ]
-            delegate: LedgerCard {
+            delegate: MobileMetric {
                 required property var modelData
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 Layout.preferredWidth: 1
-                implicitHeight: 202
-                color: modelData.tint
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 22
-                    spacing: 12
-                    LedgerLabel {
-                        text: modelData.label
-                        font.pixelSize: 19
-                        font.weight: Font.ExtraBold
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            LedgerLabel {
-                                text: qsTr("Planned")
-                                font.pixelSize: 11
-                                color: LedgerStyle.muted
-                            }
-                            LedgerAmount {
-                                text: plan.app.money(modelData.planned)
-                                Layout.fillWidth: true
-                                font.pixelSize: 22
-                                font.weight: Font.ExtraBold
-                                fontSizeMode: Text.Fit
-                                minimumPixelSize: 15
-                            }
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            LedgerLabel {
-                                text: qsTr("Actual")
-                                font.pixelSize: 11
-                                color: LedgerStyle.muted
-                            }
-                            LedgerAmount {
-                                text: plan.app.money(modelData.actual)
-                                Layout.fillWidth: true
-                                font.pixelSize: 22
-                                font.weight: Font.ExtraBold
-                                fontSizeMode: Text.Fit
-                                minimumPixelSize: 15
-                            }
-                        }
-                    }
-                    LedgerProgress {
-                        Layout.fillWidth: true
-                        value: modelData.actual / Math.max(1, modelData.planned)
-                        tint: LedgerStyle.neon
-                    }
-                    LedgerAmount {
-                        text: qsTr("Difference: %1").arg(plan.app.money(modelData.actual - modelData.planned))
-                        font.pixelSize: 11
-                    }
-                }
+                label: modelData.label
+                value: modelData.value === null ? "—" : plan.app.money(modelData.value)
+                symbol: modelData.icon
             }
         }
     }
-    RowLayout {
+    MobilePanel {
         Layout.fillWidth: true
-        LedgerLabel {
-            text: qsTr("This month's plan")
-            font.pixelSize: 21
-            font.weight: Font.ExtraBold
+        RowLayout {
             Layout.fillWidth: true
-        }
-        LedgerButton {
-            text: qsTr("Add item")
-            fill: LedgerStyle.ink
-            onClicked: plan.app.openEditor("plans", {})
-        }
-    }
-    Repeater {
-        model: plan.records
-        delegate: LedgerRecord {
-            required property var modelData
-            app: plan.app
-            record: modelData
-            table: "plans"
-            Layout.fillWidth: true
-        }
-    }
-    LedgerEmpty {
-        visible: plan.records.length === 0
-        Layout.fillWidth: true
-        icon: "calendar"
-        title: qsTr("Start with what you know.")
-        detail: qsTr("Add expected income and expenses. Actual payments update the comparison above.")
-        action: qsTr("Add a planned item")
-        onTriggered: plan.app.openEditor("plans", {})
-    }
-    LedgerCard {
-        Layout.fillWidth: true
-        implicitHeight: forecast.implicitHeight + 44
-        color: LedgerStyle.surface
-        ColumnLayout {
-            id: forecast
-            anchors.fill: parent
-            anchors.margins: 22
-            spacing: 12
             LedgerLabel {
-                text: qsTr("A peek at next month")
-                font.pixelSize: 20
+                text: qsTr("Upcoming")
+                font.pixelSize: 16
                 font.weight: Font.ExtraBold
                 Layout.fillWidth: true
             }
-            LedgerLabel {
-                text: qsTr("Existing plans for %1").arg(plan.app.monthKey(1))
-                color: LedgerStyle.muted
-                font.pixelSize: 12
-            }
-            LedgerAmount {
-                text: plan.app.money(plan.nextIncome - plan.nextExpense)
-                font.pixelSize: 30
-                font.weight: Font.ExtraBold
-                Layout.fillWidth: true
-                fontSizeMode: Text.Fit
-                minimumPixelSize: 18
-            }
-            LedgerLabel {
-                text: qsTr("Forecast = planned income − planned expenses.")
+            LedgerButton {
+                text: qsTr("Add upcoming")
+                fill: LedgerStyle.neon
                 font.pixelSize: 11
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-            Flow {
-                Layout.fillWidth: true
-                spacing: 8
-                LedgerButton {
-                    text: qsTr("Open next month")
-                    onClicked: backend.month = plan.app.monthKey(1)
-                }
-                LedgerButton {
-                    text: qsTr("Copy recurring items")
-                    enabled: false
-                    Accessible.description: qsTr("Copying recurring plans is not available in this version.")
-                }
-            }
-            LedgerLabel {
-                text: qsTr("Copying recurring plans is not available in this version.")
-                font.pixelSize: 10
-                color: LedgerStyle.muted
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
+                onClicked: plan.app.openEditor("plans", {})
             }
         }
-    }
-    LedgerLabel {
-        text: qsTr("Payment status")
-        font.pixelSize: 21
-        font.weight: Font.ExtraBold
-    }
-    Repeater {
-        model: plan.upcoming
-        delegate: LedgerRecord {
-            required property var modelData
-            app: plan.app
-            record: modelData
-            table: "bills"
+        DesktopSegment {
             Layout.fillWidth: true
+            options: [qsTr("All"), qsTr("Income"), qsTr("Expenses")]
+            currentIndex: plan.filter
+            onSelected: function (index) {
+                plan.filter = index;
+            }
         }
-    }
-    Repeater {
-        model: plan.paid
-        delegate: LedgerCard {
-            required property var modelData
+        Repeater {
+            model: plan.entries
+            delegate: MobilePanel {
+                required property var modelData
+                Layout.fillWidth: true
+                padding: 12
+                radius: 16
+                color: LedgerStyle.surface
+                border.width: 0
+                MobileFinanceRow {
+                    Layout.fillWidth: true
+                    app: plan.app
+                    record: modelData
+                    table: modelData._table
+                }
+            }
+        }
+        LedgerLabel {
+            visible: !plan.entries.length
+            text: qsTr("Add expected income or a payment with its due date.")
+            color: LedgerStyle.muted
+            font.pixelSize: 12
             Layout.fillWidth: true
-            implicitHeight: 82
-            color: LedgerStyle.surface
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 48
+            radius: 16
+            color: LedgerStyle.ink
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 18
-                LedgerIcon {
-                    name: "check"
-                }
-                ColumnLayout {
+                anchors.margins: 12
+                LedgerLabel {
+                    text: qsTr("Net planned")
+                    color: LedgerStyle.secondaryOnDark
+                    font.pixelSize: 11
                     Layout.fillWidth: true
-                    spacing: 4
+                }
+                LedgerAmount {
+                    text: plan.app.money(plan.unallocated)
+                    color: LedgerStyle.neon
+                    font.pixelSize: 12
+                }
+            }
+        }
+    }
+    MobilePanel {
+        Layout.fillWidth: true
+        RowLayout {
+            Layout.fillWidth: true
+            LedgerLabel {
+                text: qsTr("Categories")
+                font.pixelSize: 16
+                font.weight: Font.ExtraBold
+                Layout.fillWidth: true
+            }
+            LedgerBadge {
+                text: qsTr("%1 active").arg(plan.app.count(backend.summary.budgets.length))
+            }
+        }
+        Repeater {
+            model: backend.summary.budgets
+            delegate: MobilePanel {
+                required property var modelData
+                Layout.fillWidth: true
+                padding: 14
+                radius: 16
+                color: LedgerStyle.surface
+                border.width: 0
+                spacing: 10
+                RowLayout {
+                    Layout.fillWidth: true
                     LedgerLabel {
                         text: modelData.name
+                        font.pixelSize: 13
                         font.weight: Font.Bold
                         Layout.fillWidth: true
                     }
-                    LedgerLabel {
-                        text: qsTr("Paid · recorded locally")
-                        font.pixelSize: 11
+                    LedgerAmount {
+                        text: plan.app.money(modelData.spent) + " / " + plan.app.money(modelData.amount)
+                        font.pixelSize: 10
+                        Layout.maximumWidth: parent.width * 0.56
+                        elide: Text.ElideRight
                     }
                 }
-                LedgerAmount {
-                    text: plan.app.money(modelData.amount)
-                    font.weight: Font.Bold
+                LedgerProgress {
+                    Layout.fillWidth: true
+                    value: modelData.spent / Math.max(1, modelData.amount)
+                }
+                LedgerLabel {
+                    visible: modelData.spent > modelData.amount
+                    text: qsTr("Over budget")
+                    font.pixelSize: 11
                 }
             }
         }
-    }
-    LedgerLabel {
-        visible: plan.upcoming.length === 0 && plan.paid.length === 0
-        text: qsTr("No recurring payments recorded for this month.")
-        color: LedgerStyle.muted
-        font.pixelSize: 12
-        Layout.fillWidth: true
-        wrapMode: Text.Wrap
-        elide: Text.ElideNone
+        LedgerLabel {
+            visible: !backend.summary.budgets.length
+            text: qsTr("Category limits appear here when you add a budget.")
+            color: LedgerStyle.muted
+            font.pixelSize: 12
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+        }
+        LedgerLabel {
+            text: qsTr("Add or remove spending categories anytime in Settings.")
+            color: LedgerStyle.muted
+            font.pixelSize: 11
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+        }
     }
 }
