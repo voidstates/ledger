@@ -1,6 +1,6 @@
 # Moving to the new Ledger design
 
-This pull request replaces the old master implementation with the tested Bento implementation. It removes the old UI, raster application artwork, Google Drive modules, and obsolete Android workflow from the new source tree. Git history remains available.
+PR #4 replaced the old master implementation with the tested Bento implementation. The Neon Bento update restyles that implementation without changing its financial storage model. It removes the old UI, raster application artwork, Google Drive modules, and obsolete Android workflow from the new source tree. Git history remains available.
 
 ## Existing data
 
@@ -14,10 +14,10 @@ The new Windows source target has no verified installer yet. Old Windows/Linux r
 
 ## GitHub changes
 
-The replacement is proposed in a pull request against master. The old master source remains the default until that PR is merged. The new README presents the current desktop/mobile screenshots, the signed 0.2.0 APK, current feature status, local QR pairing, and build instructions.
+The replacement is proposed in a pull request against master. The replacement was merged into master; the Neon Bento redesign is a follow-up pull request. The new README presents the current desktop/mobile screenshots, the current signed APK, current feature status, local QR pairing, and build instructions.
 
 Older GitHub release objects and their binary assets are removed at the repository owner's request. The tested new-design Android release and its checksum remain available. Source history and tags are retained.
 
 ## Validation
 
-The application source starts from the already tested Bento branch: 32 desktop cases and the Android emulator's offline UI, camera startup/cancellation, and real bidirectional TLS sync checks. This PR also enables APK validation on pull requests and master pushes. Pull request builds do not publish releases or receive APK signing secrets. The existing tested download remains available while the replacement is reviewed.
+The application source starts from the already tested Bento branch: 33 desktop cases and the Android emulator's offline UI, camera startup/cancellation, and real bidirectional TLS sync checks. This PR also enables APK validation on pull requests and master pushes. Pull request builds do not publish releases or receive APK signing secrets. The existing tested download remains available while the replacement is reviewed.
