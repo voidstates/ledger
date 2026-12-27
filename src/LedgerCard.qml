@@ -10,9 +10,9 @@ Rectangle {
     Behavior on scale { NumberAnimation { duration: LedgerStyle.motionNormal; easing.type: Easing.OutCubic } }
     Behavior on color { ColorAnimation { duration: LedgerStyle.motionFast } }
 
-    color: LedgerStyle.card
+    color: LedgerStyle.paper
     radius: LedgerStyle.cardRadius
     implicitHeight: 180
-    border.width: 0
+    border.width: 1
     border.color: LedgerStyle.border
 }

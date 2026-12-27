@@ -122,7 +122,7 @@ try:
     tap(tree, "Activity")
     tree = snapshot("activity-search")
     tree = reveal(tree, "Search transactions and accounts", "activity-search-visible")
-    tap(tree, "Add")
+    tap(tree, "Add transaction")
     tree = snapshot("add-transaction")
     dismiss_keyboard()
     tree = snapshot("entry-keyboard-dismissed")

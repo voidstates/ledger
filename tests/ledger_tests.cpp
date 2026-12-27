@@ -2,6 +2,7 @@
 #include <QDate>
 #include <QFile>
 #include <QFont>
+#include <QRawFont>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -278,7 +279,7 @@ private slots:
             for(const auto &v:b.data()["categories"].toList()) {
                 const auto category=v.toMap();
                 QVERIFY((QStringList{"income","expense"}.contains(category["kind"].toString())));
-                QVERIFY(QFile::exists(":/art/"+category["icon"].toString()+".svg"));
+                QVERIFY(!category["icon"].toString().isEmpty());
             }
             b.setReducedMotion(true);
             QVERIFY(b.reducedMotion());
@@ -678,6 +679,27 @@ private slots:
         }
     }
 
+    void offlineSymbolFontCoversStoredIconMappings() {
+        QFile file(":/fonts/MaterialSymbolsOutlined.ttf");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QRawFont font(file.readAll(), 24);
+        QVERIFY(font.isValid());
+        QFile mapping(":/LedgerIcons.js");
+        QVERIFY(mapping.open(QIODevice::ReadOnly));
+        const QString source=QString::fromUtf8(mapping.readAll());
+        QRegularExpression codepoint("\\\\u([0-9a-f]{4})");
+        auto matches=codepoint.globalMatch(source);
+        int covered=0;
+        while(matches.hasNext()) {
+            const auto match=matches.next();
+            const QString glyph(QChar(match.captured(1).toUShort(nullptr,16)));
+            QVERIFY2(font.glyphIndexesForString(glyph).value(0)!=0,qPrintable(match.captured(0)));
+            ++covered;
+        }
+        QVERIFY(covered>=57);
+        QVERIFY(!QFile::exists(":/art/hero.svg"));
+    }
+
     void englishCatalogListsEveryString() {
         // en.json is what translators work from: every text the sources
         // translate is in it, as itself or, when counted, as its English
@@ -1007,7 +1029,7 @@ private slots:
         QCOMPARE(backend.data()["accounts"].toList().size(),0);
         auto *balance=item(window->contentItem(),"balance");
         QVERIFY(balance);
-        QCOMPARE(balance->property("font").value<QFont>().family(),QString("Figtree"));
+        QCOMPARE(balance->property("font").value<QFont>().family(),QString("JetBrains Mono"));
         QVERIFY(backend.saveRecord("accounts",{{"id","cash"},{"name","Cash"},{"currency","USD"},{"amount",10000}}));
         const auto beforePrivacy=backend.data();
         QVERIFY(click("toggleBalance"));
@@ -1015,6 +1037,8 @@ private slots:
         QCOMPARE(backend.data(),beforePrivacy);
         QVERIFY(click("toggleBalance"));
 
+        QVERIFY(click("monthPicker"));
+        QTest::qWait(100);
         auto *currency=item(window->contentItem(),"reportingCurrency");
         QVERIFY(currency);
         QVERIFY(click("reportingCurrency"));
@@ -1027,6 +1051,7 @@ private slots:
         QVERIFY(option->property("color").value<QColor>().lightnessF()<0.3);
         QTest::keyClick(window,Qt::Key_Escape);
         QTRY_VERIFY(!currencyPopup->property("visible").toBool());
+        QTest::keyClick(window,Qt::Key_Escape);
 
         QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
         auto *editor=window->findChild<QObject *>("editor");
@@ -1076,7 +1101,7 @@ private slots:
         auto *iconPopup=icons->property("popup").value<QObject *>();
         QVERIFY(iconPopup);
         QTRY_VERIFY(iconPopup->property("opened").toBool());
-        for(int n=0;n<9;++n) QTest::keyClick(window,Qt::Key_Down);
+        for(int n=0;n<8;++n) QTest::keyClick(window,Qt::Key_Down);
         QTest::keyClick(window,Qt::Key_Return);
         QTRY_VERIFY(!iconPopup->property("visible").toBool());
         QCOMPARE(icons->property("currentText").toString(),QString("coffee"));

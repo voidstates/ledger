@@ -17,6 +17,7 @@ Control {
     LedgerField {
         id: dateInput
         objectName: "dateInput"
+        font.family: LedgerStyle.mono
         Layout.fillWidth: true
         placeholderText: qsTr("YYYY-MM-DD")
         Accessible.name: qsTr("Date")
@@ -25,7 +26,7 @@ Control {
     LedgerButton {
         objectName: "chooseDate"
         text: qsTr("Calendar")
-        fill: LedgerStyle.blue
+        fill: LedgerStyle.surface
         implicitHeight: 54
         onClicked: picker.showCalendar(Qt.inputMethod)
     }
@@ -106,9 +107,9 @@ Control {
                     onClicked: picker.choose(model.date)
                     background: Rectangle {
                         radius: 13
-                        color: day.selected ? LedgerStyle.yellow : day.model.today ? LedgerStyle.blue : "transparent"
+                        color: day.selected ? LedgerStyle.neon : day.model.today ? LedgerStyle.surface : "transparent"
                         border.width: day.visualFocus ? 2 : 0
-                        border.color: LedgerStyle.violet
+                        border.color: LedgerStyle.ink
                     }
                     contentItem: LedgerLabel {
                         text: days.locale.toString(day.model.date, "d")
@@ -121,7 +122,7 @@ Control {
             }
             RowLayout {
                 Layout.fillWidth: true
-                LedgerButton { text: qsTr("Today"); fill: LedgerStyle.mint; onClicked: picker.choose(new Date()) }
+                LedgerButton { text: qsTr("Today"); fill: LedgerStyle.surface; onClicked: picker.choose(new Date()) }
                 Item { Layout.fillWidth: true }
                 LedgerButton { text: qsTr("Close"); onClicked: calendar.close() }
             }

@@ -19,7 +19,7 @@ Flickable {
                 id: tab
                 required property var modelData
                 text: modelData.label
-                fill: strip.app.page === modelData.page ? LedgerStyle.yellow : LedgerStyle.card
+                fill: strip.app.page === modelData.page ? LedgerStyle.ink : LedgerStyle.card
                 onClicked: {
                     strip.app.page = modelData.page;
                     strip.app.search = "";

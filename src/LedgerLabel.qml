@@ -6,7 +6,7 @@ Label {
     color: LedgerStyle.ink
     font.family: LedgerStyle.family
     font.pixelSize: 14
-    font.weight: Font.Medium
+    font.weight: Font.DemiBold
     elide: Text.ElideRight
     Accessible.role: Accessible.StaticText
     Accessible.name: text

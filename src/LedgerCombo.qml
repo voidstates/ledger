@@ -21,9 +21,9 @@ ComboBox {
     Accessible.name: accessibleLabel || displayText
     background: Rectangle {
         radius: LedgerStyle.fieldRadius
-        color: LedgerStyle.paper
+        color: LedgerStyle.surface
         border.width: control.visualFocus ? 2.5 : 1
-        border.color: control.visualFocus ? LedgerStyle.violet : LedgerStyle.border
+        border.color: control.visualFocus ? LedgerStyle.ink : LedgerStyle.border
     }
     indicator: Canvas {
         width: 12
@@ -86,7 +86,7 @@ ComboBox {
             }
         }
         background: Rectangle {
-            color: option.highlighted ? LedgerStyle.butter : LedgerStyle.paper
+            color: option.highlighted ? LedgerStyle.surface : LedgerStyle.paper
             radius: 10
         }
     }

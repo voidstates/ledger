@@ -48,7 +48,7 @@ LedgerCard {
         LedgerButton {
             visible: statePanel.action !== ""
             text: statePanel.action
-            fill: LedgerStyle.yellow
+            fill: LedgerStyle.ink
             Layout.alignment: Qt.AlignHCenter
             onClicked: statePanel.retry()
         }
