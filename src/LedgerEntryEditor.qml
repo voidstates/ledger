@@ -138,6 +138,21 @@ Dialog {
         else if (y + field.height > flick.contentY + flick.height)
             flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), y + field.height - flick.height + 6);
     }
+    onHeightChanged: focusReveal.restart()
+    Connections {
+        target: Qt.inputMethod
+        function onKeyboardRectangleChanged() {
+            focusReveal.restart();
+        }
+        function onVisibleChanged() {
+            focusReveal.restart();
+        }
+    }
+    Timer {
+        id: focusReveal
+        interval: 100
+        onTriggered: dialog.revealFocus()
+    }
     onOpened: {
         app.entryEditing = true;
         nameField.forceActiveFocus();
@@ -320,7 +335,7 @@ Dialog {
             }
             GridLayout {
                 Layout.fillWidth: true
-                columns: Math.max(3, Math.min(6, Math.floor((width + 8) / 52)))
+                columns: Math.max(3, Math.min(6, Math.floor((form.availableWidth + 8) / 52)))
                 columnSpacing: 8
                 rowSpacing: 8
                 Repeater {
