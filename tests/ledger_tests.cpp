@@ -1,3 +1,4 @@
+#include <QPointer>
 #include <QDir>
 #include <QDate>
 #include <QFile>
@@ -646,6 +647,13 @@ private slots:
         QTRY_COMPARE(qr->property("status").toInt(),1); // Image.Ready
         for(const auto &size:QList<QSize>{{1000,760},{820,480},{640,480},{390,844},{320,480}}) {
             window->resize(size);QTest::qWait(120);
+            // Desktop and phone layouts are separate components; rebind the isolated test peer after a switch.
+            QTRY_VERIFY(item(window->contentItem(),"localSyncPanel"));
+            panel=item(window->contentItem(),"localSyncPanel");
+            QVERIFY(panel->setProperty("service",QVariant::fromValue(static_cast<QObject *>(&host))));
+            QTRY_VERIFY(item(window->contentItem(),"localSyncQr"));
+            qr=item(window->contentItem(),"localSyncQr");
+            QTRY_COMPARE(qr->property("status").toInt(),1);
             auto *flick=window->findChild<QQuickItem *>("pageFlick");QVERIFY(flick);
             const double y=flick->property("contentY").toDouble()+qr->mapToItem(flick,QPointF()).y()-16;
             const double max=qMax(0.0,flick->property("contentHeight").toDouble()-flick->height());
@@ -680,23 +688,26 @@ private slots:
     }
 
     void offlineSymbolFontCoversStoredIconMappings() {
-        QFile file(":/fonts/MaterialSymbolsOutlined.ttf");
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QRawFont font(file.readAll(), 24);
-        QVERIFY(font.isValid());
-        QFile mapping(":/LedgerIcons.js");
-        QVERIFY(mapping.open(QIODevice::ReadOnly));
-        const QString source=QString::fromUtf8(mapping.readAll());
-        QRegularExpression codepoint("\\\\u([0-9a-f]{4})");
-        auto matches=codepoint.globalMatch(source);
-        int covered=0;
-        while(matches.hasNext()) {
-            const auto match=matches.next();
-            const QString glyph(QChar(match.captured(1).toUShort(nullptr,16)));
-            QVERIFY2(font.glyphIndexesForString(glyph).value(0)!=0,qPrintable(match.captured(0)));
-            ++covered;
+        for(const auto &pair:QList<QPair<QString,QString>>{{":/fonts/MaterialSymbolsOutlined.ttf",":/LedgerIcons.js"},{":/fonts/DesktopSymbols.ttf",":/DesktopIcons.js"}}) {
+            QFile file(pair.first);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QRawFont font(file.readAll(),24);
+            QVERIFY(font.isValid());
+            if(pair.first.contains("DesktopSymbols")) QCOMPARE(font.familyName(),QString("Ledger Desktop Symbols"));
+            QFile mapping(pair.second);
+            QVERIFY(mapping.open(QIODevice::ReadOnly));
+            const QString source=QString::fromUtf8(mapping.readAll());
+            QRegularExpression codepoint("\\\\u([0-9a-f]{4})");
+            auto matches=codepoint.globalMatch(source);
+            int covered=0;
+            while(matches.hasNext()) {
+                const auto match=matches.next();
+                const QString glyph(QChar(match.captured(1).toUShort(nullptr,16)));
+                QVERIFY2(font.glyphIndexesForString(glyph).value(0)!=0,qPrintable(match.captured(0)));
+                ++covered;
+            }
+            QVERIFY(covered>=57);
         }
-        QVERIFY(covered>=57);
         QVERIFY(!QFile::exists(":/art/hero.svg"));
     }
 
@@ -1064,7 +1075,7 @@ private slots:
         auto *amountInput=item(window->contentItem(),"amountField");
         QVERIFY(amountInput);
         amountInput->forceActiveFocus();
-        QTRY_VERIFY(item(window->contentItem(),"keypad1")->isVisible());
+        QTRY_VERIFY(item(window->contentItem(),"keypad1") && item(window->contentItem(),"keypad1")->isVisible());
         QTest::qWait(80); // Let the footer finish laying out after amount focus.
         for(const QString &key:QStringList{"1","2",".","3","4"}) {
             auto *button=item(window->contentItem(),"keypad"+key);
@@ -1125,6 +1136,112 @@ private slots:
         auto *sync=item(window->contentItem(),"localSyncStatus");
         QVERIFY(sync);
         QCOMPARE(sync->property("text").toString(),QString("Local sync is off"));
+        QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void desktopReferenceFormsPreserveRecordsAndDrafts() {
+        QTemporaryDir dir;
+        Translator translator(dir.path()+"/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(nullptr,dir.path()+"/data");
+        backend.setCurrency("LKR");
+        backend.setReducedMotion(true);
+        QVERIFY(backend.saveRecord("accounts",{{"id","cash"},{"name","Cash"},{"currency","LKR"},{"amount",100000}}));
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors) { for(const auto &e:errors) warnings << e.toString(); });
+        engine.rootContext()->setContextProperty("translator",&translator);
+        engine.rootContext()->setContextProperty("theme",&theme);
+        engine.rootContext()->setContextProperty("backend",&backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1320,900);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto click=[&](const QString &name) {
+            auto *target=item(window->contentItem(),name);
+            if(!target || !target->isVisible()) return false;
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,target->mapToScene(QPointF(target->width()/2,target->height()/2)).toPoint());
+            return true;
+        };
+        window->setProperty("page",3);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+        QPointer<QObject> editor=window->findChild<QObject *>("editor");
+        QVERIFY(editor);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QVERIFY(item(window->contentItem(),"nameField"));
+        item(window->contentItem(),"nameField")->setProperty("text","Reserve");
+        item(window->contentItem(),"amountField")->setProperty("text","2000.00");
+        // The popup can report opened before its icon grid has been polished.
+        QTRY_VERIFY(item(window->contentItem(),"desktopIconcard")->x()>0);
+        QVERIFY(click("desktopIconcard"));
+        QVERIFY(click("saveEntry"));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        const auto account=backend.data()["accounts"].toList().last().toMap();
+        QCOMPARE(account["name"].toString(),QString("Reserve"));
+        QCOMPARE(account["icon"].toString(),QString("card"));
+        QCOMPARE(account["currency"].toString(),QString("LKR"));
+        QCOMPARE(account["amount"].toLongLong(),200000);
+        window->setProperty("page",6);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        item(window->contentItem(),"nameField")->setProperty("text","Next trip");
+        item(window->contentItem(),"amountField")->setProperty("text","5000.00");
+        item(window->contentItem(),"savedField")->setProperty("text","250.00");
+        QTRY_VERIFY(item(window->contentItem(),"desktopIconcomputer")->x()>0);
+        QVERIFY(click("desktopIconflight"));
+        QVERIFY(click("saveEntry"));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        const auto goal=backend.data()["goals"].toList().last().toMap();
+        QCOMPARE(goal["icon"].toString(),QString("flight"));
+        QCOMPARE(goal["saved"].toLongLong(),25000);
+        // The account currency governs transaction records even with another reporting currency selected.
+        backend.setCurrency("USD");
+        window->setProperty("page",1);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        item(window->contentItem(),"nameField")->setProperty("text","LKR purchase");
+        item(window->contentItem(),"amountField")->setProperty("text","10.00");
+        QVERIFY(click("saveEntry"));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        const auto purchase=backend.data()["transactions"].toList().last().toMap();
+        QCOMPARE(purchase["account"].toString(),QString("cash"));
+        QVERIFY(!purchase.contains("currency")); // The existing schema derives it from the account.
+        QTRY_VERIFY(item(window->contentItem(),"desktopRecordAmount"+purchase["id"].toString()));
+        QVERIFY(item(window->contentItem(),"desktopRecordAmount"+purchase["id"].toString())->property("text").toString().contains("LKR 10.00"));
+        QCOMPARE(backend.summary()["expense"].toLongLong(),0);
+        backend.setCurrency("LKR");
+        const auto beforeDraft=backend.data();
+        window->setProperty("page",1);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QTest::keyClick(window,Qt::Key_N,Qt::ControlModifier);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        auto *amountCard=item(window->contentItem(),"desktopAmountCard");
+        QVERIFY(amountCard);
+        QCOMPARE(amountCard->property("color").value<QColor>(),QColor("#DC2626"));
+        QVERIFY(click("transactionTypeTabsOption1"));
+        QCOMPARE(amountCard->property("color").value<QColor>(),QColor("#00E013"));
+        QVERIFY(click("transactionTypeTabsOption2"));
+        QCOMPARE(amountCard->property("color").value<QColor>(),QColor("#7C3AED"));
+        item(window->contentItem(),"nameField")->setProperty("text","Unsaved transfer");
+        item(window->contentItem(),"amountField")->setProperty("text","24.50");
+        window->resize(640,480);
+        QTest::qWait(150);
+        QVERIFY(editor);
+        QVERIFY(editor->property("opened").toBool());
+        QCOMPARE(item(window->contentItem(),"nameField")->property("text").toString(),QString("Unsaved transfer"));
+        QCOMPARE(item(window->contentItem(),"amountField")->property("text").toString(),QString("24.50"));
+        QCOMPARE(backend.data(),beforeDraft);
+        QVERIFY(QMetaObject::invokeMethod(editor,"close"));
+        QTRY_VERIFY(!window->property("desktopEditing").toBool());
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

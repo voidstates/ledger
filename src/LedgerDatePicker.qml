@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Control {
     id: picker
     required property var app
+    property bool compactCalendar: false
+    property string objectPrefix: ""
     property alias text: dateInput.text
     implicitHeight: 54
     function choose(value) {
@@ -16,7 +18,7 @@ Control {
     spacing: 8
     LedgerField {
         id: dateInput
-        objectName: "dateInput"
+        objectName: picker.objectPrefix + "dateInput"
         font.family: LedgerStyle.mono
         Layout.fillWidth: true
         placeholderText: qsTr("YYYY-MM-DD")
@@ -24,8 +26,10 @@ Control {
         maximumLength: 10
     }
     LedgerButton {
-        objectName: "chooseDate"
-        text: qsTr("Calendar")
+        objectName: picker.objectPrefix + "chooseDate"
+        text: picker.compactCalendar ? "▦" : qsTr("Calendar")
+        implicitWidth: picker.compactCalendar ? 44 : contentItem.implicitWidth + 32
+        Accessible.name: qsTr("Calendar")
         fill: LedgerStyle.surface
         implicitHeight: 54
         onClicked: picker.showCalendar(Qt.inputMethod)
@@ -33,7 +37,7 @@ Control {
     }
     Popup {
         id: calendar
-        objectName: "dateCalendar"
+        objectName: picker.objectPrefix + "dateCalendar"
         parent: Overlay.overlay
         width: Math.min(picker.app.width, 384)
         height: Math.min(calendarBody.implicitHeight + padding * 2, picker.app.usableHeight - 16)
@@ -88,7 +92,7 @@ Control {
             }
             MonthGrid {
                 id: days
-                objectName: "calendarGrid"
+                objectName: picker.objectPrefix + "calendarGrid"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 264
                 spacing: 0
@@ -98,7 +102,7 @@ Control {
                 delegate: AbstractButton {
                     id: day
                     required property var model
-                    objectName: "calendarDay" + Qt.formatDate(model.date, "yyyy-MM-dd")
+                    objectName: picker.objectPrefix + "calendarDay" + Qt.formatDate(model.date, "yyyy-MM-dd")
                     readonly property bool selected: picker.text === Qt.formatDate(model.date, "yyyy-MM-dd")
                     focusPolicy: Qt.StrongFocus
                     Accessible.name: model.date.toLocaleDateString(days.locale, Locale.LongFormat)

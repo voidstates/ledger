@@ -1,0 +1,191 @@
+[
+  {
+    "capture": "page-0-1320",
+    "size": "1320x1024",
+    "page": 0,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-1-1320",
+    "size": "1320x1024",
+    "page": 1,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-2-1320",
+    "size": "1320x1024",
+    "page": 2,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-3-1320",
+    "size": "1320x1024",
+    "page": 3,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-4-1320",
+    "size": "1320x1024",
+    "page": 4,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-5-1320",
+    "size": "1320x1024",
+    "page": 5,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-6-1320",
+    "size": "1320x1024",
+    "page": 6,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-7-1320",
+    "size": "1320x1024",
+    "page": 7,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-8-1320",
+    "size": "1320x1024",
+    "page": 8,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-9-1320",
+    "size": "1320x1024",
+    "page": 9,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-10-1320",
+    "size": "1320x1024",
+    "page": 10,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-0-1000",
+    "size": "1000x760",
+    "page": 0,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-1-1000",
+    "size": "1000x760",
+    "page": 1,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-2-1000",
+    "size": "1000x760",
+    "page": 2,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-3-1000",
+    "size": "1000x760",
+    "page": 3,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-5-1000",
+    "size": "1000x760",
+    "page": 5,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-7-1000",
+    "size": "1000x760",
+    "page": 7,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-9-1000",
+    "size": "1000x760",
+    "page": 9,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "page-10-1000",
+    "size": "1000x760",
+    "page": 10,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "form-transaction",
+    "size": "1320x1024",
+    "page": 1,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "form-upcoming",
+    "size": "1320x1024",
+    "page": 2,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "form-account",
+    "size": "1320x1024",
+    "page": 3,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "form-category",
+    "size": "1320x1024",
+    "page": 4,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "form-budget",
+    "size": "1320x1024",
+    "page": 5,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "form-goal",
+    "size": "1320x1024",
+    "page": 6,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "form-bill",
+    "size": "1320x1024",
+    "page": 7,
+    "ok": true,
+    "diagnostics": ""
+  },
+  {
+    "capture": "form-loan",
+    "size": "1320x1024",
+    "page": 8,
+    "ok": true,
+    "diagnostics": ""
+  }
+]

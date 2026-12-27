@@ -1,6 +1,34 @@
 <RCC><qresource prefix="/">
 <file alias="ledger.svg">../share/ledger.svg</file>
 <file>Main.qml</file>
+<file>DesktopCategoryTile.qml</file>
+<file>DesktopFilterPopup.qml</file>
+<file>DesktopIcons.js</file>
+<file>DesktopIconButton.qml</file>
+<file>DesktopIcon.qml</file>
+<file>fonts/DesktopSymbols.ttf</file>
+<file>DesktopBrand.qml</file>
+<file>MobileWelcomePage.qml</file>
+<file>MobileReportsPage.qml</file>
+<file>MobilePlanPage.qml</file>
+<file>MobileDashboardPage.qml</file>
+<file>MobileBudgetsPage.qml</file>
+<file>MobileBackupPage.qml</file>
+<file>MobileActivityPage.qml</file>
+<file>DesktopWelcomePage.qml</file>
+<file>DesktopSegment.qml</file>
+<file>DesktopReportsPage.qml</file>
+<file>DesktopRecord.qml</file>
+<file>DesktopPlanPage.qml</file>
+<file>DesktopPanel.qml</file>
+<file>DesktopMetric.qml</file>
+<file>DesktopHero.qml</file>
+<file>DesktopEditor.qml</file>
+<file>DesktopDashboardPage.qml</file>
+<file>DesktopCashflow.qml</file>
+<file>DesktopBudgetsPage.qml</file>
+<file>DesktopBackupPage.qml</file>
+<file>DesktopActivityPage.qml</file>
 <file>qmldir</file>
 <file>LedgerHeader.qml</file>
 <file>fonts/MaterialSymbolsOutlined.ttf</file>
