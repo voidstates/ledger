@@ -688,12 +688,12 @@ private slots:
     }
 
     void offlineSymbolFontCoversStoredIconMappings() {
-        for(const auto &pair:QList<QPair<QString,QString>>{{":/fonts/MaterialSymbolsOutlined.ttf",":/LedgerIcons.js"},{":/fonts/DesktopSymbols.ttf",":/DesktopIcons.js"}}) {
+        for(const auto &pair:QList<QPair<QString,QString>>{{":/fonts/LedgerSymbols.ttf",":/LedgerSymbols.js"}}) {
             QFile file(pair.first);
             QVERIFY(file.open(QIODevice::ReadOnly));
             QRawFont font(file.readAll(),24);
             QVERIFY(font.isValid());
-            if(pair.first.contains("DesktopSymbols")) QCOMPARE(font.familyName(),QString("Ledger Desktop Symbols"));
+            QCOMPARE(font.familyName(),QString("Ledger Symbols Outlined"));
             QFile mapping(pair.second);
             QVERIFY(mapping.open(QIODevice::ReadOnly));
             const QString source=QString::fromUtf8(mapping.readAll());
@@ -1106,12 +1106,15 @@ private slots:
         QVERIFY(name);
         name->forceActiveFocus();
         for(char c:QByteArray("Coffee category")) QTest::keyClick(window,c);
+        QVERIFY(click("moreIcons"));
+        QTest::qWait(60);
         QVERIFY(click("iconPicker"));
         auto *icons=item(window->contentItem(),"iconPicker");
         QVERIFY(icons);
         auto *iconPopup=icons->property("popup").value<QObject *>();
         QVERIFY(iconPopup);
         QTRY_VERIFY(iconPopup->property("opened").toBool());
+        QTest::keyClick(window,Qt::Key_Home);
         for(int n=0;n<8;++n) QTest::keyClick(window,Qt::Key_Down);
         QTest::keyClick(window,Qt::Key_Return);
         QTRY_VERIFY(!iconPopup->property("visible").toBool());
@@ -1241,7 +1244,7 @@ private slots:
         QCOMPARE(item(window->contentItem(),"amountField")->property("text").toString(),QString("24.50"));
         QCOMPARE(backend.data(),beforeDraft);
         QVERIFY(QMetaObject::invokeMethod(editor,"close"));
-        QTRY_VERIFY(!window->property("desktopEditing").toBool());
+        QTRY_VERIFY(!window->property("entryEditing").toBool());
         QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

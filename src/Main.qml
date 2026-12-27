@@ -27,7 +27,7 @@ ApplicationWindow {
     Material.accent: LedgerStyle.ink
     Material.background: LedgerStyle.paper
     Material.foreground: LedgerStyle.ink
-    readonly property bool mobile: width < 760
+    readonly property bool mobile: Qt.platform.os === "android" || width < 760
     readonly property bool shortWindow: height < 800
     readonly property bool tinyWindow: height < 600
     readonly property real systemTopInset: Qt.platform.os === "android" ? SafeArea.margins.top : 0
@@ -37,35 +37,15 @@ ApplicationWindow {
     readonly property bool numericPadAvailable: mobile && editTable === "transactions" && usableHeight >= 620
     property bool amountPadOpen: false
     onActiveFocusItemChanged: {
-        if (win.mobile && !win.desktopEditing && editor && editor.opened) {
-            let node = activeFocusItem;
-            let inForm = false;
-            let inAmount = false;
-            while (node) {
-                if (node === formScroll) inForm = true;
-                if (node === amountField) inAmount = true;
-                node = node.parent;
-            }
-            if (inForm && (inAmount || "cursorPosition" in activeFocusItem || "currentIndex" in activeFocusItem)) amountPadOpen = inAmount;
+        if(entryEditor && entryEditor.opened && win.mobile) {
+            const focus=activeFocusItem;
+            if(focus === entryEditor.amountInput) { amountPadOpen=win.numericPadAvailable; if(Qt.platform.os === "android" && amountPadOpen) Qt.inputMethod.hide(); }
+            else if(focus && ("cursorPosition" in focus || "currentIndex" in focus)) amountPadOpen=false;
         }
         Qt.callLater(function() { win.revealFocusedFormField(); });
     }
     onHeightChanged: Qt.callLater(function() { win.revealFocusedFormField(); })
-    function revealFocusedFormField() {
-        if (!win.mobile || win.desktopEditing) { if(desktopEditorLoader.item) desktopForm.revealFocus(); return; }
-        if (!editor || !editor.opened || !win.activeFocusItem) return;
-        const flick = formScroll.contentItem as Flickable;
-        if (!flick) return;
-        let ancestor = win.activeFocusItem;
-        while (ancestor && ancestor !== flick.contentItem) ancestor = ancestor.parent;
-        if (!ancestor) return;
-        const field = win.activeFocusItem;
-        const point = field.mapToItem(flick.contentItem, 0, 0);
-        let position = flick.contentY;
-        if (point.y < position + 6) position = point.y - 6;
-        else if (point.y + field.height > position + flick.height - 6) position = point.y + field.height - flick.height + 6;
-        flick.contentY = Math.max(0, Math.min(position, Math.max(0, flick.contentHeight - flick.height)));
-    }
+    function revealFocusedFormField() { if(entryEditor) entryEditor.revealFocus(); }
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property color ink: LedgerStyle.ink
     readonly property color muted: LedgerStyle.muted
@@ -97,9 +77,8 @@ ApplicationWindow {
     readonly property string completionCurrency: completingPlan ? ((backend.data.plans.find(r => r.id === completingPlan) || {}).currency || "") : ""
     property string payingBill: ""
     readonly property bool textEditing: activeFocusItem ? ("cursorPosition" in activeFocusItem || "currentIndex" in activeFocusItem) : false
-    property bool desktopEditing: false
-    readonly property DesktopEditor desktopForm: desktopEditorLoader.item as DesktopEditor
-    readonly property var activeEditor: desktopEditing ? desktopForm : win.mobile ? editor : desktopForm
+    property bool entryEditing: false
+    readonly property var activeEditor: entryEditor
     readonly property bool typing: !!activeEditor && activeEditor.opened || files.opened || workspaceDialog.opened || payment.opened
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     function monthKey(delta) {
@@ -140,7 +119,7 @@ ApplicationWindow {
     }
     function iconText(name) {
         const labels = {
-            spotify: "Spotify", claude: "Claude", money: qsTr("Money"), gym: qsTr("Gym"),
+            spotify: "Spotify", claude: "Claude", card: qsTr("Card"), exchange: qsTr("Currency exchange"), wifi: qsTr("Internet"), phone: qsTr("Mobile"), cloud: qsTr("Cloud"), bolt: qsTr("Utilities"), shield: qsTr("Safety net"), computer: qsTr("Computer"), flight: qsTr("Travel"), money: qsTr("Money"), gym: qsTr("Gym"),
             pool: qsTr("Swimming pool"), grocery: qsTr("Grocery store"), store: qsTr("Store"),
             salary: qsTr("Salary"), freelance: qsTr("Freelance"), investment: qsTr("Investments"),
             wallet: qsTr("Wallet"),
@@ -196,96 +175,24 @@ ApplicationWindow {
         return value === "monthly" ? qsTr("Monthly") : value === "yearly" ? qsTr("Yearly") : qsTr("One time");
     }
     function completePlannedItem(plan) {
-        const accounts = backend.data.accounts.filter(a => a.currency === plan.currency);
-        openEditor("transactions", {name: plan.name, amount: plan.amount, type: plan.type,
-            category: plan.category || "", currency: plan.currency, tags: plan.tags || "",
-            account: accounts.length ? accounts[0].id : "", date: today});
-        completingPlan = plan.id;
-        accountField.currentIndex = accounts.length ? 0 : -1;
+        const accounts=backend.data.accounts.filter(a => a.currency === plan.currency);
+        const account=accounts.length ? accounts[0].id : "";
+        openEditor("transactions",{name:plan.name,amount:plan.amount,type:plan.type,category:plan.category || "",currency:plan.currency,tags:plan.tags || "",account:account,date:today});
+        completingPlan=plan.id;
+        entryEditor.selectAccount(account);
     }
-    function openEditor(table, record) {
-        completingPlan = "";
-        notice = "";
-        editTable = table;
-        original = record || {};
-        if (!win.mobile || win.desktopEditing) { backend.clearError(); desktopForm.prepare(original); desktopForm.open(); return; }
-        nameField.text = original.name || "";
-        amountField.text = original.amount === undefined ? "" : (original.amount / 100).toFixed(2);
-        savedField.text = ((original.saved || 0) / 100).toFixed(2);
-        currencyField.text = original.currency || backend.currency;
-        dateField.text = original.date || (table === "plans" ? ((original.month || backend.month) === today.slice(0, 7) ? today : (original.month || backend.month) + "-01") : today);
-        monthField.text = original.month || backend.month;
-        tagsField.text = original.tags || "";
-        categoryKind.currentIndex = Math.max(0, categoryKind.model.indexOf(original.kind || "both"));
-        colorField.text = original.color || "#a6c9ee";
-        typeField.currentIndex = Math.max(0, typeField.model.indexOf(original.type || "expense"));
-        frequencyField.currentIndex = Math.max(0, frequencyField.model.indexOf(original.frequency || "monthly"));
-        iconField.currentIndex = Math.max(0, iconField.model.indexOf(original.icon || "wallet"));
-        accountField.currentIndex = Math.max(0, accountField.model.findIndex(r => r.id === original.account));
-        destinationField.currentIndex = Math.max(0, destinationField.model.findIndex(r => r.id === original.destination));
-        categoryField.currentIndex = Math.max(0, categoryField.model.findIndex(r => r.id === original.category));
-        parentField.currentIndex = Math.max(0, parentField.model.findIndex(r => r.id === original.parent));
+    function openEditor(table,record) {
+        completingPlan="";
+        notice="";
+        editTable=table;
+        original=record || {};
         backend.clearError();
-        editor.open();
+        amountPadOpen=false;
+        entryEditor.prepare(original);
+        entryEditor.open();
     }
-    function saveEditor() {
-        if (!win.mobile || win.desktopEditing) { desktopForm.save(); return; }
-        let r = Object.assign({}, original, {
-            id: original.id || "",
-            name: nameField.text.trim(),
-            tags: tagsField.text
-        });
-        if (editTable === "categories") {
-            r.kind = categoryKind.currentText;
-            r.color = colorField.text;
-            r.icon = iconField.currentText;
-            r.parent = parentField.currentValue || "";
-            if (!/^#[0-9a-fA-F]{6}$/.test(r.color)) {
-                notice = qsTr("Choose a color in #RRGGBB format.");
-                return;
-            }
-        } else {
-            if (!/^-?\d{1,10}(\.\d{1,2})?$/.test(amountField.text)) {
-                notice = qsTr("Enter a decimal amount, for example 24.50.");
-                return;
-            }
-            r.amount = Math.round(Number(amountField.text) * 100);
-            r.currency = currencyField.text.trim().toUpperCase();
-            if (editTable === "accounts")
-                r.icon = iconField.currentText;
-            if (editTable === "transactions") {
-                r.account = accountField.currentValue || "";
-                r.destination = destinationField.currentValue || "";
-                r.category = categoryField.currentValue || "";
-                r.type = typeField.currentText;
-                r.date = dateField.text;
-            }
-            if (editTable === "plans") {
-                r.type = typeField.currentText;
-                r.date = dateField.text;
-            }
-            if (editTable === "plans" || editTable === "budgets") {
-                r.month = editTable === "plans" ? dateField.text.slice(0, 7) : monthField.text;
-                r.category = categoryField.currentValue || "";
-            }
-            if (editTable === "bills") {
-                r.category = categoryField.currentValue || "";
-                r.date = dateField.text;
-                r.frequency = frequencyField.currentText;
-            }
-            if (editTable === "goals" || editTable === "debts") {
-                if (!/^\d{1,10}(\.\d{1,2})?$/.test(savedField.text)) {
-                    notice = qsTr("Enter a valid progress amount.");
-                    return;
-                }
-                r.saved = Math.round(Number(savedField.text) * 100);
-            }
-        }
-        if (completingPlan ? backend.completePlan(completingPlan, r) : backend.saveEditedRecord(editTable, r, original)) {
-            editor.close();
-            notice = qsTr("Saved on this device.");
-        }
-    }
+    function saveEditor() { entryEditor.save(); }
+    function openMonthPicker() { mainHeader.openMonth(); }
     Binding { target: LedgerStyle; property: "motionEnabled"; value: !backend.reducedMotion }
     Binding { target: LedgerStyle; property: "compactLayout"; value: win.shortWindow }
     Shortcut {
@@ -362,7 +269,7 @@ ApplicationWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: win.systemBottomInset + 20
-        width: Math.min(296, win.width - 32)
+        width: Math.min(348, win.width - 24)
         height: 56
         z: 12
         LayoutMirroring.enabled: win.rightToLeft
@@ -441,7 +348,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 0
-                LedgerHeader { id: mainHeader; app: win; Layout.fillWidth: true }
+                LedgerHeader { id: mainHeader; app: win; visible: !win.mobile; Layout.fillWidth: true }
+                MobileHeader { app: win; visible: win.mobile; Layout.fillWidth: true }
                 LedgerCard {
                     visible: backend.error !== "" || win.notice !== ""
                     Layout.fillWidth: true
@@ -506,8 +414,8 @@ ApplicationWindow {
                             Loader {
                                 id: pageLoader
                                 objectName: "currentView"
-                                Layout.maximumWidth: win.mobile ? Number.POSITIVE_INFINITY : 1088
-                                Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+                                Layout.maximumWidth: win.mobile ? 408 : 1088
+                                Layout.alignment: (win.mobile ? Qt.AlignHCenter : Qt.AlignLeft) | Qt.AlignTop
                                 active: !win.welcoming && (win.workspaceAvailable || win.page === 10)
                                 asynchronous: true
                                 Layout.fillWidth: true
@@ -550,28 +458,8 @@ ApplicationWindow {
                                     pageLoader.active = true;
                                 }
                             }
-                            Item { visible: !win.mobile; Layout.fillWidth: true; implicitHeight: 16 }
-                            RowLayout {
-                                visible: win.mobile
-                                Layout.fillWidth: true
-                                Layout.leftMargin: win.mobile ? 20 : 32
-                                Layout.rightMargin: win.mobile ? 20 : 32
-                                Layout.topMargin: 6
-                                Layout.bottomMargin: win.mobile ? 112 + win.systemBottomInset : 28
-                                LedgerLabel {
-                                    text: qsTr("Local-first. Offline-ready.")
-                                    color: LedgerStyle.muted
-                                    font.pixelSize: 10
-                                    Layout.fillWidth: true
-                                }
-                                LedgerButton {
-                                    text: "?"
-                                    implicitWidth: 44
-                                    fill: LedgerStyle.card
-                                    Accessible.name: qsTr("Keyboard shortcuts")
-                                    onClicked: help.open()
-                                }
-                            }
+                            Item { Layout.fillWidth: true; implicitHeight: win.mobile ? 100+win.systemBottomInset : 16 }
+
                         }
                     }
                 }
@@ -589,532 +477,7 @@ ApplicationWindow {
         visible: win.welcoming
         z: 20
     }
-    Loader {
-        id: desktopEditorLoader
-        active: !win.mobile || win.desktopEditing
-        sourceComponent: Component { DesktopEditor { app: win } }
-    }
-    Dialog {
-        id: editor
-        objectName: (win.mobile ? "editor" : "mobile-editor")
-        parent: Overlay.overlay
-        x: (parent.width - width) / 2
-        y: win.systemTopInset + (win.usableHeight - height) / 2
-        width: Math.min(win.width - 24, 560)
-        height: Math.min(win.usableHeight - 30, win.mobile ? 790 : 760)
-        modal: true
-        focus: true
-        closePolicy: Popup.NoAutoClose
-        padding: win.compactEditor ? 10 : win.mobile ? 16 : 24
-        title: original.id ? qsTr("Edit record") : editTable === "transactions" ? qsTr("Add a transaction") : qsTr("A new little entry")
-        font.family: LedgerStyle.family
-        Material.roundedScale: theme.radius
-        background: Rectangle {
-            color: LedgerStyle.card
-            radius: 24
-        }
-        header: Item {
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-            implicitHeight: win.compactEditor ? 60 : 98
-            ColumnLayout {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: win.compactEditor ? 12 : 24
-                spacing: 6
-                LedgerLabel {
-                    text: editor.title
-                    font.pixelSize: win.compactEditor ? 20 : 24
-                    font.weight: Font.ExtraBold
-                    Layout.fillWidth: true
-                    Layout.rightMargin: 64
-                }
-                LedgerLabel {
-                    text: qsTr("Saved locally. Paired devices sync saved changes.")
-                    font.pixelSize: 11
-                    color: LedgerStyle.muted
-                }
-            }
-            LedgerIcon {
-                name: win.editTable === "transactions" ? "activity" : win.editTable === "plans" || win.editTable === "bills" ? "calendar" : "wallet"
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.rightMargin: 12
-                anchors.topMargin: 12
-                width: 40
-                height: 40
-            }
-        }
-        onOpened: {
-            win.amountPadOpen = win.mobile && win.editTable === "transactions";
-            if (win.mobile && win.editTable === "transactions") amountField.forceActiveFocus();
-            else nameField.forceActiveFocus();
-        }
-        contentItem: ScrollView {
-            id: formScroll
-            objectName: (win.mobile ? "entryForm" : "mobile-entryForm")
-            onAvailableHeightChanged: Qt.callLater(function() { win.revealFocusedFormField(); })
-            contentWidth: availableWidth
-            clip: true
-            ColumnLayout {
-                width: formScroll.availableWidth
-                LedgerLabel {
-                    objectName: (win.mobile ? "entryError" : "mobile-entryError")
-                    visible: backend.error !== "" || win.notice !== ""
-                    text: backend.error || win.notice
-                    color: LedgerStyle.ink
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                }
-                LedgerButton {
-                    visible: win.editTable === "transactions" && accountField.count === 0
-                    text: qsTr("Create an account first")
-                    fill: LedgerStyle.surface
-                    Layout.fillWidth: true
-                    onClicked: { editor.close(); win.page = 3; }
-                }
-                spacing: 10
-                LayoutMirroring.enabled: win.rightToLeft
-                LayoutMirroring.childrenInherit: true
-                LedgerLabel {
-                    visible: win.editTable !== "categories"
-                    text: win.editTable === "accounts" ? qsTr("Opening balance") : win.editTable === "transactions" ? qsTr("Amount") : qsTr("Amount / target")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerField {
-                    id: amountField
-                    objectName: (win.mobile ? "amountField" : "mobile-amountField")
-                    font.family: LedgerStyle.mono
-                    readOnly: Qt.platform.os === "android" && win.numericPadAvailable
-                    visible: win.editTable !== "categories"
-                    Layout.fillWidth: true
-                    implicitHeight: win.editTable === "transactions" ? 78 : 54
-                    font.pixelSize: win.editTable === "transactions" ? 34 : 18
-                    font.weight: Font.ExtraBold
-                    placeholderText: "0.00"
-                    inputMethodHints: Qt.ImhFormattedNumbersOnly
-                    Accessible.name: qsTr("Amount")
-                }
-                LedgerLabel {
-                    visible: win.editTable === "transactions"
-                    text: win.currencyFor({
-                        account: accountField.currentValue || ""
-                    })
-                    color: LedgerStyle.muted
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                }
-                LedgerLabel {
-                    text: win.editTable === "transactions" ? qsTr("Payee / description") : qsTr("Name")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerField {
-                    id: nameField
-                    objectName: (win.mobile ? "nameField" : "mobile-nameField")
-                    Layout.fillWidth: true
-                    placeholderText: win.editTable === "transactions" ? qsTr("Who was it for?") : qsTr("Give it a name")
-                    maximumLength: 200
-                }
-                LedgerLabel {
-                    visible: win.editTable !== "categories" && win.editTable !== "transactions"
-                    text: qsTr("Currency")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerField {
-                    id: currencyField
-                    visible: win.editTable !== "categories" && win.editTable !== "transactions"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Three-letter code, for example USD")
-                    maximumLength: 3
-                }
-                LedgerLabel {
-                    visible: win.editTable === "transactions" || win.editTable === "plans"
-                    text: qsTr("Type")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerCombo {
-                    id: typeField
-                    enabled: !win.completingPlan
-                    objectName: (win.mobile ? "typePicker" : "mobile-typePicker")
-                    visible: win.editTable === "transactions" || win.editTable === "plans"
-                    Layout.fillWidth: true
-                    model: win.editTable === "plans" ? ["expense", "income"] : ["expense", "income", "transfer"]
-                    accessibleLabel: qsTr("Transaction type")
-                    displayText: win.typeText(currentText)
-                    delegate: ItemDelegate {
-                        id: typeOption
-                        required property string modelData
-                        required property int index
-                        width: typeField.width
-                        height: 46
-                        text: win.typeText(modelData)
-                        font.family: LedgerStyle.family
-                        contentItem: LedgerLabel {
-                            text: typeOption.text
-                            font: typeOption.font
-                            verticalAlignment: Text.AlignVCenter
-                            leftPadding: 8
-                            rightPadding: 8
-                        }
-                        highlighted: typeField.highlightedIndex === index
-                    }
-                }
-                LedgerLabel {
-                    visible: win.editTable === "transactions"
-                    text: qsTr("Account")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerCombo {
-                    id: accountField
-                    objectName: (win.mobile ? "accountPicker" : "mobile-accountPicker")
-                    visible: win.editTable === "transactions"
-                    Layout.fillWidth: true
-                    model: win.completingPlan ? backend.data.accounts.filter(a => a.currency === win.completionCurrency) : backend.data.accounts
-                    textRole: "name"
-                    valueRole: "id"
-                    accessibleLabel: qsTr("Account")
-                }
-                LedgerLabel {
-                    visible: win.editTable === "transactions" && typeField.currentText === "transfer"
-                    text: qsTr("Destination account")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerCombo {
-                    id: destinationField
-                    visible: win.editTable === "transactions" && typeField.currentText === "transfer"
-                    Layout.fillWidth: true
-                    model: backend.data.accounts
-                    textRole: "name"
-                    valueRole: "id"
-                    accessibleLabel: qsTr("Destination account")
-                }
-                LedgerLabel {
-                    visible: ["transactions", "budgets", "plans", "bills"].includes(win.editTable)
-                    text: qsTr("Category")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerCombo {
-                    id: categoryField
-                    objectName: (win.mobile ? "categoryPicker" : "mobile-categoryPicker")
-                    visible: ["transactions", "budgets", "plans", "bills"].includes(win.editTable)
-                    Layout.fillWidth: true
-                    model: [
-                        {
-                            id: "",
-                            name: qsTr("Uncategorized"), icon: "other"
-                        }
-                    ].concat(backend.data.categories.filter(c => !c.kind || c.kind === "both" || c.id === win.original.category || c.kind === (["budgets", "bills"].includes(win.editTable) ? "expense" : typeField.currentText)))
-                    textRole: "name"
-                    valueRole: "id"
-                    iconRole: "icon"
-                    accessibleLabel: qsTr("Category")
-                }
-                LedgerLabel {
-                    visible: win.editTable === "categories"
-                    text: qsTr("Category type")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                }
-                LedgerCombo {
-                    id: categoryKind
-                    objectName: (win.mobile ? "categoryKind" : "mobile-categoryKind")
-                    visible: win.editTable === "categories"
-                    Layout.fillWidth: true
-                    model: ["both", "expense", "income"]
-                    displayText: currentText === "both" ? qsTr("Income and expenses") : win.typeText(currentText)
-                    accessibleLabel: qsTr("Category type")
-                    delegate: ItemDelegate {
-                        id: kindOption
-                        required property string modelData
-                        width: categoryKind.width
-                        height: 46
-                        text: modelData === "both" ? qsTr("Income and expenses") : win.typeText(modelData)
-                        contentItem: LedgerLabel { text: kindOption.text; verticalAlignment: Text.AlignVCenter }
-                    }
-                }
-                LedgerLabel {
-                    visible: win.editTable === "categories"
-                    text: qsTr("Parent category")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerCombo {
-                    id: parentField
-                    objectName: (win.mobile ? "parentPicker" : "mobile-parentPicker")
-                    visible: win.editTable === "categories"
-                    Layout.fillWidth: true
-                    model: [
-                        {
-                            id: "",
-                            name: qsTr("None")
-                        }
-                    ].concat(backend.data.categories)
-                    textRole: "name"
-                    valueRole: "id"
-                    iconRole: "icon"
-                    accessibleLabel: qsTr("Parent category")
-                }
-                LedgerLabel {
-                    visible: ["transactions", "bills", "plans"].includes(win.editTable)
-                    text: qsTr("Date")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerDatePicker {
-                    id: dateField
-                    objectName: (win.mobile ? "entryDate" : "mobile-entryDate")
-                    objectPrefix: win.mobile ? "" : "mobile-"
-                    app: win
-                    visible: ["transactions", "bills", "plans"].includes(win.editTable)
-                    Layout.fillWidth: true
-                }
-                LedgerLabel {
-                    visible: win.editTable === "budgets"
-                    text: qsTr("Month")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerField {
-                    id: monthField
-                    visible: win.editTable === "budgets"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("YYYY-MM")
-                }
-                LedgerLabel {
-                    visible: win.editTable === "goals" || win.editTable === "debts"
-                    text: win.editTable === "debts" ? qsTr("Repaid so far") : qsTr("Saved so far")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerField {
-                    id: savedField
-                    visible: win.editTable === "goals" || win.editTable === "debts"
-                    Layout.fillWidth: true
-                    placeholderText: "0.00"
-                    Accessible.name: win.editTable === "debts" ? qsTr("Repaid so far") : qsTr("Saved so far")
-                }
-                LedgerLabel {
-                    visible: win.editTable === "bills"
-                    text: qsTr("Recurrence")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerCombo {
-                    id: frequencyField
-                    objectName: (win.mobile ? "recurrencePicker" : "mobile-recurrencePicker")
-                    visible: win.editTable === "bills"
-                    Layout.fillWidth: true
-                    model: ["monthly", "yearly", "once"]
-                    accessibleLabel: qsTr("Recurrence")
-                    displayText: win.frequencyText(currentText)
-                    delegate: ItemDelegate {
-                        id: frequencyOption
-                        required property string modelData
-                        required property int index
-                        width: frequencyField.width
-                        height: 46
-                        text: win.frequencyText(modelData)
-                        font.family: LedgerStyle.family
-                        contentItem: LedgerLabel {
-                            text: frequencyOption.text
-                            font: frequencyOption.font
-                            verticalAlignment: Text.AlignVCenter
-                            leftPadding: 8
-                            rightPadding: 8
-                        }
-                        highlighted: frequencyField.highlightedIndex === index
-                    }
-                }
-                LedgerLabel {
-                    visible: win.editTable === "categories" || win.editTable === "accounts"
-                    text: qsTr("Icon")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                RowLayout {
-                    visible: win.editTable === "categories" || win.editTable === "accounts"
-                    Layout.fillWidth: true
-                    LedgerIcon {
-                        name: iconField.currentText || "wallet"
-                    }
-                    LedgerCombo {
-                        id: iconField
-                        displayText: win.iconText(currentText)
-                        delegate: ItemDelegate {
-                            required property string modelData
-                            required property int index
-                            width: iconField.width
-                            height: 46
-                            highlighted: iconField.highlightedIndex === index
-                            contentItem: RowLayout {
-                                spacing: 10
-                                LedgerIcon {
-                                    name: modelData
-                                    Layout.preferredWidth: 28
-                                    Layout.preferredHeight: 28
-                                }
-                                LedgerLabel {
-                                    text: win.iconText(modelData)
-                                    Layout.fillWidth: true
-                                    font.pixelSize: 13
-                                }
-                            }
-                        }
-                        objectName: (win.mobile ? "iconPicker" : "mobile-iconPicker")
-                        Layout.fillWidth: true
-                        model: ["wallet", "home", "basket", "star", "savings", "chart", "calendar", "coin", "coffee", "transport", "health", "shopping", "travel", "education", "gift", "jar", "subscription", "loan", "spotify", "claude", "money", "gym", "pool", "grocery", "store", "salary", "freelance", "investment"]
-                        accessibleLabel: qsTr("Icon")
-                    }
-                }
-                LedgerLabel {
-                    visible: win.editTable === "categories"
-                    text: qsTr("Color")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerField {
-                    id: colorField
-                    objectName: (win.mobile ? "categoryColor" : "mobile-categoryColor")
-                    visible: win.editTable === "categories"
-                    Layout.fillWidth: true
-                    placeholderText: "#RRGGBB"
-                    Accessible.name: qsTr("Category color")
-                }
-                Flow {
-                    visible: win.editTable === "categories"
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Repeater {
-                        model: ["#FF6B2C", "#FFC93C", "#3EA2F0", "#2DBE7E", "#D92D55", "#8B6FE8"]
-                        delegate: LedgerButton {
-                            required property string modelData
-                            objectName: (win.mobile ? "color" : "mobile-color") + modelData
-                            implicitWidth: 44
-                            implicitHeight: 44
-                            fill: modelData
-                            outlined: true
-                            Accessible.name: qsTr("Use color %1").arg(modelData)
-                            onClicked: colorField.text = modelData
-                        }
-                    }
-                }
-                LedgerLabel {
-                    text: qsTr("Tags / notes")
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.fillWidth: true
-                }
-                LedgerField {
-                    id: tagsField
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Add a little context")
-                    maximumLength: 500
-                }
-                LedgerLabel {
-                    visible: backend.error !== ""
-                    text: backend.error
-                    color: LedgerStyle.ink
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    font.pixelSize: 12
-                }
-                LedgerLabel {
-                    visible: win.notice !== ""
-                    text: win.notice
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    font.pixelSize: 12
-                }
-            }
-        }
-        footer: ColumnLayout {
-            spacing: 8
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-            GridLayout {
-                visible: win.numericPadAvailable && win.amountPadOpen
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                columns: 3
-                layoutDirection: Qt.LeftToRight
-                LayoutMirroring.enabled: false
-                LayoutMirroring.childrenInherit: false
-                rowSpacing: 6
-                columnSpacing: 6
-                Repeater {
-                    model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"]
-                    delegate: LedgerButton {
-                        required property string modelData
-                        objectName: (win.mobile ? "keypad" : "mobile-keypad") + modelData
-                        focusPolicy: Qt.NoFocus
-                        text: modelData
-                        Layout.fillWidth: true
-                        implicitHeight: 44
-                        fill: LedgerStyle.paper
-                        font.pixelSize: 22
-                        font.family: LedgerStyle.mono
-                        Accessible.name: modelData === "⌫" ? qsTr("Backspace") : modelData
-                        onClicked: {
-                            if (modelData === "⌫")
-                                amountField.text = amountField.text.slice(0, -1);
-                            else if (modelData !== "." || !amountField.text.includes("."))
-                                amountField.text += modelData;
-                        }
-                    }
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: win.compactEditor ? 8 : 16
-                spacing: 10
-                LedgerButton {
-                    text: qsTr("Cancel")
-                    Layout.fillWidth: true
-                    fill: LedgerStyle.paper
-                    onClicked: editor.close()
-                }
-                LedgerButton {
-                    objectName: (win.mobile ? "saveEntry" : "mobile-saveEntry")
-                    text: qsTr("Save")
-                    Layout.fillWidth: true
-                    fill: LedgerStyle.ink
-                    onClicked: {
-                        win.saveEditor();
-                        if (editor.opened && (backend.error || win.notice)) {
-                            const flick = formScroll.contentItem as Flickable;
-                            if (flick) flick.contentY = 0;
-                        }
-                    }
-                }
-            }
-        }
-    }
+    LedgerEntryEditor { id: entryEditor; app: win }
     Dialog {
         id: discard
         Material.accent: LedgerStyle.ink

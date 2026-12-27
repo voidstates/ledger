@@ -8,7 +8,7 @@ Control {
     property bool compactCalendar: false
     property string objectPrefix: ""
     property alias text: dateInput.text
-    implicitHeight: 54
+    implicitHeight: picker.compactCalendar ? 46 : 54
     function choose(value) {
         dateInput.text = Qt.formatDate(value, "yyyy-MM-dd");
         calendar.close();
@@ -20,6 +20,9 @@ Control {
         id: dateInput
         objectName: picker.objectPrefix + "dateInput"
         font.family: LedgerStyle.mono
+        font.pixelSize: picker.compactCalendar ? 12 : 15
+        leftPadding: picker.compactCalendar ? 8 : 16
+        rightPadding: picker.compactCalendar ? 8 : 16
         Layout.fillWidth: true
         placeholderText: qsTr("YYYY-MM-DD")
         Accessible.name: qsTr("Date")
@@ -31,7 +34,7 @@ Control {
         implicitWidth: picker.compactCalendar ? 44 : contentItem.implicitWidth + 32
         Accessible.name: qsTr("Calendar")
         fill: LedgerStyle.surface
-        implicitHeight: 54
+        implicitHeight: picker.compactCalendar ? 46 : 54
         onClicked: picker.showCalendar(Qt.inputMethod)
     }
     }

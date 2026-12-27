@@ -20,7 +20,7 @@ QtObject {
     readonly property real mobileGap: 12
     readonly property FontLoader bundledFont: FontLoader { source: "qrc:/fonts/PlusJakartaSans.ttf" }
     readonly property FontLoader monoFont: FontLoader { source: "qrc:/fonts/JetBrainsMono.ttf" }
-    readonly property FontLoader symbolFont: FontLoader { source: "qrc:/fonts/MaterialSymbolsOutlined.ttf" }
+    readonly property FontLoader symbolFont: FontLoader { source: "qrc:/fonts/LedgerSymbols.ttf" }
     readonly property string family: bundledFont.name
     readonly property string mono: monoFont.name
     readonly property string symbols: symbolFont.name

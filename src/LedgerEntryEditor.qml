@@ -5,6 +5,10 @@ import QtQuick.Layouts
 Dialog {
     id: dialog
     required property var app
+    readonly property var amountInput: amountField
+    property bool showAllIcons: !app.mobile
+    readonly property real keyboardTop: Qt.inputMethod.visible && Qt.inputMethod.keyboardRectangle.height > 0 && Qt.inputMethod.keyboardRectangle.y > app.systemTopInset + 180 ? Qt.inputMethod.keyboardRectangle.y : app.height
+    readonly property real availableSpace: app.mobile ? Math.max(180, Math.min(app.usableHeight, keyboardTop - app.systemTopInset)) : app.height
     readonly property string table: app.editTable
     readonly property bool transaction: table === "transactions"
     readonly property bool category: table === "categories"
@@ -17,10 +21,10 @@ Dialog {
     objectName: "editor"
     parent: Overlay.overlay
     x: (parent.width - width) / 2
-    y: Math.max(12, (app.height - height) / 2)
+    y: app.systemTopInset + Math.max(8, (availableSpace - height) / 2)
     width: Math.min(448, app.width - 32)
-    height: Math.min(app.height - 32, 860, formBody.implicitHeight + 200)
-    padding: 24
+    height: Math.max(180, Math.min(availableSpace - 16, 860, formBody.implicitHeight + header.implicitHeight + footer.implicitHeight + padding * 2))
+    padding: app.mobile ? 20 : 24
     modal: true
     focus: true
     closePolicy: Popup.NoAutoClose
@@ -30,6 +34,7 @@ Dialog {
         border.color: LedgerStyle.border
     }
     function prepare(record) {
+        showAllIcons = !app.mobile;
         nameField.text = record.name || "";
         amountField.text = record.amount === undefined ? "" : (record.amount / 100).toFixed(2);
         savedField.text = ((record.saved || 0) / 100).toFixed(2);
@@ -39,7 +44,7 @@ Dialog {
         monthField.text = record.month || backend.month;
         tagsField.text = record.tags || "";
         frequencyField.currentIndex = Math.max(0, frequencyField.model.indexOf(record.frequency || "monthly"));
-        categoryKind.currentIndex = Math.max(0, categoryKind.model.indexOf(record.kind || "both"));
+        categoryKind.currentIndex = Math.max(0, categoryKind.model.indexOf(record.kind || (record.id ? "both" : "expense")));
         categoryField.currentIndex = Math.max(0, categoryField.model.findIndex(c => c.id === record.category));
         parentField.currentIndex = Math.max(0, parentField.model.findIndex(c => c.id === record.parent));
         accountField.currentIndex = Math.max(0, accountField.model.findIndex(a => a.id === record.account));
@@ -49,6 +54,9 @@ Dialog {
         const flick = form.contentItem as Flickable;
         if (flick)
             flick.contentY = 0;
+    }
+    function selectAccount(account) {
+        accountField.currentIndex = Math.max(0, accountField.model.findIndex(a => a.id === account));
     }
     function save() {
         let r = Object.assign({}, app.original, {
@@ -131,14 +139,14 @@ Dialog {
             flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), y + field.height - flick.height + 6);
     }
     onOpened: {
-        app.desktopEditing = true;
+        app.entryEditing = true;
         nameField.forceActiveFocus();
     }
     onClosed: {
         const owner = app;
         Qt.callLater(function () {
-            if (owner && (!owner.desktopForm || !owner.desktopForm.opened))
-                owner.desktopEditing = false;
+            if (owner && (!owner.activeEditor || !owner.activeEditor.opened))
+                owner.entryEditing = false;
         });
     }
     header: Item {
@@ -148,14 +156,14 @@ Dialog {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                leftMargin: 24
+                leftMargin: dialog.app.mobile ? 20 : 24
                 rightMargin: 76
                 topMargin: 24
             }
             spacing: 5
             LedgerLabel {
                 text: dialog.app.original.id ? qsTr("Edit record") : dialog.recordTitle
-                font.pixelSize: 20
+                font.pixelSize: dialog.app.mobile ? 18 : 20
                 font.weight: Font.ExtraBold
                 Layout.fillWidth: true
             }
@@ -188,7 +196,7 @@ Dialog {
         ColumnLayout {
             id: formBody
             width: form.availableWidth
-            spacing: 16
+            spacing: dialog.app.mobile ? 12 : 16
             LedgerLabel {
                 objectName: "entryError"
                 visible: backend.error !== "" || dialog.app.notice !== ""
@@ -222,10 +230,10 @@ Dialog {
             DesktopSegment {
                 visible: dialog.category
                 Layout.fillWidth: true
-                options: [qsTr("Shared"), qsTr("Expense"), qsTr("Income")]
-                currentIndex: categoryKind.currentIndex
+                options: dialog.app.mobile ? [qsTr("Expense"), qsTr("Income"), qsTr("Shared")] : [qsTr("Shared"), qsTr("Expense"), qsTr("Income")]
+                currentIndex: dialog.app.mobile ? [1, 2, 0].indexOf(categoryKind.currentIndex) : categoryKind.currentIndex
                 onSelected: function (index) {
-                    categoryKind.currentIndex = index;
+                    categoryKind.currentIndex = dialog.app.mobile ? [1, 2, 0][index] : index;
                 }
             }
             DesktopSegment {
@@ -287,19 +295,32 @@ Dialog {
                     color: dialog.amountInk
                     placeholderTextColor: dialog.amountInk
                     placeholderText: "0.00"
+                    readOnly: Qt.platform.os === "android" && dialog.app.numericPadAvailable
                     inputMethodHints: Qt.ImhFormattedNumbersOnly
                     background: Item {}
                     Accessible.name: qsTr("Amount")
                 }
             }
-            LedgerLabel {
-                text: qsTr("Select icon")
-                font.pixelSize: 11
-                font.weight: Font.Bold
+            RowLayout {
+                Layout.fillWidth: true
+                LedgerLabel {
+                    text: qsTr("Select icon")
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    Layout.fillWidth: true
+                }
+                LedgerButton {
+                    objectName: "moreIcons"
+                    visible: dialog.app.mobile
+                    text: qsTr("More icons")
+                    font.pixelSize: 11
+                    fill: LedgerStyle.surface
+                    onClicked: dialog.showAllIcons = !dialog.showAllIcons
+                }
             }
             GridLayout {
                 Layout.fillWidth: true
-                columns: 6
+                columns: Math.max(3, Math.min(6, Math.floor((width + 8) / 52)))
                 columnSpacing: 8
                 rowSpacing: 8
                 Repeater {
@@ -321,6 +342,7 @@ Dialog {
             LedgerCombo {
                 id: iconField
                 objectName: "iconPicker"
+                visible: dialog.showAllIcons
                 Layout.fillWidth: true
                 implicitHeight: 44
                 Layout.minimumHeight: 44
@@ -347,7 +369,7 @@ Dialog {
                 }
             }
             LedgerLabel {
-                text: dialog.table === "accounts" ? qsTr("Account name") : dialog.category ? qsTr("Category name") : dialog.transaction ? qsTr("Payee / description") : qsTr("Name")
+                text: dialog.table === "accounts" ? qsTr("Account name") : dialog.category ? qsTr("Category name") : dialog.transaction ? (dialog.app.mobile ? qsTr("Title") : qsTr("Payee / description")) : qsTr("Name")
                 font.pixelSize: 11
                 font.weight: Font.Bold
             }
@@ -618,23 +640,66 @@ Dialog {
             }
         }
     }
-    footer: Item {
-        implicitHeight: 80
+    footer: ColumnLayout {
+        spacing: 8
+        GridLayout {
+            visible: dialog.app.numericPadAvailable && dialog.app.amountPadOpen
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            columns: 3
+            rowSpacing: 6
+            columnSpacing: 6
+            LayoutMirroring.enabled: false
+            Repeater {
+                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"]
+                delegate: LedgerButton {
+                    required property string modelData
+                    objectName: "keypad" + modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 44
+                    font.family: LedgerStyle.mono
+                    font.pixelSize: 22
+                    focusPolicy: Qt.NoFocus
+                    text: modelData
+                    Accessible.name: modelData === "⌫" ? qsTr("Backspace") : modelData
+                    onClicked: {
+                        if (modelData === "⌫")
+                            amountField.text = amountField.text.slice(0, -1);
+                        else if (modelData !== "." || !amountField.text.includes("."))
+                            amountField.text += modelData;
+                    }
+                }
+            }
+        }
         RowLayout {
-            anchors.fill: parent
-            anchors.margins: 20
+            Layout.fillWidth: true
+            LedgerButton {
+                visible: !!dialog.app.original.id
+                text: qsTr("Delete")
+                fill: LedgerStyle.surface
+                onClicked: {
+                    dialog.close();
+                    dialog.app.askDelete(dialog.table, dialog.app.original.id);
+                }
+            }
+            Layout.margins: 16
             spacing: 10
             Item {
+                visible: !dialog.app.mobile
                 Layout.fillWidth: true
             }
             LedgerButton {
                 text: qsTr("Cancel")
+                Layout.fillWidth: dialog.app.mobile
                 fill: LedgerStyle.surface
                 onClicked: dialog.close()
             }
             LedgerButton {
                 objectName: "saveEntry"
                 text: dialog.saveLabel
+                Layout.fillWidth: dialog.app.mobile
+                font.pixelSize: dialog.app.mobile ? 12 : 13
                 fill: dialog.table === "plans" ? LedgerStyle.neon : LedgerStyle.ink
                 onClicked: dialog.save()
             }

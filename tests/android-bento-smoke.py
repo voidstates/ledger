@@ -114,9 +114,9 @@ try:
             time.sleep(1)
     tap(tree, "Start offline")
     tree = snapshot("home")
-    control(tree, "Overview")
+    control(tree, "Total balance")
     tree = reveal(tree, "Total balance", "home-balances")
-    for label in ("Plan", "Activity", "Budgets", "Home"):
+    for label in ("Monthly plan", "Activity", "Goals", "Home"):
         tap(tree, label)
         tree = snapshot(label.lower())
     tap(tree, "Activity")
@@ -126,13 +126,13 @@ try:
     tree = snapshot("add-transaction")
     dismiss_keyboard()
     tree = snapshot("entry-keyboard-dismissed")
-    tree = reveal(tree, "Payee / description", "add-transaction-fields")
-    control(tree, "Save")
+    tree = reveal(tree, "Title", "add-transaction-fields")
+    control(tree, "Save transaction")
     tree = reveal(tree, "Who was it for?", "entry-payee-field")
     tap(tree, "Who was it for?")
     tree = snapshot("entry-with-keyboard")
     control(tree, "Who was it for?")
-    control(tree, "Save")
+    control(tree, "Save transaction")
     dismiss_keyboard()
     tree = snapshot("entry-ready-for-calendar")
     tree = reveal(tree, "Calendar", "entry-calendar-control")
@@ -202,6 +202,7 @@ try:
         tree = reveal(tree, "Backup & categories", "synced-backup-link")
         tap(tree, "Backup & categories")
         tree = snapshot("synced-backup")
+        tree = reveal(tree, "Categories", "settings-categories-row")
         tap(tree, "Categories")
         tree = snapshot("phone-categories")
         tap(tree, "Add category")
@@ -211,7 +212,7 @@ try:
         adb("shell", "input", "text", "Phone_sync_category")
         dismiss_keyboard()
         tree = snapshot("phone-category-ready")
-        tap(tree, "Save")
+        tap(tree, "Save category")
         for attempt in range(40):
             document = json.loads((data / "Personal.json").read_text())
             if any(r["name"] == "Phone_sync_category" for r in document["categories"]):
@@ -225,7 +226,7 @@ try:
     adb("shell", "am", "start", "-W", "-n", APP + "/com.voidstates.ledger.bento.LedgerActivity")
     time.sleep(1)
     tree = snapshot("relaunch")
-    control(tree, "Overview" if paired else "Start offline")
+    control(tree, "Total balance" if paired else "Start offline")
     assert adb("shell", "pidof", APP).strip(), "Ledger did not survive relaunch"
 finally:
     if peer:

@@ -13,6 +13,7 @@ Rectangle {
         if(app.page === 9) app.openFile("export");
         else app.openEditor(app.page === 3 ? "accounts" : [5,6].includes(app.page) ? "goals" : [7,8].includes(app.page) ? "bills" : "transactions",{});
     }
+    function openMonth() { month.open(); }
     function focusSearch() { search.forceActiveFocus(); search.selectAll(); }
     Rectangle { visible: !header.app.mobile; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: LedgerStyle.border }
     ColumnLayout {
@@ -57,7 +58,7 @@ Rectangle {
                 }
             }
             LedgerButton {
-                objectName: "monthPicker"
+                objectName: header.app.mobile ? "desktopMonthPicker" : "monthPicker"
                 text: {
                     const language = translator.language;
                     return new Date(backend.month + "-15").toLocaleDateString(Qt.locale(language), "MMM yyyy") + (header.app.mobile ? "" : " · " + backend.currency);
