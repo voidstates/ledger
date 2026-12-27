@@ -1106,24 +1106,13 @@ private slots:
         QVERIFY(name);
         name->forceActiveFocus();
         for(char c:QByteArray("Coffee category")) QTest::keyClick(window,c);
-        QVERIFY(click("moreIcons"));
-        QTest::qWait(60);
-        QVERIFY(click("iconPicker"));
-        auto *icons=item(window->contentItem(),"iconPicker");
-        QVERIFY(icons);
-        auto *iconPopup=icons->property("popup").value<QObject *>();
-        QVERIFY(iconPopup);
-        QTRY_VERIFY(iconPopup->property("opened").toBool());
-        QTest::keyClick(window,Qt::Key_Home);
-        for(int n=0;n<8;++n) QTest::keyClick(window,Qt::Key_Down);
-        QTest::keyClick(window,Qt::Key_Return);
-        QTRY_VERIFY(!iconPopup->property("visible").toBool());
-        QCOMPARE(icons->property("currentText").toString(),QString("coffee"));
+        QVERIFY(!editor->property("iconSelection").toBool());
+        QVERIFY(!item(window->contentItem(),"iconPicker")->isVisible());
         QVERIFY(click("color#FF6B2C"));
         QVERIFY(click("saveEntry"));
         QTRY_VERIFY(!editor->property("visible").toBool());
         QCOMPARE(backend.data()["categories"].toList().size(),1);
-        QCOMPARE(backend.data()["categories"].toList()[0].toMap()["icon"].toString(),QString("coffee"));
+        QCOMPARE(backend.data()["categories"].toList()[0].toMap()["icon"].toString(),QString("shopping"));
         QCOMPARE(backend.data()["categories"].toList()[0].toMap()["color"].toString(),QString("#FF6B2C"));
 
         QVERIFY(backend.saveRecord("categories",{{"id","food"},{"name","Food"},{"icon","basket"},{"color","#FF6B2C"}}));
@@ -1198,8 +1187,8 @@ private slots:
         item(window->contentItem(),"nameField")->setProperty("text","Next trip");
         item(window->contentItem(),"amountField")->setProperty("text","5000.00");
         item(window->contentItem(),"savedField")->setProperty("text","250.00");
-        QTRY_VERIFY(item(window->contentItem(),"desktopIconcomputer")->x()>0);
-        QVERIFY(click("desktopIconflight"));
+        QVERIFY(!editor->property("iconSelection").toBool());
+        QVERIFY(!item(window->contentItem(),"iconPicker")->isVisible());
         QVERIFY(click("saveEntry"));
         QTRY_VERIFY(!editor->property("visible").toBool());
         const auto goal=backend.data()["goals"].toList().last().toMap();
