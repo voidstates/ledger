@@ -84,7 +84,7 @@ def reveal(tree, label, name):
         except AssertionError:
             if attempt == 11:
                 raise
-            clip = form_viewport(tree) or viewport(tree, "mainScroll")
+            clip = form_viewport(tree) or viewport(tree, "mainScroll") or viewport(tree, "welcomeScroll")
             top, bottom = clip if clip else (height * 2 // 10, height * 8 // 10)
             start = top + (bottom - top) * 8 // 10
             end = top + (bottom - top) * 2 // 10
@@ -112,6 +112,7 @@ try:
             break
         except AssertionError:
             time.sleep(1)
+    tree = reveal(tree, "Start offline", "welcome-action-visible")
     tap(tree, "Start offline")
     tree = snapshot("home")
     control(tree, "Total balance")
