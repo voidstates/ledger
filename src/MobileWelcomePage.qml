@@ -7,6 +7,7 @@ Rectangle {
     required property var app
     color: LedgerStyle.paper
     ScrollView {
+        objectName: "welcomeScroll"
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
