@@ -5,45 +5,7 @@ ColumnLayout {
     id: reports
     required property var app
     spacing: app.mobile ? 10 : 16
-    LedgerCard {
-        visible: !reports.app.tinyWindow
-        Layout.fillWidth: true
-        implicitHeight: reports.app.shortWindow ? (reports.app.mobile ? 140 : 120) : (reports.app.mobile ? 190 : 180)
-        color: LedgerStyle.violet
-        LedgerMascot {
-            pose: "chart"
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            width: reports.app.shortWindow ? 120 : (reports.app.mobile ? 135 : 190)
-            height: reports.app.shortWindow ? 115 : (reports.app.mobile ? 130 : 175)
-        }
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: reports.app.shortWindow ? 18 : 24
-            spacing: 10
-            LedgerLabel {
-                visible: !reports.app.shortWindow
-                text: qsTr("A LITTLE PERSPECTIVE GOES A LONG WAY")
-                font.pixelSize: 9
-                font.weight: Font.ExtraBold
-                font.letterSpacing: 1
-                Layout.maximumWidth: parent.width * 0.65
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-            LedgerLabel {
-                text: qsTr("See the bigger\npicture.")
-                font.pixelSize: reports.app.shortWindow ? 24 : (reports.app.mobile ? 26 : 30)
-                font.weight: Font.ExtraBold
-                Layout.maximumWidth: parent.width * 0.65
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-            Item {
-                Layout.fillHeight: true
-            }
-        }
-    }
+
     GridLayout {
         Layout.fillWidth: true
         columns: reports.width > 700 ? 3 : 1
@@ -56,7 +18,7 @@ ColumnLayout {
             value: reports.app.money(backend.summary.netWorth)
             icon: "wallet"
             caption: qsTr("Current")
-            color: LedgerStyle.blue
+            color: LedgerStyle.surface
         }
         LedgerStat {
             Layout.fillWidth: true
@@ -64,7 +26,7 @@ ColumnLayout {
             label: qsTr("Monthly savings")
             value: reports.app.money(backend.summary.net)
             icon: "jar"
-            color: LedgerStyle.mint
+            color: LedgerStyle.surface
         }
         LedgerStat {
             Layout.fillWidth: true
@@ -73,7 +35,7 @@ ColumnLayout {
             value: backend.summary.income > 0 ? reports.app.percent(backend.summary.net / backend.summary.income * 100) : "—"
             icon: "chart"
             caption: backend.summary.income > 0 ? qsTr("Of income") : qsTr("No income recorded")
-            color: LedgerStyle.butter
+            color: LedgerStyle.surface
         }
     }
     GridLayout {
@@ -120,7 +82,7 @@ ColumnLayout {
                                 font.pixelSize: 12
                                 Layout.fillWidth: true
                             }
-                            LedgerLabel {
+                            LedgerAmount {
                                 text: reports.app.money(modelData.amount)
                                 font.pixelSize: 12
                                 font.weight: Font.Bold
@@ -129,9 +91,9 @@ ColumnLayout {
                         LedgerProgress {
                             Layout.fillWidth: true
                             value: modelData.amount / Math.max(1, backend.summary.expense)
-                            tint: /^#[0-9a-fA-F]{6}$/.test(modelData.color || "") ? modelData.color : LedgerStyle.sky
+                            tint: LedgerStyle.neon
                         }
-                        LedgerLabel {
+                        LedgerAmount {
                             text: reports.app.percent(modelData.amount / Math.max(1, backend.summary.expense) * 100)
                             color: LedgerStyle.muted
                             font.pixelSize: 10
@@ -184,7 +146,7 @@ ColumnLayout {
                 spacing: 8
                 LedgerButton {
                     text: qsTr("Export transactions (CSV)")
-                    fill: LedgerStyle.yellow
+                    fill: LedgerStyle.ink
                     onClicked: reports.app.openFile("export")
                 }
                 LedgerButton {

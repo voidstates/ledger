@@ -1,4 +1,4 @@
-# Ledger bento UI redesign
+# Ledger Neon Bento UI redesign
 
 The requested redesign is implemented in the existing C++17 / Qt 6 Quick / QML / CMake project. Finance, storage, backup, and translation service implementations are unchanged.
 
@@ -15,15 +15,15 @@ The requested redesign is implemented in the existing C++17 / Qt 6 Quick / QML /
 | Reports | `ReportsPage.qml` | Existing summaries and transaction CSV export |
 | Categories/backup/workspaces | `BackupPage.qml` | Icons, colors, parent categories, tags, existing backups and workspaces |
 
-The original eleven page routes are retained for compatibility with window tests and preview hooks. Welcome is an initial presentation state for empty workspaces. The dark sidebar and five-item mobile bar are `LedgerSidebar.qml` and `LedgerBottomBar.qml`. Mobile Reports and Backup links are on Home.
+The original eleven page routes are retained for compatibility with window tests and preview hooks. Welcome is an initial presentation state for empty workspaces. The white sidebar with black active pill and floating five-item mobile dock are `LedgerSidebar.qml` and `LedgerBottomBar.qml`. Mobile Reports and Backup links are on Home.
 
 ## Shared components
 
-`LedgerStyle.qml` contains the palette, geometry, spacing tokens, and local FontLoader. The local `qmldir` declares the singleton. Reusable components are `LedgerLabel`, `LedgerButton`, `LedgerField`, `LedgerCombo`, `LedgerCard`, `LedgerBadge`, `LedgerProgress`, `LedgerRecord`, `LedgerStat`, `LedgerTabs`, `LedgerCashflow`, `LedgerEmpty`, `LedgerState`, `LedgerIcon`, and `LedgerMascot`.
+`LedgerStyle.qml` contains the palette, geometry, spacing tokens, and local FontLoader. The local `qmldir` declares the singleton. Reusable components are `LedgerLabel`, `LedgerButton`, `LedgerField`, `LedgerCombo`, `LedgerCard`, `LedgerBadge`, `LedgerProgress`, `LedgerRecord`, `LedgerStat`, `LedgerTabs`, `LedgerCashflow`, `LedgerEmpty`, `LedgerState`, `LedgerIcon`, `LedgerAmount`, `LedgerHeader`, `LedgerBrand`, `LedgerIconButton`, and `LedgerRing`.
 
 Main loads the active screen asynchronously and shows a real loading state during view creation. View/font failures have an explicit error state. Backend errors remain visible in the window and form. An unreadable workspace shows an unavailable state instead of zero balances; the original file is preserved. The welcome view also reports a workspace-open error. Empty lists use actionable empty states rather than sample data.
 
-All illustrations are source SVG. The seven mascot poses are coin, calendar, magnifier, savings jar, chart, padlock, and waving. `art/hero.svg` draws the water, clouds, coin stacks, and coin pose. The font, vector sources, QML, and language catalogs are compiled into the binary.
+The approved Neon Bento design removes all mascot and sticker artwork. Material Symbols Outlined supplies icon glyphs through a locally bundled font; legacy saved icon IDs retain their meaning. Plus Jakarta Sans renders headings and controls, and JetBrains Mono renders financial values and dates. Fonts, QML, and language catalogs are compiled into the app; no runtime downloads are required.
 
 ## Scope boundaries
 
@@ -34,9 +34,9 @@ The existing explicit CLI demo helper is preserved because business logic is unc
 ## Validation
 
 - Full existing finance, storage, locking, backup, CSV, CLI, theme, and translator regression suite.
-- 22 passing test checks and 59 completed visual captures; see `ui-validation.json`.
+- Finance, UI and TLS sync regression tests, with responsive desktop and mobile captures.
 - Real-window tests for entering and saving a transaction on desktop and with the mobile keypad.
-- Offline Welcome, bundled Figtree, hide/show balance without data changes, safe search keyboard shortcuts, explicit over-budget text, and disabled sync.
+- Offline Welcome, bundled offline fonts, hide/show balance without data changes, safe search keyboard shortcuts, explicit over-budget text, and opt-in local sync.
 - Each page reviewed at desktop and phone sizes; narrow tiled windows, dialogs, menus, empty states, longer translated copy, and right-to-left layout also reviewed.
 - QML lint uses the local `qmldir`; the inherited `QQmlApplication.layoutDirection` type warning is known to the scaffold and works at runtime.
 - Source diff checked to confirm `backend.*`, `theme.*`, and `translator.*` service files are unchanged.

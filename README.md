@@ -2,7 +2,7 @@
 
 **Personal finance, a little lighter.**
 
-Plan your month, track spending, and build savings in a friendly bento workspace. Ledger is local-first, offline-ready, and built with C++17 and Qt Quick for Omarchy / Arch Linux and Android.
+Plan your month, track spending, and build savings in a crisp Neon Bento workspace. Ledger is local-first, offline-ready, and built with C++17 and Qt Quick for Omarchy / Arch Linux and Android.
 
 [**Download Android APK · 0.2.0**](https://github.com/voidstates/ledger/releases/download/android-bento-preview-51984638626/Ledger-Bento-Android-arm64-v8a.apk) · [Release notes](https://github.com/voidstates/ledger/releases/tag/android-bento-preview-51984638626) · [Build and install](#build-and-install) · [Local sync](docs/local-sync.md)
 
@@ -13,11 +13,13 @@ Plan your month, track spending, and build savings in a friendly bento workspace
 - **Dashboard:** balances, income, expenses, savings, net worth, cash flow, and upcoming payments.
 - **Monthly planning:** full payment dates, planned versus actual totals, and a Record transaction action that records an actual payment and completes its plan together.
 - **Transactions and accounts:** income, expenses, same-currency transfers, search, and CSV import/export. Accounts keep their own currencies, including **LKR**.
-- **Categories:** create income, expense, or shared categories from **Add category**, with sticker icons, colors, tags, and subcategories. Bills and subscriptions have a category picker too.
+- **Categories:** create income, expense, or shared categories from **Add category**, with outlined icons, colors, tags, and subcategories. Bills and subscriptions have a category picker too.
 - **Budgets and savings:** labelled spending limits, savings goals, recurring bills, subscriptions, loans, and debt progress.
 - **Reports and backups:** spending breakdowns, savings trends, separate financial workspaces, local backups, recovery copies, and undo/redo.
 
 A new workspace starts empty. Documentation screenshots use isolated demonstration data.
+
+The approved 0.3.0 redesign removes mascot and sticker artwork. Plus Jakarta Sans, JetBrains Mono, and Material Symbols Outlined are bundled for offline use. The existing finance schema, storage, backup, and QR local sync behavior are preserved.
 
 ## Desktop and mobile, together
 
@@ -25,7 +27,7 @@ A new workspace starts empty. Documentation screenshots use isolated demonstrati
 | --- | --- | --- |
 | <img src="docs/mobile.png" width="230" alt="Ledger mobile dashboard"> | <img src="docs/plan-mobile.png" width="230" alt="Monthly planning on a phone"> | <img src="docs/categories-mobile.png" width="230" alt="Custom categories and icons"> |
 
-The desktop has a dark sidebar with yellow navigation. Narrow tiled windows reflow, and Android uses a bottom navigation bar with Home, Plan, Add, Activity, and Budgets. Reports and Backup open from Home.
+The desktop has white navigation with a black active pill, a neon balance card, account pockets, and an obsidian savings card. Narrow tiled windows reflow. Android uses a floating black, icon-only dock for Home, Plan, Activity, Accounts, and Budgets. Reports and Backup open from Home.
 
 Original SVG sticker icons, a penguin mascot, locally bundled Figtree, flat colors, and short code-based animations keep the interface consistent. **Reduce motion**, keyboard shortcuts, visible focus, and labelled controls are included. App artwork is drawn in code; the PNGs in this README are screenshots.
 
@@ -66,12 +68,12 @@ The install adds the desktop binary, launcher entry, and icon. Close and reopen 
 
 ## Verification
 
-All **32 desktop tests** pass locally and in clean Arch CI. Checks cover finance operations, LKR, dates and planned payments, bills and categories, responsive desktop/mobile layouts, renderer fallback, real TLS pairing, two-way workspace changes, deletion, conflict handling, recovery copies, and stale forms.
+Desktop regression checks cover the finance model, responsive UI, and local sync. Checks cover finance operations, LKR, dates and planned payments, bills and categories, responsive desktop/mobile layouts, renderer fallback, real TLS pairing, two-way workspace changes, deletion, conflict handling, recovery copies, and stale forms.
 
-The Android 15 x86_64 emulator checks offline navigation and calendar, camera startup/cancellation, actual TLS pairing with a desktop test peer, an LKR account arriving on Android, a category synchronizing back to the desktop, and relaunch. ARM64 package, signature, permission allowlist, and 16 KB ZIP alignment checks also pass. Physical camera decoding and actual phone Wi-Fi/hotspot pairing still need device testing.
+The Android CI includes Android 15 x86_64 emulator checks for offline navigation and calendar, camera startup/cancellation, actual TLS pairing with a desktop test peer, an LKR account arriving on Android, a category synchronizing back to the desktop, and relaunch. ARM64 package, signature, permission allowlist, and 16 KB ZIP alignment checks run in CI. Physical camera decoding and actual phone Wi-Fi/hotspot pairing still need device testing.
 
 [Accounting, files, shortcuts, and CLI](docs/user-guide.md) · [UI implementation notes](docs/ui-redesign.md) · [Sync details](docs/local-sync.md)
 
 ## License
 
-App code and original SVG artwork are MIT licensed. Figtree is distributed under the SIL Open Font License. QR drawing uses Nayuki's MIT-licensed QR Code generator; Android camera decoding uses Apache-2.0-licensed JourneyApps ZXing; TLS uses OpenSSL. [Third-party notices](src/licenses/README.md) · [License](LICENSE)
+App code is MIT licensed. Plus Jakarta Sans and JetBrains Mono are distributed under the SIL Open Font License; Material Symbols Outlined is distributed under Apache License 2.0. QR drawing uses Nayuki's MIT-licensed QR Code generator; Android camera decoding uses Apache-2.0-licensed JourneyApps ZXing; TLS uses OpenSSL. [Third-party notices](src/licenses/README.md) · [License](LICENSE)

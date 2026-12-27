@@ -1,34 +1,34 @@
 import QtQuick
 import QtQuick.Layouts
+import "LedgerIcons.js" as Symbols
 
 Item {
-    id: sticker
-    property bool active: false
-    property real wobble: 0
-    scale: LedgerStyle.motionEnabled && hover.hovered ? 1.12 : active ? 1.04 : 1
-    rotation: LedgerStyle.motionEnabled ? (hover.hovered ? -6 : wobble) : 0
-    Behavior on scale { NumberAnimation { duration: LedgerStyle.motionFast; easing.type: Easing.OutCubic } }
-    Behavior on rotation { NumberAnimation { duration: LedgerStyle.motionFast; easing.type: Easing.OutCubic } }
-    HoverHandler { id: hover; enabled: LedgerStyle.motionEnabled }
-    onActiveChanged: if (active && LedgerStyle.motionEnabled) nudge.restart()
-    SequentialAnimation {
-        id: nudge
-        NumberAnimation { target: sticker; property: "wobble"; to: -9; duration: 80 }
-        NumberAnimation { target: sticker; property: "wobble"; to: 6; duration: 90 }
-        NumberAnimation { target: sticker; property: "wobble"; to: 0; duration: 90 }
-    }
+    id: symbol
     property string name: "wallet"
-    readonly property var knownNames: ["accounts", "activity", "arrow", "backup", "basket", "budget", "calendar", "chart", "check", "chevron-left", "chevron-right", "close", "coffee", "coin", "download", "education", "eye", "eye-off", "folder", "gift", "health", "hero", "home", "jar", "loan", "lock", "more", "other", "penguin", "penguin-calendar", "penguin-chart", "penguin-coin", "penguin-jar", "penguin-magnifier", "penguin-padlock", "penguin-waving", "plan", "plus", "reports", "salary", "savings", "search", "settings", "shopping", "star", "subscription", "transfer", "transport", "travel", "upload", "wallet", "warning", "spotify", "claude", "money", "gym", "pool", "store", "grocery", "freelance", "investment"]
+    property bool active: false
+    property bool badge: true
+    property color fill: LedgerStyle.ink
+    property color ink: badge ? LedgerStyle.paper : LedgerStyle.ink
+    readonly property string glyph: Symbols.glyph(name)
     implicitWidth: 40
     implicitHeight: 40
     Layout.preferredWidth: 40
     Layout.preferredHeight: 40
-    Image {
+    Rectangle {
         anchors.fill: parent
-        source: "qrc:/art/" + (parent.knownNames.includes(parent.name) ? parent.name : "other") + ".svg"
-        sourceSize.width: 64
-        sourceSize.height: 64
-        fillMode: Image.PreserveAspectFit
+        visible: symbol.badge
+        radius: width / 2
+        color: symbol.fill
+    }
+    Text {
+        objectName: "materialGlyph"
+        anchors.centerIn: parent
+        text: symbol.glyph
+        color: symbol.ink
+        font.family: LedgerStyle.symbols
+        font.pixelSize: Math.max(12, Math.min(symbol.width, symbol.height) * (symbol.badge ? 0.54 : 0.88))
+        font.weight: Font.Normal
+        renderType: Text.QtRendering
     }
     Accessible.ignored: true
 }

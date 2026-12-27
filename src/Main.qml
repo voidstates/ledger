@@ -15,8 +15,16 @@ ApplicationWindow {
     font.weight: Font.Medium
     title: "Ledger — " + backend.workspace
     color: LedgerStyle.paper
+    palette.window: LedgerStyle.paper
+    palette.windowText: LedgerStyle.ink
+    palette.text: LedgerStyle.ink
+    palette.buttonText: LedgerStyle.ink
+    palette.base: LedgerStyle.surface
+    palette.button: LedgerStyle.surface
+    palette.highlight: LedgerStyle.neon
+    palette.highlightedText: LedgerStyle.ink
     Material.theme: Material.Light
-    Material.accent: LedgerStyle.orange
+    Material.accent: LedgerStyle.ink
     Material.background: LedgerStyle.paper
     Material.foreground: LedgerStyle.ink
     readonly property bool mobile: width < 760
@@ -65,7 +73,7 @@ ApplicationWindow {
     // The rounded card silhouette is part of the requested visual design.
     readonly property real cardRadius: LedgerStyle.cardRadius
     readonly property var pages: [qsTr("Overview"), qsTr("Transactions"), qsTr("Monthly plan"), qsTr("Accounts"), qsTr("Categories"), qsTr("Budgets"), qsTr("Savings goals"), qsTr("Bills & subscriptions"), qsTr("Loans & debts"), qsTr("Reports"), qsTr("Workspaces & backups")]
-    readonly property var pageIcons: ["penguin", "arrow", "calendar", "wallet", "basket", "coin", "savings", "calendar", "wallet", "chart", "folder"]
+    readonly property var pageIcons: ["home", "arrow", "calendar", "wallet", "basket", "coin", "savings", "calendar", "wallet", "chart", "folder"]
     readonly property var tables: ["", "transactions", "plans", "accounts", "categories", "budgets", "goals", "bills", "debts", "", ""]
     readonly property string workspaceLabel: backend.workspace
     readonly property bool workspaceAvailable: backend.workspace !== ""
@@ -139,7 +147,6 @@ ApplicationWindow {
             chart: qsTr("Chart"),
             calendar: qsTr("Calendar"),
             coin: qsTr("Coin"),
-            penguin: qsTr("Penguin"),
             coffee: qsTr("Coffee"),
             transport: qsTr("Transport"),
             health: qsTr("Health"),
@@ -329,6 +336,7 @@ ApplicationWindow {
             files.open();
         }
     }
+    Shortcut { sequence: "Ctrl+F"; enabled: !typing; onActivated: win.mobile ? win.page = 1 : mainHeader.focusSearch() }
     Shortcut {
         sequence: "Ctrl+1"
         onActivated: page = 0
@@ -341,11 +349,16 @@ ApplicationWindow {
         sequence: "Ctrl+3"
         onActivated: page = 9
     }
-    footer: LedgerBottomBar {
+    LedgerBottomBar {
         app: win
-        visible: win.mobile && !win.welcoming
-        bottomInset: win.systemBottomInset
-        height: visible ? implicitHeight : 0
+        parent: Overlay.overlay
+        visible: win.mobile && !win.welcoming && !editor.visible && !files.visible && !workspaceDialog.visible && !payment.visible && !help.visible && !discard.visible && !confirmDelete.visible
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: win.systemBottomInset + 20
+        width: Math.min(296, win.width - 32)
+        height: 56
+        z: 12
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
     }
@@ -415,111 +428,21 @@ ApplicationWindow {
             LedgerSidebar {
                 app: win
                 visible: !win.mobile
-                Layout.preferredWidth: win.width < 1100 ? 218 : 230
+                Layout.preferredWidth: 228
                 Layout.fillHeight: true
             }
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 0
-                Rectangle {
-                    color: LedgerStyle.paper
-                    Layout.fillWidth: true
-                    implicitHeight: win.shortWindow ? (win.mobile ? 72 : 74) : (win.mobile ? 82 : 94)
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: win.mobile ? 16 : 28
-                        anchors.rightMargin: win.mobile ? 16 : 28
-                        spacing: 14
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            LedgerLabel {
-                                text: win.mobile ? qsTr("Workspace · %1").arg(backend.workspace) : qsTr("PERSONAL FINANCE, A LITTLE LIGHTER")
-                                color: LedgerStyle.muted
-                                font.pixelSize: 9
-                                font.weight: Font.DemiBold
-                                font.letterSpacing: 1
-                                Layout.fillWidth: true
-                            }
-                            LedgerLabel {
-                                text: win.pages[win.page] || "Ledger"
-                                font.pixelSize: win.mobile ? 25 : 30
-                                font.weight: Font.ExtraBold
-                                Layout.fillWidth: true
-                                fontSizeMode: Text.Fit
-                                minimumPixelSize: 18
-                            }
-                        }
-                        LedgerBadge {
-                            visible: !win.mobile && win.width > 1100
-                            text: qsTr("Offline & private")
-                            tint: LedgerStyle.mint
-                        }
-                        LedgerButton {
-                            objectName: "addTransaction"
-                            enabled: win.workspaceAvailable
-                            text: win.mobile ? qsTr("Add") : qsTr("+ Add transaction")
-                            fill: LedgerStyle.orange
-                            Accessible.name: qsTr("Add transaction")
-                            onClicked: win.openEditor("transactions", {})
-                        }
-                    }
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: LedgerStyle.border
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: win.mobile ? 16 : 28
-                    Layout.rightMargin: win.mobile ? 16 : 28
-                    Layout.topMargin: 12
-                    Layout.bottomMargin: 12
-                    spacing: 8
-                    LedgerButton {
-                        text: "‹"
-                        font.pixelSize: 24
-                        implicitWidth: 44
-                        fill: LedgerStyle.card
-                        Accessible.name: qsTr("Previous month")
-                        onClicked: backend.month = win.monthKey(-1)
-                    }
-                    LedgerLabel {
-                        text: {
-                            const language = translator.language;
-                            return new Date(backend.month + "-15").toLocaleDateString(Qt.locale(language), win.width < 360 ? "MMM yyyy" : "MMMM yyyy");
-                        }
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
-                        Layout.fillWidth: true
-                    }
-                    LedgerButton {
-                        text: "›"
-                        font.pixelSize: 24
-                        implicitWidth: 44
-                        fill: LedgerStyle.card
-                        Accessible.name: qsTr("Next month")
-                        onClicked: backend.month = win.monthKey(1)
-                    }
-                    LedgerCombo {
-                        objectName: "reportingCurrency"
-                        model: win.currencies
-                        currentIndex: Math.max(0, model.indexOf(backend.currency))
-                        onActivated: backend.currency = currentText
-                        implicitWidth: 92
-                        implicitHeight: 46
-                        accessibleLabel: qsTr("Reporting currency")
-                    }
-                }
+                LedgerHeader { id: mainHeader; app: win; Layout.fillWidth: true }
                 LedgerCard {
                     visible: backend.error !== "" || win.notice !== ""
                     Layout.fillWidth: true
-                    Layout.leftMargin: win.mobile ? 16 : 28
-                    Layout.rightMargin: win.mobile ? 16 : 28
+                    Layout.leftMargin: win.mobile ? 20 : 32
+                    Layout.rightMargin: win.mobile ? 20 : 32
                     Layout.bottomMargin: 12
-                    color: backend.error !== "" ? LedgerStyle.pink : LedgerStyle.mint
+                    color: backend.error !== "" ? LedgerStyle.surface : LedgerStyle.surface
                     radius: 16
                     implicitHeight: statusRow.implicitHeight + 16
                     RowLayout {
@@ -569,7 +492,7 @@ ApplicationWindow {
                         ColumnLayout {
                             id: body
                             width: pageFlick.width
-                            spacing: win.mobile ? 10 : 16
+                            spacing: win.mobile ? 12 : 16
                             Item {
                                 Layout.fillWidth: true
                                 implicitHeight: 1
@@ -580,8 +503,8 @@ ApplicationWindow {
                                 active: !win.welcoming && (win.workspaceAvailable || win.page === 10)
                                 asynchronous: true
                                 Layout.fillWidth: true
-                                Layout.leftMargin: win.mobile ? 16 : 28
-                                Layout.rightMargin: win.mobile ? 16 : 28
+                                Layout.leftMargin: win.mobile ? 20 : 32
+                                Layout.rightMargin: win.mobile ? 20 : 32
                                 Layout.preferredHeight: item ? (item as Item).implicitHeight : 0
                                 sourceComponent: win.page === 0 ? dashboardView : win.page === 2 ? planView : [1, 3].includes(win.page) ? activityView : [5, 6, 7, 8].includes(win.page) ? budgetsView : win.page === 9 ? reportsView : backupView
                                 onLoaded: { pageFlick.contentY = 0; pageArrival.restart(); }
@@ -590,27 +513,27 @@ ApplicationWindow {
                                 objectName: "workspaceError"
                                 visible: !win.workspaceAvailable && win.page !== 10
                                 Layout.fillWidth: true
-                                Layout.leftMargin: win.mobile ? 16 : 28
-                                Layout.rightMargin: win.mobile ? 16 : 28
+                                Layout.leftMargin: win.mobile ? 20 : 32
+                                Layout.rightMargin: win.mobile ? 20 : 32
                                 heading: qsTr("Workspace unavailable")
                                 detail: qsTr("Choose an existing workspace or create a new one. Your files have not been changed.")
                                 action: qsTr("Open workspaces")
                                 onRetry: win.page = 10
                             }
                             LedgerState {
-                                visible: pageLoader.status === Loader.Loading || LedgerStyle.bundledFont.status === FontLoader.Loading
+                                visible: pageLoader.status === Loader.Loading || LedgerStyle.loading
                                 Layout.fillWidth: true
-                                Layout.leftMargin: win.mobile ? 16 : 28
-                                Layout.rightMargin: win.mobile ? 16 : 28
+                                Layout.leftMargin: win.mobile ? 20 : 32
+                                Layout.rightMargin: win.mobile ? 20 : 32
                                 busy: true
                                 heading: qsTr("Getting your view ready…")
                                 detail: qsTr("Your data stays local, with optional device sync.")
                             }
                             LedgerState {
-                                visible: pageLoader.status === Loader.Error || LedgerStyle.bundledFont.status === FontLoader.Error
+                                visible: pageLoader.status === Loader.Error || LedgerStyle.failed
                                 Layout.fillWidth: true
-                                Layout.leftMargin: win.mobile ? 16 : 28
-                                Layout.rightMargin: win.mobile ? 16 : 28
+                                Layout.leftMargin: win.mobile ? 20 : 32
+                                Layout.rightMargin: win.mobile ? 20 : 32
                                 heading: qsTr("This view could not be loaded.")
                                 detail: qsTr("Check the app installation and try again. Your financial files are unchanged.")
                                 action: qsTr("Try again")
@@ -621,10 +544,10 @@ ApplicationWindow {
                             }
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.leftMargin: win.mobile ? 16 : 28
-                                Layout.rightMargin: win.mobile ? 16 : 28
+                                Layout.leftMargin: win.mobile ? 20 : 32
+                                Layout.rightMargin: win.mobile ? 20 : 32
                                 Layout.topMargin: 6
-                                Layout.bottomMargin: 22
+                                Layout.bottomMargin: win.mobile ? 112 + win.systemBottomInset : 28
                                 LedgerLabel {
                                     text: qsTr("Local-first. Offline-ready.")
                                     color: LedgerStyle.muted
@@ -698,14 +621,14 @@ ApplicationWindow {
                     color: LedgerStyle.muted
                 }
             }
-            LedgerMascot {
-                pose: win.editTable === "transactions" ? "magnifier" : win.editTable === "plans" || win.editTable === "bills" ? "calendar" : "jar"
+            LedgerIcon {
+                name: win.editTable === "transactions" ? "activity" : win.editTable === "plans" || win.editTable === "bills" ? "calendar" : "wallet"
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.rightMargin: 12
-                anchors.topMargin: 10
-                width: win.compactEditor ? 50 : 80
-                height: win.compactEditor ? 44 : 76
+                anchors.topMargin: 12
+                width: 40
+                height: 40
             }
         }
         onOpened: {
@@ -725,7 +648,7 @@ ApplicationWindow {
                     objectName: "entryError"
                     visible: backend.error !== "" || win.notice !== ""
                     text: backend.error || win.notice
-                    color: LedgerStyle.red
+                    color: LedgerStyle.ink
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
@@ -733,7 +656,7 @@ ApplicationWindow {
                 LedgerButton {
                     visible: win.editTable === "transactions" && accountField.count === 0
                     text: qsTr("Create an account first")
-                    fill: LedgerStyle.butter
+                    fill: LedgerStyle.surface
                     Layout.fillWidth: true
                     onClicked: { editor.close(); win.page = 3; }
                 }
@@ -750,6 +673,7 @@ ApplicationWindow {
                 LedgerField {
                     id: amountField
                     objectName: "amountField"
+                    font.family: LedgerStyle.mono
                     readOnly: Qt.platform.os === "android" && win.numericPadAvailable
                     visible: win.editTable !== "categories"
                     Layout.fillWidth: true
@@ -1044,7 +968,7 @@ ApplicationWindow {
                         }
                         objectName: "iconPicker"
                         Layout.fillWidth: true
-                        model: ["wallet", "home", "basket", "star", "savings", "chart", "calendar", "coin", "penguin", "coffee", "transport", "health", "shopping", "travel", "education", "gift", "jar", "subscription", "loan", "spotify", "claude", "money", "gym", "pool", "grocery", "store", "salary", "freelance", "investment"]
+                        model: ["wallet", "home", "basket", "star", "savings", "chart", "calendar", "coin", "coffee", "transport", "health", "shopping", "travel", "education", "gift", "jar", "subscription", "loan", "spotify", "claude", "money", "gym", "pool", "grocery", "store", "salary", "freelance", "investment"]
                         accessibleLabel: qsTr("Icon")
                     }
                 }
@@ -1096,7 +1020,7 @@ ApplicationWindow {
                 LedgerLabel {
                     visible: backend.error !== ""
                     text: backend.error
-                    color: LedgerStyle.red
+                    color: LedgerStyle.ink
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
@@ -1138,6 +1062,7 @@ ApplicationWindow {
                         implicitHeight: 44
                         fill: LedgerStyle.paper
                         font.pixelSize: 22
+                        font.family: LedgerStyle.mono
                         Accessible.name: modelData === "⌫" ? qsTr("Backspace") : modelData
                         onClicked: {
                             if (modelData === "⌫")
@@ -1162,7 +1087,7 @@ ApplicationWindow {
                     objectName: "saveEntry"
                     text: qsTr("Save")
                     Layout.fillWidth: true
-                    fill: LedgerStyle.yellow
+                    fill: LedgerStyle.ink
                     onClicked: {
                         win.saveEditor();
                         if (editor.opened && (backend.error || win.notice)) {

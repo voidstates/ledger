@@ -61,8 +61,8 @@ if(ANDROID)
     QT_ANDROID_PACKAGE_SOURCE_DIR "${ledger_android_package}"
     QT_ANDROID_MIN_SDK_VERSION 28
     QT_ANDROID_TARGET_SDK_VERSION 35
-    QT_ANDROID_VERSION_NAME "0.2.0-bento.1"
-    QT_ANDROID_VERSION_CODE 4
+    QT_ANDROID_VERSION_NAME "0.3.0-neon.1"
+    QT_ANDROID_VERSION_CODE 5
     QT_QML_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/src")
 endif()
 qt_finalize_target(ledger)
@@ -90,7 +90,7 @@ install(FILES share/ledger.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applicat
 install(FILES share/ledger.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ledger)
 
-# Figtree is bundled unchanged and carries its own Open Font License.
-install(FILES src/fonts/OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ledger RENAME Figtree-OFL.txt)
+# Offline typography carries its bundled font licenses.
+install(FILES src/fonts/PlusJakartaSans-OFL.txt src/fonts/JetBrainsMono-OFL.txt src/licenses/Apache-2.0.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ledger)
 
 endif()

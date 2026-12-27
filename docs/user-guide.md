@@ -49,4 +49,3 @@ ledger skill install
 ```
 
 Existing `add`, `remove`, `restore`, `import`, workspace, and explicit CLI demo commands retain their prior behavior. CLI record amounts use integer hundredths. The bundled agent guide installs to `~/.agents/skills/ledger/SKILL.md` without overwriting an existing guide.
-

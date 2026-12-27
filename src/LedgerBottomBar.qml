@@ -3,91 +3,54 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 Rectangle {
-    id: bar
+    id: dock
+    objectName: "mobileDock"
     required property var app
-    color: LedgerStyle.paper
-    property real bottomInset: 0
-    implicitHeight: 80 + bottomInset
-    Rectangle {
-        width: parent.width
-        height: 1
-        color: LedgerStyle.border
-    }
+    color: LedgerStyle.ink
+    radius: height / 2
+    implicitHeight: 56
+    implicitWidth: 296
     RowLayout {
         anchors.fill: parent
-        anchors.margins: 5
-        anchors.bottomMargin: 5 + bar.bottomInset
-        spacing: 1
+        anchors.margins: 6
+        spacing: 5
         Repeater {
             model: [
-                {
-                    page: 0,
-                    label: qsTr("Home"),
-                    icon: "home"
-                },
-                {
-                    page: 2,
-                    label: qsTr("Plan"),
-                    icon: "calendar"
-                },
-                {
-                    page: -1,
-                    label: qsTr("Add"),
-                    icon: "plus"
-                },
-                {
-                    page: 1,
-                    label: qsTr("Activity"),
-                    icon: "activity"
-                },
-                {
-                    page: 5,
-                    label: qsTr("Budgets"),
-                    icon: "jar"
-                }
+                {page: 0, label: qsTr("Home"), icon: "home"},
+                {page: 2, label: qsTr("Plan"), icon: "calendar"},
+                {page: 1, label: qsTr("Activity"), icon: "activity"},
+                {page: 3, label: qsTr("Accounts"), icon: "wallet"},
+                {page: 5, label: qsTr("Budgets"), icon: "jar"}
             ]
             delegate: AbstractButton {
                 id: tab
                 required property var modelData
                 objectName: "mobileNav" + modelData.page
-                focusPolicy: Qt.StrongFocus
-                readonly property bool selected: bar.app.page === modelData.page || (modelData.page === 1 && bar.app.page === 3) || (modelData.page === 5 && [6, 7, 8].includes(bar.app.page))
+                readonly property bool selected: dock.app.page === modelData.page || (modelData.page === 5 && [6,7,8].includes(dock.app.page))
+                Layout.minimumWidth: 44
+                Layout.preferredWidth: 44
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                focusPolicy: Qt.StrongFocus
                 Accessible.name: modelData.label
                 Accessible.role: Accessible.PageTab
                 Accessible.checked: selected
-                onClicked: modelData.page === -1 ? bar.app.openEditor("transactions", {}) : bar.app.page = modelData.page
+                onClicked: dock.app.page = modelData.page
                 background: Rectangle {
-                    Behavior on color { ColorAnimation { duration: LedgerStyle.motionFast } }
-                    radius: 16
-                    color: tab.selected ? LedgerStyle.butter : "transparent"
+                    radius: height / 2
+                    color: tab.selected ? LedgerStyle.neon : "transparent"
                     border.width: tab.visualFocus ? 2 : 0
-                    border.color: LedgerStyle.violet
+                    border.color: LedgerStyle.neon
+                    Behavior on color { ColorAnimation { duration: LedgerStyle.motionFast } }
                 }
-                contentItem: ColumnLayout {
-                    spacing: 3
-                    Rectangle {
-                        Layout.alignment: Qt.AlignHCenter
-                        implicitWidth: tab.modelData.page === -1 ? 46 : 32
-                        implicitHeight: tab.modelData.page === -1 ? 46 : 32
-                        radius: height / 2
-                        color: tab.modelData.page === -1 ? LedgerStyle.orange : "transparent"
-                        LedgerIcon {
-                            anchors.centerIn: parent
-                            width: 28
-                            height: 28
-                            name: tab.modelData.icon
-                        active: tab.selected
-                        }
-                    }
-                    LedgerLabel {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: tab.modelData.label
-                        font.pixelSize: 10
-                        font.weight: tab.selected ? Font.ExtraBold : Font.DemiBold
-                    }
+                contentItem: LedgerIcon {
+                    name: tab.modelData.icon
+                    badge: false
+                    ink: tab.selected ? LedgerStyle.ink : LedgerStyle.secondaryOnDark
+                    scale: 0.56
                 }
+                ToolTip.visible: hovered
+                ToolTip.text: modelData.label
             }
         }
     }

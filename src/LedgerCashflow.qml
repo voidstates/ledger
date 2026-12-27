@@ -17,7 +17,7 @@ LedgerCard {
                 Layout.fillWidth: true
                 spacing: 4
                 LedgerLabel {
-                    text: qsTr("Your money in motion")
+                    text: qsTr("Cash flow")
                     font.pixelSize: 19
                     font.weight: Font.ExtraBold
                     Layout.fillWidth: true
@@ -53,19 +53,19 @@ LedgerCard {
                             spacing: 4
                             Rectangle {
                                 Layout.alignment: Qt.AlignBottom
-                                implicitWidth: chart.width < 500 ? 13 : 22
+                                implicitWidth: 11
                                 implicitHeight: chart.appeared || !LedgerStyle.motionEnabled ? Math.max(0, modelData.income / chart.peak * 126) : 0
                                 Behavior on implicitHeight { NumberAnimation { duration: LedgerStyle.motionNormal; easing.type: Easing.OutCubic } }
-                                radius: 4
-                                color: LedgerStyle.sky
+                                radius: 6
+                                color: LedgerStyle.neon
                             }
                             Rectangle {
                                 Layout.alignment: Qt.AlignBottom
-                                implicitWidth: chart.width < 500 ? 13 : 22
+                                implicitWidth: 11
                                 implicitHeight: chart.appeared || !LedgerStyle.motionEnabled ? Math.max(0, modelData.expense / chart.peak * 126) : 0
                                 Behavior on implicitHeight { NumberAnimation { duration: LedgerStyle.motionNormal; easing.type: Easing.OutCubic } }
-                                radius: 4
-                                color: LedgerStyle.orange
+                                radius: 6
+                                color: LedgerStyle.ink
                             }
                         }
                         Accessible.role: Accessible.StaticText
@@ -76,7 +76,7 @@ LedgerCard {
                         implicitHeight: 1
                         color: LedgerStyle.border
                     }
-                    LedgerLabel {
+                    LedgerAmount {
                         text: chart.app.monthName(modelData.month)
                         Layout.alignment: Qt.AlignHCenter
                         color: LedgerStyle.muted
@@ -91,7 +91,7 @@ LedgerCard {
                 implicitWidth: 8
                 implicitHeight: 8
                 radius: 2
-                color: LedgerStyle.sky
+                color: LedgerStyle.neon
             }
             LedgerLabel {
                 text: qsTr("Income")
@@ -105,7 +105,7 @@ LedgerCard {
                 implicitWidth: 8
                 implicitHeight: 8
                 radius: 2
-                color: LedgerStyle.orange
+                color: LedgerStyle.ink
             }
             LedgerLabel {
                 text: qsTr("Expenses")

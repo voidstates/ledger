@@ -32,45 +32,7 @@ ColumnLayout {
             }
         ]
     }
-    LedgerCard {
-        visible: !budgets.app.tinyWindow
-        Layout.fillWidth: true
-        implicitHeight: budgets.app.shortWindow ? (budgets.app.mobile ? 140 : 120) : (budgets.app.mobile ? 190 : 180)
-        color: budgets.table === "goals" ? LedgerStyle.pink : budgets.table === "bills" ? LedgerStyle.blue : budgets.table === "debts" ? LedgerStyle.butter : LedgerStyle.mint
-        LedgerMascot {
-            pose: budgets.table === "bills" ? "calendar" : "jar"
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            width: budgets.app.shortWindow ? 120 : (budgets.app.mobile ? 135 : 190)
-            height: budgets.app.shortWindow ? 115 : (budgets.app.mobile ? 130 : 175)
-        }
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: budgets.app.shortWindow ? 18 : 24
-            spacing: 10
-            LedgerLabel {
-                visible: !budgets.app.shortWindow
-                text: qsTr("SMALL HABITS, BIG POSSIBILITIES")
-                font.pixelSize: 9
-                font.weight: Font.ExtraBold
-                font.letterSpacing: 1.1
-                Layout.maximumWidth: parent.width * 0.62
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-            LedgerLabel {
-                text: budgets.table === "goals" ? qsTr("Save for your\nsomeday.") : budgets.table === "bills" ? qsTr("Fewer surprises.\nMore peace of mind.") : budgets.table === "debts" ? qsTr("A little closer\nto debt-free.") : qsTr("A little structure.\nA lot more freedom.")
-                font.pixelSize: budgets.app.shortWindow ? 24 : (budgets.app.mobile ? 26 : 30)
-                font.weight: Font.ExtraBold
-                Layout.maximumWidth: parent.width * 0.68
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-            Item {
-                Layout.fillHeight: true
-            }
-        }
-    }
+
     GridLayout {
         visible: !budgets.inlineCount
         Layout.fillWidth: true
@@ -92,7 +54,7 @@ ColumnLayout {
             label: qsTr("Over-budget limits")
             value: budgets.app.count(budgets.overCount)
             icon: budgets.overCount ? "warning" : "check"
-            color: budgets.overCount ? LedgerStyle.pink : LedgerStyle.mint
+            color: budgets.overCount ? LedgerStyle.surface : LedgerStyle.surface
         }
         LedgerStat {
             visible: budgets.table !== "budgets" || !budgets.app.mobile
@@ -115,11 +77,11 @@ ColumnLayout {
         LedgerBadge {
             visible: budgets.inlineCount
             text: qsTr("Records: %1").arg(budgets.app.count(budgets.records.length))
-            tint: LedgerStyle.blue
+            tint: LedgerStyle.surface
         }
         LedgerButton {
             text: qsTr("Add item")
-            fill: LedgerStyle.yellow
+            fill: LedgerStyle.ink
             onClicked: budgets.app.openEditor(budgets.table, {})
         }
     }
@@ -143,7 +105,7 @@ ColumnLayout {
     LedgerEmpty {
         visible: budgets.records.length === 0
         Layout.fillWidth: true
-        pose: budgets.table === "bills" ? "calendar" : "jar"
+        icon: budgets.table === "bills" ? "calendar" : "jar"
         title: budgets.app.search ? qsTr("Nothing matches yet.") : budgets.table === "goals" ? qsTr("What are you dreaming of?") : budgets.table === "bills" ? qsTr("Keep the regular things in sight.") : budgets.table === "debts" ? qsTr("Every repayment is a step forward.") : qsTr("Give every category a little guidance.")
         detail: budgets.app.search ? qsTr("Try another name or tag, or clear the search.") : budgets.table === "goals" ? qsTr("Name a goal, set a target, and track your savings along the way.") : budgets.table === "bills" ? qsTr("Keep one-time bills, subscriptions, and recurring due dates together.") : budgets.table === "debts" ? qsTr("Track what you owe and the repayments you have recorded.") : qsTr("Set a monthly category limit. Real spending updates its progress automatically.")
         action: budgets.app.search ? qsTr("Clear search") : qsTr("Add item")

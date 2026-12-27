@@ -24,42 +24,7 @@ ColumnLayout {
             }
         ]
     }
-    LedgerCard {
-        visible: !backup.app.tinyWindow
-        Layout.fillWidth: true
-        implicitHeight: backup.app.shortWindow ? (backup.app.mobile ? 140 : 120) : (backup.app.mobile ? 190 : 180)
-        color: backup.categories ? LedgerStyle.blue : LedgerStyle.butter
-        LedgerMascot {
-            pose: backup.categories ? "waving" : "padlock"
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            width: backup.app.shortWindow ? 120 : (backup.app.mobile ? 135 : 190)
-            height: backup.app.shortWindow ? 115 : (backup.app.mobile ? 130 : 175)
-        }
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: backup.app.shortWindow ? 18 : 24
-            spacing: 10
-            LedgerLabel {
-                visible: !backup.app.shortWindow
-                text: backup.categories ? qsTr("ORGANIZED YOUR WAY") : qsTr("YOUR DATA. YOUR RULES.")
-                font.pixelSize: 9
-                font.weight: Font.ExtraBold
-                font.letterSpacing: 1.2
-            }
-            LedgerLabel {
-                text: backup.categories ? qsTr("A place for\nevery little thing.") : qsTr("Safe here.\nYours everywhere.")
-                font.pixelSize: backup.app.shortWindow ? 24 : (backup.app.mobile ? 26 : 30)
-                font.weight: Font.ExtraBold
-                Layout.maximumWidth: parent.width * 0.65
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-            Item {
-                Layout.fillHeight: true
-            }
-        }
-    }
+
     RowLayout {
         visible: backup.categories && !backup.compactControls
         Layout.fillWidth: true
@@ -74,11 +39,11 @@ ColumnLayout {
         LedgerBadge {
             visible: !backup.app.mobile
             text: qsTr("Records: %1").arg(backup.app.count(backup.records.length))
-            tint: LedgerStyle.mint
+            tint: LedgerStyle.surface
         }
         LedgerButton {
             text: qsTr("Add category")
-            fill: LedgerStyle.yellow
+            fill: LedgerStyle.ink
             onClicked: backup.app.openEditor("categories", {})
         }
     }
@@ -104,7 +69,7 @@ ColumnLayout {
         LedgerButton {
             visible: backup.compactControls
             text: qsTr("Add category")
-            fill: LedgerStyle.yellow
+            fill: LedgerStyle.ink
             onClicked: backup.app.openEditor("categories", {})
         }
     }
@@ -112,9 +77,9 @@ ColumnLayout {
         visible: backup.categories && !backup.app.tinyWindow
         Layout.fillWidth: true
         spacing: 8
-        LedgerButton { text: qsTr("All categories"); fill: backup.categoryType === "all" ? LedgerStyle.yellow : LedgerStyle.card; onClicked: backup.categoryType = "all" }
-        LedgerButton { text: qsTr("Income"); fill: backup.categoryType === "income" ? LedgerStyle.yellow : LedgerStyle.card; onClicked: backup.categoryType = "income" }
-        LedgerButton { text: qsTr("Expenses"); fill: backup.categoryType === "expense" ? LedgerStyle.yellow : LedgerStyle.card; onClicked: backup.categoryType = "expense" }
+        LedgerButton { text: qsTr("All categories"); fill: backup.categoryType === "all" ? LedgerStyle.ink : LedgerStyle.card; onClicked: backup.categoryType = "all" }
+        LedgerButton { text: qsTr("Income"); fill: backup.categoryType === "income" ? LedgerStyle.ink : LedgerStyle.card; onClicked: backup.categoryType = "income" }
+        LedgerButton { text: qsTr("Expenses"); fill: backup.categoryType === "expense" ? LedgerStyle.ink : LedgerStyle.card; onClicked: backup.categoryType = "expense" }
     }
     Repeater {
         model: backup.categories ? backup.records : []
@@ -129,7 +94,7 @@ ColumnLayout {
     LedgerEmpty {
         visible: backup.categories && backup.records.length === 0
         Layout.fillWidth: true
-        pose: "waving"
+        icon: "wallet"
         title: qsTr("Make it yours.")
         detail: qsTr("Choose an icon, color, and parent category. Add tags to keep things easy to find.")
         action: qsTr("Add category")
@@ -181,7 +146,7 @@ ColumnLayout {
             }
             LedgerButton {
                 text: qsTr("New workspace")
-                fill: LedgerStyle.yellow
+                fill: LedgerStyle.ink
                 onClicked: backup.app.newWorkspace()
             }
         }
@@ -223,7 +188,7 @@ ColumnLayout {
                 LedgerButton {
                     text: qsTr("Back up")
                     enabled: backup.app.workspaceAvailable
-                    fill: LedgerStyle.yellow
+                    fill: LedgerStyle.ink
                     onClicked: backup.app.openFile("backup")
                 }
                 LedgerButton {
