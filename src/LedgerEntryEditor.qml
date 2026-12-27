@@ -11,6 +11,7 @@ Dialog {
     readonly property real availableSpace: app.mobile ? Math.max(180, Math.min(app.usableHeight, keyboardTop - app.systemTopInset)) : app.height
     readonly property string table: app.editTable
     readonly property bool transaction: table === "transactions"
+    readonly property bool iconSelection: table === "accounts" || table === "debts"
     readonly property bool category: table === "categories"
     readonly property color amountFill: transaction ? (typeField.currentText === "income" ? LedgerStyle.neon : typeField.currentText === "transfer" ? "#7C3AED" : "#DC2626") : ["plans", "budgets"].includes(table) ? LedgerStyle.ink : LedgerStyle.neon
     readonly property color amountInk: amountFill === LedgerStyle.neon ? LedgerStyle.ink : LedgerStyle.paper
@@ -49,7 +50,7 @@ Dialog {
         parentField.currentIndex = Math.max(0, parentField.model.findIndex(c => c.id === record.parent));
         accountField.currentIndex = Math.max(0, accountField.model.findIndex(a => a.id === record.account));
         destinationField.currentIndex = Math.max(0, destinationField.model.findIndex(a => a.id === record.destination));
-        iconField.currentIndex = Math.max(0, iconField.model.indexOf(record.icon || (record.category ? app.iconFor(record) : "wallet")));
+        iconField.currentIndex = Math.max(0, iconField.model.indexOf(record.icon || (record.category ? app.iconFor(record) : table === "goals" ? "flight" : table === "categories" ? "shopping" : "wallet")));
         colorField.text = record.color || "#00E013";
         const flick = form.contentItem as Flickable;
         if (flick)
@@ -317,6 +318,7 @@ Dialog {
                 }
             }
             RowLayout {
+                visible: dialog.iconSelection
                 Layout.fillWidth: true
                 LedgerLabel {
                     text: qsTr("Select icon")
@@ -334,6 +336,7 @@ Dialog {
                 }
             }
             GridLayout {
+                visible: dialog.iconSelection
                 Layout.fillWidth: true
                 columns: Math.max(3, Math.min(6, Math.floor((form.availableWidth + 8) / 52)))
                 columnSpacing: 8
@@ -357,7 +360,7 @@ Dialog {
             LedgerCombo {
                 id: iconField
                 objectName: "iconPicker"
-                visible: dialog.showAllIcons
+                visible: dialog.iconSelection && dialog.showAllIcons
                 Layout.fillWidth: true
                 implicitHeight: 44
                 Layout.minimumHeight: 44
