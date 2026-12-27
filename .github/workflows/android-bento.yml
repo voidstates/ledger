@@ -1,0 +1,226 @@
+name: Android Bento APK
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master, android/bento-preview]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Android ${{ matrix.abi }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            qt_arch: android_arm64_v8a
+            build_type: Release
+          - abi: x86_64
+            qt_arch: android_x86_64
+            build_type: Debug
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Cache Qt
+        id: qt
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ledger-qt
+          key: ledger-bento-qt-6.10.3-${{ matrix.qt_arch }}
+      - name: Install matching Qt host and Android kits
+        if: steps.qt.outputs.cache-hit != 'true'
+        env:
+          QT_ARCH: ${{ matrix.qt_arch }}
+        run: |
+          python -m pip install aqtinstall==3.3.0
+          python -m aqt install-qt linux desktop 6.10.3 linux_gcc_64 -O "$RUNNER_TEMP/ledger-qt"
+          python -m aqt install-qt all_os android 6.10.3 "$QT_ARCH" -O "$RUNNER_TEMP/ledger-qt"
+      - name: Preserve newly installed Qt kits
+        if: steps.qt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ledger-qt
+          key: ledger-bento-qt-6.10.3-${{ matrix.qt_arch }}
+      - name: Configure
+        env:
+          QT_ARCH: ${{ matrix.qt_arch }}
+          BUILD_TYPE: ${{ matrix.build_type }}
+        run: |
+          qt_sdk="$RUNNER_TEMP/ledger-qt/6.10.3"
+          "$qt_sdk/$QT_ARCH/bin/qt-cmake" -S . -B build-android -G Ninja \
+            -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+            -DANDROID_SDK_ROOT="$ANDROID_HOME" \
+            -DANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018" \
+            -DANDROID_PLATFORM=android-28 \
+            -DQT_HOST_PATH="$qt_sdk/gcc_64" \
+            -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
+      - name: Build APK
+        run: cmake --build build-android --target apk --parallel 2
+      - name: Sign the ARM64 preview
+        if: matrix.abi == 'arm64-v8a' && github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LEDGER_BENTO_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.LEDGER_BENTO_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ledger-bento.jks"
+          trap 'rm -f "$RUNNER_TEMP/ledger-bento.jks"' EXIT
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mapfile -t apks < <(find build-android -path '*/outputs/apk/release/*.apk')
+          test "${#apks[@]}" -eq 1
+          "$tools/zipalign" -P 16 -f 4 "${apks[0]}" build-android/aligned.apk
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/ledger-bento.jks" \
+            --ks-key-alias ledger-bento --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEYSTORE_PASSWORD \
+            --out build-android/Ledger-Bento-Android-arm64-v8a.apk build-android/aligned.apk
+      - name: Collect unsigned ARM64 review APK
+        if: matrix.abi == 'arm64-v8a' && github.event_name == 'pull_request'
+        run: |
+          mapfile -t apks < <(find build-android -path '*/outputs/apk/release/*.apk')
+          test "${#apks[@]}" -eq 1
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -P 16 -f 4 "${apks[0]}" build-android/Ledger-Bento-Android-arm64-v8a.apk
+      - name: Collect emulator APK
+        if: matrix.abi == 'x86_64'
+        run: |
+          mapfile -t apks < <(find build-android -path '*/outputs/apk/debug/*.apk')
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" build-android/Ledger-Bento-Android-x86_64.apk
+      - name: Verify package, signature, alignment and minimal permissions
+        env:
+          ABI: ${{ matrix.abi }}
+          UNSIGNED_REVIEW: ${{ github.event_name == 'pull_request' && matrix.abi == 'arm64-v8a' }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="build-android/Ledger-Bento-Android-$ABI.apk"
+          if [[ "$UNSIGNED_REVIEW" != "true" ]]; then "$tools/apksigner" verify --verbose "$apk"; fi
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > build-android/apk-info.txt
+          grep -F "package: name='com.voidstates.ledger.bento'" build-android/apk-info.txt
+          grep -F "application-label:'Ledger Bento Preview'" build-android/apk-info.txt
+          grep -F "native-code: '$ABI'" build-android/apk-info.txt
+          "$tools/aapt" dump permissions "$apk" > build-android/apk-permissions.txt
+          # AndroidX adds a signature-only permission for its internal receivers.
+          unexpected=$(grep 'uses-permission:' build-android/apk-permissions.txt | grep -Ev "name='(com.voidstates.ledger.bento.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION|android.permission.INTERNET|android.permission.CAMERA)'" || true)
+          if [[ -n "$unexpected" ]]; then
+            cat build-android/apk-permissions.txt
+            exit 1
+          fi
+          (cd build-android && sha256sum "Ledger-Bento-Android-$ABI.apk" > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: matrix.abi == 'arm64-v8a'
+        with:
+          name: ${{ github.event_name == 'pull_request' && 'Ledger-Bento-Android-arm64-review-unsigned' || 'Ledger-Bento-Android-arm64' }}
+          path: |
+            build-android/Ledger-Bento-Android-arm64-v8a.apk
+            build-android/SHA256SUMS
+            build-android/apk-info.txt
+            build-android/apk-permissions.txt
+          if-no-files-found: error
+      - name: Install desktop peer build dependencies
+        if: matrix.abi == 'x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libssl-dev
+      - name: Build the isolated desktop sync peer
+        if: matrix.abi == 'x86_64'
+        run: |
+          cmake -S . -B build-sync-peer -G Ninja -DBUILD_TESTING=OFF \
+            -DLEDGER_SYNC_HARNESS=ON -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/ledger-qt/6.10.3/gcc_64"
+          cmake --build build-sync-peer --target ledger_sync_peer --parallel 2
+      - name: Make room for emulator
+        if: matrix.abi == 'x86_64'
+        run: |
+          sdkmanager --uninstall 'ndk;27.2.12479018'
+          rm -rf -- "$RUNNER_TEMP/ledger-qt/6.10.3/android_x86_64" build-android/android-build
+      - name: Enable emulator acceleration
+        if: matrix.abi == 'x86_64'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-ledger-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test offline UI, camera and local TLS sync
+        env:
+          LEDGER_SYNC_PEER: ${{ github.workspace }}/build-sync-peer/ledger_sync_peer
+          LEDGER_SYNC_QT_ROOT: ${{ runner.temp }}/ledger-qt/6.10.3/gcc_64
+        if: matrix.abi == 'x86_64'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          emulator-boot-timeout: 180
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: python tests/android-bento-smoke.py build-android/Ledger-Bento-Android-x86_64.apk
+      - uses: actions/upload-artifact@v4
+        if: matrix.abi == 'x86_64' && !cancelled()
+        with:
+          name: Ledger-Bento-Android-emulator-checks
+          path: build-android/android-smoke/
+          if-no-files-found: ignore
+
+  release:
+    if: github.event_name != 'pull_request'
+    name: Publish tested preview
+    needs: apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ledger-Bento-Android-arm64
+          path: apk
+      - name: Publish signed APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          (cd apk && sha256sum -c SHA256SUMS)
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          Ledger's bento interface with smooth code-based animations, bundled offline Figtree, and original SVG penguin graphics. Includes Spotify, Claude, money, gym, swimming and grocery stickers; custom income/expense categories; category selection for bills and subscriptions with category-preserving payments; icon-rich selectors; an offline calendar; dated monthly plans; and atomic planned-payment recording with duplicate prevention and undo.
+
+          Download **Ledger-Bento-Android-arm64-v8a.apk** and open it on an ARM64 Android phone running Android 9 or later.
+
+          This signed preview installs as **Ledger Bento Preview** alongside older Ledger APKs. Its private storage is separate; it does not replace or migrate their data.
+
+          Validation: ARM64 package/signature/16 KB ZIP alignment checks, and Android 15 x86_64 emulator tests for offline startup, mobile navigation, transaction-dialog opening/canceling, and relaunch. Physical ARM64 device testing remains outstanding.
+
+          LKR is available in the reporting selector and account currency fields. Transactions retain their account currency; no exchange-rate conversion is performed.
+
+          QR pairing now supports direct two-way local sync of all saved workspaces, with TLS, desktop approval, conflict review, and recovery backups. Both apps must be open on the same Wi-Fi or hotspot. Pair one phone with one desktop; no Google account or cloud service is used.
+
+          Google sign-in, Google Drive sync, recurring-plan copy, and report-file export remain unavailable. Android system document-picker/file-sharing integration is not finished; local path operations are intended for app-private storage. The app requests network access for opt-in LAN sync and camera access only when scanning a QR code. It requests no shared-storage permission, and automatic Android cloud backup is disabled.
+          NOTES
+          tag="android-bento-preview-$RUN_ID"
+          gh release create "$tag" apk/Ledger-Bento-Android-arm64-v8a.apk apk/SHA256SUMS \
+            --target "$SOURCE_SHA" --prerelease --latest=false \
+            --title "Ledger Bento 0.2.0 — Android preview" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+          echo "Download: https://github.com/$GH_REPO/releases/download/$tag/Ledger-Bento-Android-arm64-v8a.apk" >> "$GITHUB_STEP_SUMMARY"

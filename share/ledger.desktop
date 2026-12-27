@@ -1,12 +1,14 @@
 [Desktop Entry]
 Type=Application
 Name=Ledger
-Comment=Track personal income and expenses
-Comment[ar]=تتبّع الدخل والنفقات الشخصية
-Comment[da]=Hold styr på personlige indtægter og udgifter
+Name[da]=Ledger
+Name[ar]=Ledger
+Comment=Local-first personal finance, budgets, and savings
+Comment[da]=Lokal privatøkonomi, budgetter og opsparing
+Comment[ar]=إدارة الأموال الشخصية والميزانيات والادخار محلياً
 Exec=ledger open
 Icon=ledger
 Terminal=false
 Categories=Office;Finance;
-Keywords=Budget;Money;Income;Expense;Transactions;
+Keywords=money;budget;accounts;expenses;savings;finance;
 StartupWMClass=ledger

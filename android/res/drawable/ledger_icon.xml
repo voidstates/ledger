@@ -1,12 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="128" android:viewportHeight="128">
-    <path android:fillColor="#15382d"
-        android:pathData="M31,9 H97 Q119,9 119,31 V97 Q119,119 97,119 H31 Q9,119 9,97 V31 Q9,9 31,9 Z" />
-    <path android:fillColor="#b8f2ce"
-        android:pathData="M39,25 H89 Q96,25 96,32 V96 Q96,103 89,103 H39 Q32,103 32,96 V32 Q32,25 39,25 Z" />
-    <path android:strokeColor="#549576" android:strokeWidth="4"
-        android:pathData="M43,26 V102" />
-    <path android:strokeColor="#15382d" android:strokeWidth="5" android:strokeLineCap="round"
-        android:pathData="M55,45 H83 M55,61 H83 M55,77 H83" />
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="#16161A" android:pathData="M18,0H46Q64,0 64,18V46Q64,64 46,64H18Q0,64 0,46V18Q0,0 18,0Z" />
+    <path android:fillColor="#FFEBB0" android:strokeColor="#FFFFFF" android:strokeWidth="7.5" android:strokeLineJoin="round" android:pathData="M16,23V17L43,14V25Z" />
+    <path android:fillColor="#FFEBB0" android:strokeColor="#16161A" android:strokeWidth="2.5" android:strokeLineJoin="round" android:pathData="M16,23V17L43,14V25Z" />
+    <path android:fillColor="#FFC93C" android:strokeColor="#FFFFFF" android:strokeWidth="7.5" android:pathData="M21,21H42Q50,21 50,29V41Q50,49 42,49H21Q13,49 13,41V29Q13,21 21,21Z" />
+    <path android:fillColor="#FFC93C" android:strokeColor="#16161A" android:strokeWidth="2.5" android:pathData="M21,21H42Q50,21 50,29V41Q50,49 42,49H21Q13,49 13,41V29Q13,21 21,21Z" />
+    <path android:fillColor="#FFF9EC" android:strokeColor="#FFFFFF" android:strokeWidth="7.5" android:pathData="M38,30H52V42H38Z" />
+    <path android:fillColor="#FFF9EC" android:strokeColor="#16161A" android:strokeWidth="2.5" android:pathData="M38,30H52V42H38Z" />
+    <path android:fillColor="#16161A" android:pathData="M44.7,36A1.7,1.7 0,1 0,41.3,36A1.7,1.7 0,1 0,44.7,36" />
 </vector>

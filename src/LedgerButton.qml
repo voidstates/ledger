@@ -1,36 +1,43 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
 
 Button {
     id: control
-    required property LedgerPalette colors
-    property bool emphasized: false
-
-    implicitHeight: 34
-    leftPadding: 9
-    rightPadding: 9
-    topPadding: 3
-    bottomPadding: 3
-    font.family: colors.family
-    font.pixelSize: 14
-
-    contentItem: Label {
-        text: control.text
+    Layout.minimumHeight: 44
+    Layout.minimumWidth: 44
+    property color fill: highlighted ? LedgerStyle.orange : LedgerStyle.paper
+    property color ink: LedgerStyle.ink
+    property bool outlined: false
+    implicitHeight: 46
+    implicitWidth: Math.max(46, contentItem.implicitWidth + 32)
+    padding: 14
+    topPadding: 10
+    bottomPadding: 10
+    font.family: LedgerStyle.family
+    font.pixelSize: 13
+    font.weight: Font.Bold
+    focusPolicy: Qt.StrongFocus
+    hoverEnabled: true
+    scale: LedgerStyle.motionEnabled && down ? 0.96 : LedgerStyle.motionEnabled && hovered ? 1.02 : 1
+    Behavior on scale { NumberAnimation { duration: LedgerStyle.motionFast; easing.type: Easing.OutCubic } }
+    Accessible.name: text
+    background: Rectangle {
+        radius: height / 2
+        color: control.down ? Qt.darker(control.fill, 1.08) : control.hovered ? Qt.darker(control.fill, 1.025) : control.fill
+        Behavior on color { ColorAnimation { duration: LedgerStyle.motionFast } }
+        opacity: control.enabled ? 1 : 0.5
+        border.width: control.visualFocus ? 3 : control.outlined ? 1.5 : 0
+        border.color: control.visualFocus ? LedgerStyle.violet : LedgerStyle.ink
+    }
+    contentItem: Text {
         textFormat: Text.PlainText
+        text: control.text
         font: control.font
+        color: control.ink
+        opacity: control.enabled ? 1 : 0.55
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        color: !control.enabled ? control.colors.muted
-             : control.emphasized ? control.colors.accentText : control.colors.ink
-    }
-
-    background: Rectangle {
-        border.width: 2
-        border.color: control.activeFocus || control.hovered || (control.enabled && control.emphasized)
-                      ? control.colors.accent : control.colors.edge
-        color: !control.enabled ? control.colors.canvas
-             : control.emphasized && !control.down ? control.colors.accent
-             : control.down ? control.colors.down
-             : control.hovered ? control.colors.hover : control.colors.canvas
+        elide: Text.ElideRight
     }
 }

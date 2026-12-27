@@ -3,16 +3,16 @@ name: Test
 on:
   pull_request:
   push:
-    branches: [main, master, windows-compatibility, android-preview, google-drive]
+    branches: [main, master, android/bento-preview]
 
 permissions:
   contents: read
 
 jobs:
   test:
-    name: Linux x64 build and test
+    name: Build and test
     runs-on: ubuntu-latest
-    # Omarchy uses Arch's Qt packages.
+    # The app ships as an Arch package built against Arch's Qt, so it's tested there.
     container: archlinux:latest
     defaults:
       run:
@@ -23,8 +23,8 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - name: Install build and test dependencies
-        run: pacman -S --noconfirm --needed base-devel cmake dbus openssl noto-fonts qt6-base qt6-declarative qt6-svg
+      - name: Install build and runtime dependencies
+        run: pacman -S --noconfirm --needed base-devel cmake dbus openssl qt6-base qt6-declarative qt6-svg qt6-wayland ttf-dejavu
 
       - name: Set up a user and a locale like a desktop's
         # Root can read any file, so tests about unreadable ones need an ordinary user, with a second group for tests that change a file's group; and the container generates no locale.
@@ -41,89 +41,3 @@ jobs:
 
       - name: Test
         run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test'
-
-      - name: Package and launch Ledger on Linux
-        shell: bash
-        run: |
-          su tester -c '
-            set -e
-            cmake --install build --prefix "$PWD/build/stage-linux"
-            export LEDGER_DATA_DIR="$PWD/build/ledger-smoke-data"
-            build/stage-linux/bin/ledger workspace action loadDemo "{}"
-            QT_QPA_PLATFORM=offscreen OMARCHY_LOOK_SCREENSHOT="$PWD/build/ledger-smoke.png" LEDGER_LOOK_PAGE=2 OMARCHY_LOOK_KEYS=Ctrl+N build/stage-linux/bin/ledger open
-            test -s build/ledger-smoke.png
-            tar -C build/stage-linux -czf build/Ledger-Linux-x64.tar.gz .
-          '
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Ledger-Linux-x64
-          path: build/Ledger-Linux-x64.tar.gz
-          if-no-files-found: error
-
-  windows:
-    name: Windows x64 build and test
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Qt for MSVC
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.3'
-          arch: win64_msvc2022_64
-          cache: true
-
-      - name: Install OpenSSL for MSVC
-        run: vcpkg install openssl:x64-windows-static-md
-
-      - name: Build
-        id: build
-        run: |
-          cmake -S . -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DOPENSSL_USE_STATIC_LIBS=ON
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build build --config Release --parallel
-
-      - name: Test
-        run: |
-          $env:QT_QPA_PLATFORM = 'windows'
-          $env:QT_FORCE_STDERR_LOGGING = '1'
-          $testLog = Join-Path $env:RUNNER_TEMP 'ledger-qt-tests.txt'
-          $test = Start-Process -FilePath build/Release/ledger_tests.exe -ArgumentList '-o', "$testLog,txt" -PassThru
-          $finished = $test.WaitForExit(120000)
-          if (!$finished) { Stop-Process -Id $test.Id -Force }
-          if (Test-Path $testLog) { Get-Content $testLog }
-          if (!$finished) { throw "Qt regression tests timed out." }
-          exit $test.ExitCode
-
-      - name: Package Ledger
-        id: package
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          cmake --install build --config Release --prefix stage
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          windeployqt --release --no-compiler-runtime --qmldir src --include-plugins qsvg,qsvgicon stage/ledger.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path stage/platforms/qwindows.dll)) { throw "The Windows platform plugin is missing." }
-
-      - name: Check the packaged Windows app opens
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
-        run: |
-          $env:LEDGER_DATA_DIR = Join-Path $env:RUNNER_TEMP 'ledger-smoke-data'
-          $env:OMARCHY_LOOK_SCREENSHOT = Join-Path $env:RUNNER_TEMP 'ledger-smoke.png'
-          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-          Remove-Item Env:QT_PLUGIN_PATH, Env:QML_IMPORT_PATH, Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
-          $process = Start-Process -FilePath (Resolve-Path stage/ledger.exe) -ArgumentList open -PassThru
-          if (!$process.WaitForExit(30000)) {
-            Stop-Process -Id $process.Id -Force
-            throw "The packaged Ledger process timed out."
-          }
-          if ($process.ExitCode -ne 0 -or !(Test-Path $env:OMARCHY_LOOK_SCREENSHOT)) {
-            throw "The packaged Ledger window did not open."
-          }
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Ledger-Windows-x64
-          path: stage/
-          if-no-files-found: error
