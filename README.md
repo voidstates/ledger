@@ -4,7 +4,7 @@
 
 Plan your month, track spending, and build savings in a crisp Neon Bento workspace. Ledger is local-first, offline-ready, and built with C++17 and Qt Quick for Omarchy / Arch Linux and Android.
 
-[**Download Android APK · 0.2.0**](https://github.com/voidstates/ledger/releases/download/android-bento-preview-51984638626/Ledger-Bento-Android-arm64-v8a.apk) · [Release notes](https://github.com/voidstates/ledger/releases/tag/android-bento-preview-51984638626) · [Build and install](#build-and-install) · [Local sync](docs/local-sync.md)
+[**Download Android APK · 0.3.0**](https://github.com/voidstates/ledger/releases/download/android-bento-preview-52079886185/Ledger-Bento-Android-arm64-v8a.apk) · [Release notes](https://github.com/voidstates/ledger/releases/tag/android-bento-preview-52079886185) · [Build and install](#build-and-install) · [Local sync](docs/local-sync.md)
 
 ![Ledger's new desktop design](docs/desktop.png)
 
@@ -29,7 +29,7 @@ The approved 0.3.0 redesign removes mascot and sticker artwork. Plus Jakarta San
 
 The desktop has white navigation with a black active pill, a neon balance card, account pockets, and an obsidian savings card. Narrow tiled windows reflow. Android uses a floating black, icon-only dock for Home, Plan, Activity, Accounts, and Budgets. Reports and Backup open from Home.
 
-Original SVG sticker icons, a penguin mascot, locally bundled Figtree, flat colors, and short code-based animations keep the interface consistent. **Reduce motion**, keyboard shortcuts, visible focus, and labelled controls are included. App artwork is drawn in code; the PNGs in this README are screenshots.
+Outlined Material Symbols, locally bundled Plus Jakarta Sans and JetBrains Mono, flat surfaces, and short code-based animations keep the interface consistent. **Reduce motion**, keyboard shortcuts, visible focus, and labelled controls are included. Icons use an offline vector font; the PNGs in this README are screenshots.
 
 ## QR sync, without Google
 
@@ -47,7 +47,7 @@ Sync starts off. No Google account, cloud server, analytics, or internet relay i
 | Platform | Availability |
 | --- | --- |
 | Omarchy / Arch Linux | Native desktop app; build and install below. Launch **Ledger** with `Super + Space`. |
-| Android | [Signed ARM64 APK](https://github.com/voidstates/ledger/releases/download/android-bento-preview-51984638626/Ledger-Bento-Android-arm64-v8a.apk), Android 9 or later. Launcher name: **Ledger Bento Preview**. |
+| Android | [Signed ARM64 APK](https://github.com/voidstates/ledger/releases/download/android-bento-preview-52079886185/Ledger-Bento-Android-arm64-v8a.apk), Android 9 or later. Launcher name: **Ledger Bento Preview**. |
 | Windows | Shared source and CMake target; a new-design Windows installer and native verification are still pending. |
 
 The Android preview uses its own package and storage alongside older Ledger packages. It does not automatically migrate legacy app data. Existing Bento workspace version 1 remains supported. Read the [upgrade notes](docs/new-design-upgrade.md) before replacing an older release, and the [platform notes](docs/platforms.md) for packaging details.
