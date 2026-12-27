@@ -37,7 +37,7 @@ ApplicationWindow {
     readonly property bool numericPadAvailable: mobile && editTable === "transactions" && usableHeight >= 620
     property bool amountPadOpen: false
     onActiveFocusItemChanged: {
-        if (editor && editor.opened) {
+        if (win.mobile && !win.desktopEditing && editor && editor.opened) {
             let node = activeFocusItem;
             let inForm = false;
             let inAmount = false;
@@ -52,6 +52,7 @@ ApplicationWindow {
     }
     onHeightChanged: Qt.callLater(function() { win.revealFocusedFormField(); })
     function revealFocusedFormField() {
+        if (!win.mobile || win.desktopEditing) { if(desktopEditorLoader.item) desktopForm.revealFocus(); return; }
         if (!editor || !editor.opened || !win.activeFocusItem) return;
         const flick = formScroll.contentItem as Flickable;
         if (!flick) return;
@@ -96,7 +97,10 @@ ApplicationWindow {
     readonly property string completionCurrency: completingPlan ? ((backend.data.plans.find(r => r.id === completingPlan) || {}).currency || "") : ""
     property string payingBill: ""
     readonly property bool textEditing: activeFocusItem ? ("cursorPosition" in activeFocusItem || "currentIndex" in activeFocusItem) : false
-    readonly property bool typing: editor.opened || files.opened || workspaceDialog.opened || payment.opened
+    property bool desktopEditing: false
+    readonly property DesktopEditor desktopForm: desktopEditorLoader.item as DesktopEditor
+    readonly property var activeEditor: desktopEditing ? desktopForm : win.mobile ? editor : desktopForm
+    readonly property bool typing: !!activeEditor && activeEditor.opened || files.opened || workspaceDialog.opened || payment.opened
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     function monthKey(delta) {
         let d = new Date(backend.month + "-15");
@@ -204,6 +208,7 @@ ApplicationWindow {
         notice = "";
         editTable = table;
         original = record || {};
+        if (!win.mobile || win.desktopEditing) { backend.clearError(); desktopForm.prepare(original); desktopForm.open(); return; }
         nameField.text = original.name || "";
         amountField.text = original.amount === undefined ? "" : (original.amount / 100).toFixed(2);
         savedField.text = ((original.saved || 0) / 100).toFixed(2);
@@ -224,6 +229,7 @@ ApplicationWindow {
         editor.open();
     }
     function saveEditor() {
+        if (!win.mobile || win.desktopEditing) { desktopForm.save(); return; }
         let r = Object.assign({}, original, {
             id: original.id || "",
             name: nameField.text.trim(),
@@ -352,7 +358,7 @@ ApplicationWindow {
     LedgerBottomBar {
         app: win
         parent: Overlay.overlay
-        visible: win.mobile && !win.welcoming && !editor.visible && !files.visible && !workspaceDialog.visible && !payment.visible && !help.visible && !discard.visible && !confirmDelete.visible
+        visible: win.mobile && !win.welcoming && (!activeEditor || !activeEditor.visible) && !files.visible && !workspaceDialog.visible && !payment.visible && !help.visible && !discard.visible && !confirmDelete.visible
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: win.systemBottomInset + 20
@@ -363,7 +369,7 @@ ApplicationWindow {
         LayoutMirroring.childrenInherit: true
     }
     onClosing: function (close) {
-        if (editor.opened) {
+        if (activeEditor && activeEditor.opened) {
             close.accepted = false;
             discard.open();
         }
@@ -428,7 +434,7 @@ ApplicationWindow {
             LedgerSidebar {
                 app: win
                 visible: !win.mobile
-                Layout.preferredWidth: 228
+                Layout.preferredWidth: 240
                 Layout.fillHeight: true
             }
             ColumnLayout {
@@ -495,11 +501,13 @@ ApplicationWindow {
                             spacing: win.mobile ? 12 : 16
                             Item {
                                 Layout.fillWidth: true
-                                implicitHeight: 1
+                                implicitHeight: win.mobile ? 1 : 16
                             }
                             Loader {
                                 id: pageLoader
                                 objectName: "currentView"
+                                Layout.maximumWidth: win.mobile ? Number.POSITIVE_INFINITY : 1088
+                                Layout.alignment: Qt.AlignLeft | Qt.AlignTop
                                 active: !win.welcoming && (win.workspaceAvailable || win.page === 10)
                                 asynchronous: true
                                 Layout.fillWidth: true
@@ -542,7 +550,9 @@ ApplicationWindow {
                                     pageLoader.active = true;
                                 }
                             }
+                            Item { visible: !win.mobile; Layout.fillWidth: true; implicitHeight: 16 }
                             RowLayout {
+                                visible: win.mobile
                                 Layout.fillWidth: true
                                 Layout.leftMargin: win.mobile ? 20 : 32
                                 Layout.rightMargin: win.mobile ? 20 : 32
@@ -579,9 +589,14 @@ ApplicationWindow {
         visible: win.welcoming
         z: 20
     }
+    Loader {
+        id: desktopEditorLoader
+        active: !win.mobile || win.desktopEditing
+        sourceComponent: Component { DesktopEditor { app: win } }
+    }
     Dialog {
         id: editor
-        objectName: "editor"
+        objectName: (win.mobile ? "editor" : "mobile-editor")
         parent: Overlay.overlay
         x: (parent.width - width) / 2
         y: win.systemTopInset + (win.usableHeight - height) / 2
@@ -638,14 +653,14 @@ ApplicationWindow {
         }
         contentItem: ScrollView {
             id: formScroll
-            objectName: "entryForm"
+            objectName: (win.mobile ? "entryForm" : "mobile-entryForm")
             onAvailableHeightChanged: Qt.callLater(function() { win.revealFocusedFormField(); })
             contentWidth: availableWidth
             clip: true
             ColumnLayout {
                 width: formScroll.availableWidth
                 LedgerLabel {
-                    objectName: "entryError"
+                    objectName: (win.mobile ? "entryError" : "mobile-entryError")
                     visible: backend.error !== "" || win.notice !== ""
                     text: backend.error || win.notice
                     color: LedgerStyle.ink
@@ -672,7 +687,7 @@ ApplicationWindow {
                 }
                 LedgerField {
                     id: amountField
-                    objectName: "amountField"
+                    objectName: (win.mobile ? "amountField" : "mobile-amountField")
                     font.family: LedgerStyle.mono
                     readOnly: Qt.platform.os === "android" && win.numericPadAvailable
                     visible: win.editTable !== "categories"
@@ -701,7 +716,7 @@ ApplicationWindow {
                 }
                 LedgerField {
                     id: nameField
-                    objectName: "nameField"
+                    objectName: (win.mobile ? "nameField" : "mobile-nameField")
                     Layout.fillWidth: true
                     placeholderText: win.editTable === "transactions" ? qsTr("Who was it for?") : qsTr("Give it a name")
                     maximumLength: 200
@@ -730,7 +745,7 @@ ApplicationWindow {
                 LedgerCombo {
                     id: typeField
                     enabled: !win.completingPlan
-                    objectName: "typePicker"
+                    objectName: (win.mobile ? "typePicker" : "mobile-typePicker")
                     visible: win.editTable === "transactions" || win.editTable === "plans"
                     Layout.fillWidth: true
                     model: win.editTable === "plans" ? ["expense", "income"] : ["expense", "income", "transfer"]
@@ -763,7 +778,7 @@ ApplicationWindow {
                 }
                 LedgerCombo {
                     id: accountField
-                    objectName: "accountPicker"
+                    objectName: (win.mobile ? "accountPicker" : "mobile-accountPicker")
                     visible: win.editTable === "transactions"
                     Layout.fillWidth: true
                     model: win.completingPlan ? backend.data.accounts.filter(a => a.currency === win.completionCurrency) : backend.data.accounts
@@ -796,7 +811,7 @@ ApplicationWindow {
                 }
                 LedgerCombo {
                     id: categoryField
-                    objectName: "categoryPicker"
+                    objectName: (win.mobile ? "categoryPicker" : "mobile-categoryPicker")
                     visible: ["transactions", "budgets", "plans", "bills"].includes(win.editTable)
                     Layout.fillWidth: true
                     model: [
@@ -818,7 +833,7 @@ ApplicationWindow {
                 }
                 LedgerCombo {
                     id: categoryKind
-                    objectName: "categoryKind"
+                    objectName: (win.mobile ? "categoryKind" : "mobile-categoryKind")
                     visible: win.editTable === "categories"
                     Layout.fillWidth: true
                     model: ["both", "expense", "income"]
@@ -842,7 +857,7 @@ ApplicationWindow {
                 }
                 LedgerCombo {
                     id: parentField
-                    objectName: "parentPicker"
+                    objectName: (win.mobile ? "parentPicker" : "mobile-parentPicker")
                     visible: win.editTable === "categories"
                     Layout.fillWidth: true
                     model: [
@@ -865,7 +880,8 @@ ApplicationWindow {
                 }
                 LedgerDatePicker {
                     id: dateField
-                    objectName: "entryDate"
+                    objectName: (win.mobile ? "entryDate" : "mobile-entryDate")
+                    objectPrefix: win.mobile ? "" : "mobile-"
                     app: win
                     visible: ["transactions", "bills", "plans"].includes(win.editTable)
                     Layout.fillWidth: true
@@ -906,7 +922,7 @@ ApplicationWindow {
                 }
                 LedgerCombo {
                     id: frequencyField
-                    objectName: "recurrencePicker"
+                    objectName: (win.mobile ? "recurrencePicker" : "mobile-recurrencePicker")
                     visible: win.editTable === "bills"
                     Layout.fillWidth: true
                     model: ["monthly", "yearly", "once"]
@@ -966,7 +982,7 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        objectName: "iconPicker"
+                        objectName: (win.mobile ? "iconPicker" : "mobile-iconPicker")
                         Layout.fillWidth: true
                         model: ["wallet", "home", "basket", "star", "savings", "chart", "calendar", "coin", "coffee", "transport", "health", "shopping", "travel", "education", "gift", "jar", "subscription", "loan", "spotify", "claude", "money", "gym", "pool", "grocery", "store", "salary", "freelance", "investment"]
                         accessibleLabel: qsTr("Icon")
@@ -981,7 +997,7 @@ ApplicationWindow {
                 }
                 LedgerField {
                     id: colorField
-                    objectName: "categoryColor"
+                    objectName: (win.mobile ? "categoryColor" : "mobile-categoryColor")
                     visible: win.editTable === "categories"
                     Layout.fillWidth: true
                     placeholderText: "#RRGGBB"
@@ -995,7 +1011,7 @@ ApplicationWindow {
                         model: ["#FF6B2C", "#FFC93C", "#3EA2F0", "#2DBE7E", "#D92D55", "#8B6FE8"]
                         delegate: LedgerButton {
                             required property string modelData
-                            objectName: "color" + modelData
+                            objectName: (win.mobile ? "color" : "mobile-color") + modelData
                             implicitWidth: 44
                             implicitHeight: 44
                             fill: modelData
@@ -1055,7 +1071,7 @@ ApplicationWindow {
                     model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"]
                     delegate: LedgerButton {
                         required property string modelData
-                        objectName: "keypad" + modelData
+                        objectName: (win.mobile ? "keypad" : "mobile-keypad") + modelData
                         focusPolicy: Qt.NoFocus
                         text: modelData
                         Layout.fillWidth: true
@@ -1084,7 +1100,7 @@ ApplicationWindow {
                     onClicked: editor.close()
                 }
                 LedgerButton {
-                    objectName: "saveEntry"
+                    objectName: (win.mobile ? "saveEntry" : "mobile-saveEntry")
                     text: qsTr("Save")
                     Layout.fillWidth: true
                     fill: LedgerStyle.ink
@@ -1125,7 +1141,7 @@ ApplicationWindow {
             }
         }
         onDiscarded: {
-            editor.close();
+            if(activeEditor) activeEditor.close();
             win.close();
         }
     }
