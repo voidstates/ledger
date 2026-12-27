@@ -3,16 +3,23 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: plan
+    objectName: "monthlyPlanPage"
     required property var app
     property int filter: 0
     readonly property var plans: backend.data.plans.filter(r => r.month === backend.month && r.currency === backend.currency)
     readonly property var bills: backend.data.bills.filter(r => r.date.slice(0, 7) === backend.month && r.currency === backend.currency)
-    readonly property var entries: plans.map(r => Object.assign({
+    readonly property var paidBills: backend.data.transactions.filter(t => t.tags === "bill" && t.date.slice(0, 7) === backend.month && t.date <= app.today && app.currencyFor({
+            account: t.account
+        }) === backend.currency)
+    readonly property var entries: app.recentRecords(plans.map(r => Object.assign({
             _table: "plans"
         }, r)).concat(bills.map(r => Object.assign({
             _table: "bills",
             type: "expense"
-        }, r))).filter(r => !filter || r.type === (filter === 1 ? "income" : "expense")).sort((a, b) => (a.date || a.month).localeCompare(b.date || b.month))
+        }, r))).concat(paidBills.map(r => Object.assign({}, r, {
+            _table: "transactions",
+            _done: true
+        }))).filter(r => !filter || r.type === (filter === 1 ? "income" : "expense")), true)
     readonly property real unallocated: backend.summary.plannedIncome - backend.summary.plannedExpense
     readonly property real ratio: backend.summary.expense / Math.max(1, backend.summary.plannedExpense)
     readonly property int remainingDays: {
@@ -113,11 +120,12 @@ ColumnLayout {
         Repeater {
             model: plan.entries
             delegate: MobilePanel {
+                objectName: "upcoming" + modelData.id
                 required property var modelData
                 Layout.fillWidth: true
                 padding: 12
                 radius: 16
-                color: LedgerStyle.surface
+                color: modelData._done ? "#DCFCE7" : LedgerStyle.surface
                 border.width: 0
                 MobileFinanceRow {
                     Layout.fillWidth: true
@@ -156,74 +164,6 @@ ColumnLayout {
                     font.pixelSize: 12
                 }
             }
-        }
-    }
-    MobilePanel {
-        Layout.fillWidth: true
-        RowLayout {
-            Layout.fillWidth: true
-            LedgerLabel {
-                text: qsTr("Categories")
-                font.pixelSize: 16
-                font.weight: Font.ExtraBold
-                Layout.fillWidth: true
-            }
-            LedgerBadge {
-                text: qsTr("%1 active").arg(plan.app.count(backend.summary.budgets.length))
-            }
-        }
-        Repeater {
-            model: backend.summary.budgets
-            delegate: MobilePanel {
-                required property var modelData
-                Layout.fillWidth: true
-                padding: 14
-                radius: 16
-                color: LedgerStyle.surface
-                border.width: 0
-                spacing: 10
-                RowLayout {
-                    Layout.fillWidth: true
-                    LedgerLabel {
-                        text: modelData.name
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
-                        Layout.fillWidth: true
-                    }
-                    LedgerAmount {
-                        text: plan.app.money(modelData.spent) + " / " + plan.app.money(modelData.amount)
-                        font.pixelSize: 10
-                        Layout.maximumWidth: parent.width * 0.56
-                        elide: Text.ElideRight
-                    }
-                }
-                LedgerProgress {
-                    Layout.fillWidth: true
-                    value: modelData.spent / Math.max(1, modelData.amount)
-                }
-                LedgerLabel {
-                    visible: modelData.spent > modelData.amount
-                    text: qsTr("Over budget")
-                    font.pixelSize: 11
-                }
-            }
-        }
-        LedgerLabel {
-            visible: !backend.summary.budgets.length
-            text: qsTr("Category limits appear here when you add a budget.")
-            color: LedgerStyle.muted
-            font.pixelSize: 12
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
-        }
-        LedgerLabel {
-            text: qsTr("Add or remove spending categories anytime in Settings.")
-            color: LedgerStyle.muted
-            font.pixelSize: 11
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
         }
     }
 }

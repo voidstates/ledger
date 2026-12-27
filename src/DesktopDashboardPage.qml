@@ -6,7 +6,7 @@ ColumnLayout {
     required property var app
     readonly property bool wide: width > 850
     readonly property var goal: backend.data.goals.find(g => g.currency === backend.currency) || null
-    readonly property var due: backend.data.bills.filter(r => r.currency === backend.currency).slice().sort((a, b) => a.date.localeCompare(b.date))
+    readonly property var due: app.recentRecords(backend.data.bills.filter(r => r.currency === backend.currency))
     spacing: 24
     GridLayout {
         Layout.fillWidth: true

@@ -1,3 +1,4 @@
+import "RecordOrder.js" as RecordOrder
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -163,10 +164,17 @@ ApplicationWindow {
                 return v.currency;
         return backend.currency;
     }
+    function recentRecords(records, completedLast) {
+        if (!completedLast) return RecordOrder.newest(records, false);
+        const postedIds = new Set(backend.data.transactions.map(t => t.id));
+        return RecordOrder.newest(records.map(r => Object.assign({}, r, {
+            _done: !!r._done || (!!r.transactionId && postedIds.has(r.transactionId))
+        })), true);
+    }
     function visibleRecords() {
         let t = tables[page];
         let list = (t === "accounts" ? backend.summary.accounts : t === "budgets" ? backend.summary.budgets : backend.data[t]) || [];
-        return list.filter(r => (!search || (r.name + " " + (r.tags || "")).toLowerCase().includes(search.toLowerCase())) && (!(t === "transactions" || t === "plans" || t === "budgets") || (r.date || r.month || "").slice(0, 7) === backend.month)).slice().reverse();
+        return list.filter(r => (!search || (r.name + " " + (r.tags || "")).toLowerCase().includes(search.toLowerCase())) && (!(t === "transactions" || t === "plans" || t === "budgets") || (r.date || r.month || "").slice(0, 7) === backend.month)).slice();
     }
     function typeText(value) {
         return value === "income" ? qsTr("Income") : value === "expense" ? qsTr("Expenses") : qsTr("Transfer");
@@ -185,7 +193,7 @@ ApplicationWindow {
         completingPlan="";
         notice="";
         editTable=table;
-        original=record || {};
+        original=record && record.id ? (backend.data[table].find(r => r.id === record.id) || record) : (record || {});
         backend.clearError();
         amountPadOpen=false;
         entryEditor.prepare(original);

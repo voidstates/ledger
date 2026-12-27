@@ -12,8 +12,10 @@ ColumnLayout {
     readonly property color foreground: dark ? LedgerStyle.paper : LedgerStyle.ink
     readonly property color secondary: dark ? LedgerStyle.secondaryOnDark : LedgerStyle.muted
     readonly property var posted: table === "plans" && record.transactionId ? backend.data.transactions.find(t => t.id === record.transactionId) : null
+    Layout.minimumWidth: 0
     spacing: 8
     RowLayout {
+        Layout.minimumWidth: 0
         Layout.fillWidth: true
         spacing: 8
         DesktopIcon {
@@ -35,7 +37,7 @@ ColumnLayout {
                 Layout.fillWidth: true
             }
             LedgerLabel {
-                text: row.table === "transactions" ? row.app.labelFor("categories", row.record.category) + " · " + row.app.labelFor("accounts", row.record.account) : row.table === "accounts" ? row.record.currency : row.table === "categories" ? (row.record.parent ? row.app.labelFor("categories", row.record.parent) : row.record.kind === "income" ? qsTr("Income") : row.record.kind === "expense" ? qsTr("Expenses") : qsTr("Shared")) : (row.record.date || row.record.month || "")
+                text: (row.posted || row.record._done ? qsTr("Completed") + " · " : "") + (row.table === "transactions" ? row.app.labelFor("categories", row.record.category) + " · " + row.app.labelFor("accounts", row.record.account) : row.table === "accounts" ? row.record.currency : row.table === "categories" ? (row.record.parent ? row.app.labelFor("categories", row.record.parent) : row.record.kind === "income" ? qsTr("Income") : row.record.kind === "expense" ? qsTr("Expenses") : qsTr("Shared")) : (row.record.date || row.record.month || ""))
                 color: row.secondary
                 font.pixelSize: 10
                 Layout.fillWidth: true
@@ -50,7 +52,7 @@ ColumnLayout {
             color: row.foreground
             font.pixelSize: 11
             font.weight: Font.Bold
-            Layout.maximumWidth: row.width * 0.43
+            Layout.maximumWidth: Math.min(128, Math.max(80, (row.app.width - 128) * 0.43))
             elide: Text.ElideRight
         }
         DesktopIconButton {

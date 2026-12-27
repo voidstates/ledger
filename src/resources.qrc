@@ -4,6 +4,7 @@
 <file>MobileSettingRow.qml</file>
 <file>fonts/LedgerSymbols.ttf</file>
 <file>LedgerSymbols.js</file>
+    <file>RecordOrder.js</file>
 <file>MobileHeader.qml</file>
 <file>MobileCashflow.qml</file>
 <file>MobileFinanceRow.qml</file>

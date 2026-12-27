@@ -11,11 +11,13 @@ Plan your month, track spending, and build savings in a crisp Neon Bento workspa
 ## One workspace for your finances
 
 - **Dashboard:** balances, income, expenses, savings, net worth, cash flow, and upcoming payments.
-- **Monthly planning:** full payment dates, planned versus actual totals, and a Record transaction action that records an actual payment and completes its plan together.
+- **Monthly planning:** full payment dates, planned versus actual totals, and a Record transaction action that records an actual payment and completes its plan together. Completed entries move below pending ones and turn pale green; the Categories card is removed.
 - **Transactions and accounts:** income, expenses, same-currency transfers, search, and CSV import/export. Accounts keep their own currencies, including **LKR**.
 - **Categories:** create income, expense, or shared categories from **Add category**, with colors, tags, and subcategories. Bills and subscriptions have a category picker too.
 - **Budgets and savings:** labelled spending limits, savings goals, recurring bills, subscriptions, loans, and debt progress.
 - **Reports and backups:** spending breakdowns, savings trends, separate financial workspaces, local backups, recovery copies, and undo/redo.
+
+Records sort newest first by date and saved time on desktop and mobile. Older records without saved times keep reverse insertion order within each date. [Ordering details](docs/record-ordering.md).
 
 A new workspace starts empty. Documentation screenshots use isolated demonstration data.
 

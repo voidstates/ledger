@@ -1,6 +1,7 @@
 #include "backend.h"
 #include "localsync.h"
 #include <QDate>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -177,8 +178,11 @@ bool Backend::saveRecord(const QString &table,const QVariantMap &record) {
     auto doc=m_doc; auto list=doc[table].toArray(); auto o=QJsonObject::fromVariantMap(record);
     if(o["id"].toString().isEmpty()) o["id"]=id();
     bool found=false;
-    for(qsizetype i=0;i<list.size();++i) if(list[i].toObject()["id"]==o["id"]) {list[i]=o; found=true; break;}
-    if(!found) list.append(o);
+    for(qsizetype i=0;i<list.size();++i) if(list[i].toObject()["id"]==o["id"]) {if(!o.contains("createdAt") && list[i].toObject().contains("createdAt")) o["createdAt"]=list[i].toObject()["createdAt"]; list[i]=o; found=true; break;}
+    if(!found) {
+        if(!o.contains("createdAt")) o["createdAt"]=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+        list.append(o);
+    }
     doc[table]=list; return commit(doc);
 }
 bool Backend::removeRecord(const QString &table,const QString &key) {
@@ -208,6 +212,7 @@ bool Backend::completePlan(const QString &planId,const QVariantMap &record) {
         if(!actual["id"].toString().isEmpty() || actual["type"]!=plan["type"])
             return fail(tr("Record a new transaction with the planned income or expense type."));
         actual["id"]=id();
+        actual["createdAt"]=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
         plan["transactionId"]=actual["id"];
         transactions.append(actual);
         plans[i]=plan;
@@ -227,7 +232,7 @@ bool Backend::payBill(const QString &billId,const QString &accountId) {
         for(const auto &v:doc["accounts"].toArray()) {auto account=v.toObject(); if(account["id"].toString()==accountId && account["currency"]==bill["currency"]) accountFound=true;}
         if(!accountFound) return fail(tr("Choose an account in the bill's currency."));
         auto transactions=doc["transactions"].toArray();
-        transactions.append(QJsonObject{{"id",id()},{"name",bill["name"]},{"amount",bill["amount"]},{"type","expense"},{"account",accountId},{"date",QDate::currentDate().toString(Qt::ISODate)},{"category",bill["category"].toString()},{"tags","bill"}});
+        transactions.append(QJsonObject{{"id",id()},{"name",bill["name"]},{"amount",bill["amount"]},{"type","expense"},{"account",accountId},{"date",QDate::currentDate().toString(Qt::ISODate)},{"category",bill["category"].toString()},{"tags","bill"},{"createdAt",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}});
         doc["transactions"]=transactions;
         if(bill["frequency"]=="once") bills.removeAt(i);
         else {

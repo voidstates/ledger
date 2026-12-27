@@ -3,16 +3,23 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: plan
+    objectName: "monthlyPlanPage"
     required property var app
     property int filter: 0
     readonly property var plans: backend.data.plans.filter(r => r.month === backend.month && r.currency === backend.currency)
     readonly property var bills: backend.data.bills.filter(r => r.date.slice(0, 7) === backend.month && r.currency === backend.currency)
-    readonly property var entries: plans.map(r => Object.assign({
+    readonly property var paidBills: backend.data.transactions.filter(t => t.tags === "bill" && t.date.slice(0, 7) === backend.month && t.date <= app.today && app.currencyFor({
+            account: t.account
+        }) === backend.currency)
+    readonly property var entries: app.recentRecords(plans.map(r => Object.assign({
             _table: "plans"
         }, r)).concat(bills.map(r => Object.assign({
             _table: "bills",
             type: "expense"
-        }, r))).filter(r => (!filter || r.type === (filter === 1 ? "income" : "expense")) && (!app.search || r.name.toLowerCase().includes(app.search.toLowerCase()))).sort((a, b) => (a.date || a.month).localeCompare(b.date || b.month))
+        }, r))).concat(paidBills.map(r => Object.assign({}, r, {
+            _table: "transactions",
+            _done: true
+        }))).filter(r => (!filter || r.type === (filter === 1 ? "income" : "expense")) && (!app.search || r.name.toLowerCase().includes(app.search.toLowerCase()))), true)
     readonly property real dueTotal: bills.reduce((s, r) => s + r.amount, 0)
     readonly property real unallocated: backend.summary.plannedIncome - backend.summary.plannedExpense
     readonly property real spentRatio: backend.summary.expense / Math.max(1, backend.summary.plannedExpense)
@@ -103,7 +110,7 @@ ColumnLayout {
     }
     GridLayout {
         Layout.fillWidth: true
-        columns: plan.width > 850 ? 2 : 1
+        columns: 1
         rowSpacing: 16
         columnSpacing: 16
         DesktopPanel {
@@ -135,6 +142,7 @@ ColumnLayout {
             Repeater {
                 model: plan.entries
                 delegate: DesktopRecord {
+                    objectName: "upcoming" + modelData.id
                     required property var modelData
                     Layout.fillWidth: true
                     app: plan.app
@@ -171,55 +179,6 @@ ColumnLayout {
                         font.pixelSize: 12
                     }
                 }
-            }
-        }
-        DesktopPanel {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            Layout.preferredWidth: 5
-            RowLayout {
-                Layout.fillWidth: true
-                LedgerLabel {
-                    text: qsTr("Categories")
-                    font.pixelSize: 18
-                    font.weight: Font.ExtraBold
-                    Layout.fillWidth: true
-                }
-                LedgerBadge {
-                    text: qsTr("%1 active").arg(plan.app.count(backend.summary.budgets.length))
-                }
-            }
-            Repeater {
-                model: backend.summary.budgets
-                delegate: DesktopRecord {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    app: plan.app
-                    record: modelData
-                    table: "budgets"
-                    actions: false
-                }
-            }
-            LedgerLabel {
-                visible: !backend.summary.budgets.length
-                text: qsTr("Set category limits in Budgets & goals to track planned spending here.")
-                font.pixelSize: 12
-                color: LedgerStyle.muted
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-            LedgerLabel {
-                text: qsTr("Add or remove categories anytime in Settings.")
-                font.pixelSize: 11
-                color: LedgerStyle.muted
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-            }
-            LedgerButton {
-                text: qsTr("Manage categories")
-                onClicked: plan.app.page = 4
             }
         }
     }
