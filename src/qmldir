@@ -1,0 +1,2 @@
+module Ledger
+singleton LedgerStyle 1.0 LedgerStyle.qml

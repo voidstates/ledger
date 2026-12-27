@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <cmath>
+#include <algorithm>
 
 namespace {
 
@@ -46,6 +47,7 @@ double luminance(const QColor &c) {
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
     : QObject(parent),
       m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+    m_shellFile=directory.isEmpty()?QDir::homePath()+"/.config/omarchy/shell.toml":directory+"/shell.toml";
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -199,14 +201,28 @@ void Theme::reload() {
         ancestor = QFileInfo(ancestor).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
                            m_directory + "/theme", m_directory + "/theme/colors.toml"};
+    QString shellAncestor=QFileInfo(m_shellFile).absolutePath();
+    while(!QFileInfo::exists(shellAncestor) && QFileInfo(shellAncestor).absolutePath()!=shellAncestor)
+        shellAncestor=QFileInfo(shellAncestor).absolutePath();
+    candidates << shellAncestor << m_shellFile << m_directory+"/theme/shell.toml";
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
             m_watcher.addPath(path);
 
+    qreal textSize=12;
+    for(const auto &path:QStringList{m_directory+"/theme/shell.toml",m_shellFile}) {
+        QFile f(path); if(!f.open(QIODevice::ReadOnly)) continue;
+        const QRegularExpression fontSection("(?:^|\\n)\\s*\\[font\\]([^\\[]*)");
+        const auto section=fontSection.match(QString::fromUtf8(f.readAll()));
+        const auto match=QRegularExpression("base-size\\s*=\\s*([0-9.]+)").match(section.captured(1));
+        if(match.hasMatch()) textSize=match.captured(1).toDouble();
+    }
+    const qreal scale=std::clamp(textSize/12.0,0.8,2.0);
     const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
     const bool light = palette.colors.isEmpty() ? false : palette.light;
-    if (palette.colors != m_colors || light != m_light) {
+    if (palette.colors != m_colors || light != m_light || !qFuzzyCompare(scale,m_textScale)) {
+        m_textScale=scale;
         m_colors = palette.colors;
         m_light = light;
         emit changed();

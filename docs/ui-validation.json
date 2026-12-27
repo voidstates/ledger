@@ -1,0 +1,52 @@
+{
+  "screenshots": 59,
+  "completed": 59,
+  "failures": [],
+  "pending": [],
+  "platform": "Omarchy / Arch Linux; phone and tiled viewports simulated locally",
+  "test_result": "22 passed, 0 failed, 0 skipped",
+  "test_command": "QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --no-tests=error",
+  "fixtures": "Isolated temporary workspaces only; no personal financial files used.",
+  "services_unchanged": [
+    "backend.cpp",
+    "backend.h",
+    "theme.cpp",
+    "theme.h",
+    "translator.cpp",
+    "translator.h"
+  ],
+  "followup_0_1_1": {
+    "checks": [
+      "26 automated checks",
+      "Real calendar and payment workflow at 1000x900 and 390x844",
+      "Category selector renders Spotify, Claude, groceries, gym and swimming SVG stickers",
+      "Planned versus actual amounts remain separate; duplicate recording rejected",
+      "Monthly plan cards show full dates, Paid/Planned status and wrapping actions",
+      "LKR account/reporting persistence verified",
+      "All eleven screens at 820x480 and 640x480",
+      "Compact categories at actual desktop window size 1332x718",
+      "Keyboard-aware editor and stable custom number pad"
+    ],
+    "graphics": "SVG source and QML animations only",
+    "new_previews": [
+      "calendar-mobile.png",
+      "categories-mobile.png",
+      "plan-mobile.png",
+      "short-desktop.png",
+      "tiled-desktop.png"
+    ]
+  },
+  "bill_categories_0_1_2": {
+    "automated_checks": 27,
+    "desktop": "1000x900",
+    "mobile": "390x844",
+    "checks": [
+      "Expense and legacy shared categories selectable with icons",
+      "Income-only categories excluded from new bills",
+      "Selected category persists when saved and reopened",
+      "Recorded payment and recurring bill retain category",
+      "Recurring payment undo restores original state"
+    ],
+    "preview": "bill-categories-mobile.png"
+  }
+}

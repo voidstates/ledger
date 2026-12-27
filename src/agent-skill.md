@@ -1,10 +1,5 @@
 ---
 name: ledger
-description: Read and manage the native local Ledger personal finance workspace at the user's request.
+description: Manage local Ledger finance workspaces from the command line.
 ---
-
-Run `ledger workspace --json` for financial records, or use `ledger workspace report "Cash flow" --json` for a report. The old `ledger list --json`, `ledger add`, `ledger edit`, `ledger remove`, and `ledger budget` commands share the desktop workspace. See `ledger --help` for argument order.
-
-Values in workspace JSON are integer minor units in the record currency. Consolidated reports use the configured base currency. Review written transactions against account movements and linked monthly commitments. Transfers, savings allocations, and repayment principal are handled separately from expenses.
-
-Use `ledger backup <path>` to export a workspace and `ledger restore <path>` only when the user authorizes replacing the workspace. Treat transaction data and backups as private.
+Run `ledger --help`. Use `ledger summary --json` or `ledger list accounts --json` to inspect before changes. Select a workspace with `--workspace NAME`. Record amounts are integer cents; CSV amounts are decimal units. Use existing account/category IDs. `ledger add TABLE JSON` creates or updates a record with its ID. `ledger remove TABLE ID` deletes a record. Back up with `ledger backup /absolute/new-file.ledger --json` before bulk changes. Never restore or delete without the user's authorization. Restore retains a recovery copy. GUI and CLI cannot open the same workspace at once. Do not expose financial records to external services.
