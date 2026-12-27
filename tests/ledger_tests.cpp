@@ -978,8 +978,19 @@ private slots:
         QVERIFY(page);
         QTRY_VERIFY(item(window->contentItem(),"completePlansalary-plan"));
         auto *action=item(window->contentItem(),"completePlansalary-plan");
-        page->setProperty("contentY",action->y()>0 ? action->mapToScene(QPointF()).y()-250 : 350);
-        QTest::qWait(30);
+        QTRY_VERIFY(action->width()>0 && action->height()>0);
+        if(auto *controller=engine.incubationController()) controller->incubateFor(100);
+        QTest::qWait(80);
+        auto *viewport=qobject_cast<QQuickItem *>(page);
+        QVERIFY(viewport);
+        auto revealAction=[&]() {
+            const qreal y=action->mapToItem(viewport,QPointF(action->width()/2,action->height()/2)).y();
+            const qreal bottom=viewport->height()-80;
+            if(y>=20 && y<=bottom) return true;
+            page->setProperty("contentY",qMax(0.0,page->property("contentY").toDouble()+y-bottom/2));
+            return false;
+        };
+        QTRY_VERIFY(revealAction());
         QVERIFY(click("completePlansalary-plan"));
         auto *editor=window->findChild<QObject *>("editor");
         QTRY_VERIFY(editor->property("opened").toBool());
