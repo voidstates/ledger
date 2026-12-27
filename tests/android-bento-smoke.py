@@ -54,6 +54,20 @@ def control(tree, label):
                     resource = node.get("resource-id", "")
                     clip = (form_viewport(tree) if "entryForm." in resource else
                             viewport(tree, "mainScroll") if "mainScroll." in resource else None)
+                    if clip and "mainScroll." in resource:
+                        # The floating dock overlays the feed. Reveal fields above it
+                        # before tapping, rather than activating a navigation icon.
+                        dock_tops = []
+                        for tab in tree.iter("node"):
+                            if "mobileNav" not in tab.get("resource-id", ""):
+                                continue
+                            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", tab.get("bounds", ""))
+                            if bounds:
+                                _, tab_top, _, tab_bottom = map(int, bounds.groups())
+                                if tab_bottom > tab_top:
+                                    dock_tops.append(tab_top - 6)
+                        if dock_tops:
+                            clip = (clip[0], min(clip[1], min(dock_tops)))
                     if clip and min(bottom, clip[1]) - max(top, clip[0]) < min(44, bottom - top):
                         continue
                     return ((left + right) // 2, (top + bottom) // 2)
