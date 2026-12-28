@@ -304,39 +304,51 @@ ApplicationWindow {
     component Action: LedgerButton {}
     Component {
         id: dashboardView
-        DashboardPage {
-            app: win
-        }
+        MobileDashboardPage { app: win }
+    }
+    Component {
+        id: desktopDashboardView
+        DesktopDashboardPage { app: win }
     }
     Component {
         id: planView
-        PlanPage {
-            app: win
-        }
+        MobilePlanPage { app: win }
+    }
+    Component {
+        id: desktopPlanView
+        DesktopPlanPage { app: win }
     }
     Component {
         id: activityView
-        ActivityPage {
-            app: win
-        }
+        MobileActivityPage { app: win }
+    }
+    Component {
+        id: desktopActivityView
+        DesktopActivityPage { app: win }
     }
     Component {
         id: budgetsView
-        BudgetsPage {
-            app: win
-        }
+        MobileBudgetsPage { app: win }
+    }
+    Component {
+        id: desktopBudgetsView
+        DesktopBudgetsPage { app: win }
     }
     Component {
         id: reportsView
-        ReportsPage {
-            app: win
-        }
+        MobileReportsPage { app: win }
+    }
+    Component {
+        id: desktopReportsView
+        DesktopReportsPage { app: win }
     }
     Component {
         id: backupView
-        BackupPage {
-            app: win
-        }
+        MobileBackupPage { app: win }
+    }
+    Component {
+        id: desktopBackupView
+        DesktopBackupPage { app: win }
     }
     Item {
         anchors.fill: parent
@@ -430,8 +442,13 @@ ApplicationWindow {
                                 Layout.leftMargin: win.mobile ? 20 : 32
                                 Layout.rightMargin: win.mobile ? 20 : 32
                                 Layout.preferredHeight: item ? (item as Item).implicitHeight : 0
-                                sourceComponent: win.page === 0 ? dashboardView : win.page === 2 ? planView : [1, 3].includes(win.page) ? activityView : [5, 6, 7, 8].includes(win.page) ? budgetsView : win.page === 9 ? reportsView : backupView
-                                onLoaded: { pageFlick.contentY = 0; pageArrival.restart(); }
+                                sourceComponent: win.page === 0 ? (win.mobile ? dashboardView : desktopDashboardView) : win.page === 2 ? (win.mobile ? planView : desktopPlanView) : [1, 3].includes(win.page) ? (win.mobile ? activityView : desktopActivityView) : [5, 6, 7, 8].includes(win.page) ? (win.mobile ? budgetsView : desktopBudgetsView) : win.page === 9 ? (win.mobile ? reportsView : desktopReportsView) : (win.mobile ? backupView : desktopBackupView)
+                                onLoaded: pageFlick.contentY = 0
+                                opacity: status === Loader.Ready ? 1 : 0
+                                Behavior on opacity {
+                                    enabled: pageLoader.status === Loader.Ready && LedgerStyle.motionEnabled
+                                    NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+                                }
                             }
                             LedgerState {
                                 objectName: "workspaceError"
@@ -445,7 +462,21 @@ ApplicationWindow {
                                 onRetry: win.page = 10
                             }
                             LedgerState {
-                                visible: pageLoader.status === Loader.Loading || LedgerStyle.loading
+                                id: loadingState
+                                objectName: "viewLoadingState"
+                                property bool delayed: false
+                                readonly property bool pending: pageLoader.status === Loader.Loading || LedgerStyle.loading
+                                visible: pending && delayed
+                                onPendingChanged: {
+                                    delayed = false;
+                                    if (pending) loadingDelay.restart();
+                                    else loadingDelay.stop();
+                                }
+                                Timer {
+                                    id: loadingDelay
+                                    interval: 180
+                                    onTriggered: loadingState.delayed = loadingState.pending
+                                }
                                 Layout.fillWidth: true
                                 Layout.leftMargin: win.mobile ? 20 : 32
                                 Layout.rightMargin: win.mobile ? 20 : 32
@@ -473,11 +504,6 @@ ApplicationWindow {
                 }
             }
         }
-    }
-    SequentialAnimation {
-        id: pageArrival
-        PropertyAction { target: pageLoader; property: "opacity"; value: LedgerStyle.motionEnabled ? 0 : 1 }
-        NumberAnimation { target: pageLoader; property: "opacity"; to: 1; duration: LedgerStyle.motionNormal; easing.type: Easing.OutCubic }
     }
     WelcomePage {
         app: win

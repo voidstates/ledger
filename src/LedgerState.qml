@@ -17,7 +17,7 @@ LedgerCard {
         spacing: 12
         BusyIndicator {
             visible: statePanel.busy
-            running: statePanel.busy
+            running: statePanel.busy && statePanel.visible
             Layout.alignment: Qt.AlignHCenter
             implicitWidth: 44
             implicitHeight: 44
