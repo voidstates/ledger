@@ -1302,6 +1302,53 @@ private slots:
         QCoreApplication::removeTranslator(&translator);
     }
 
+    void pageTransitionsKeepCardsStableAndFinishVisible() {
+        QTemporaryDir dir;
+        Translator translator(dir.path()+"/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(nullptr,dir.path()+"/data");
+        QVERIFY(backend.saveRecord("accounts",{{"id","cash"},{"name","Cash"},{"currency","USD"},{"amount",10000}}));
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors) {for(const auto &e:errors) warnings<<e.toString();});
+        engine.rootContext()->setContextProperty("translator",&translator);
+        engine.rootContext()->setContextProperty("theme",&theme);
+        engine.rootContext()->setContextProperty("backend",&backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1320,1024);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *loader=item(window->contentItem(),"currentView");
+        QVERIFY(loader);
+        for(int route:QList<int>{0,2,1,3,7,6,9,10,0}) {
+            window->setProperty("page",route);
+            QTRY_VERIFY(window->property("viewReady").toBool());
+            QVERIFY(loader->property("item").value<QQuickItem *>());
+            auto *loading=item(window->contentItem(),"viewLoadingState");
+            QVERIFY(loading);
+            QVERIFY(!loading->isVisible());
+            const auto cards=loader->findChildren<QQuickItem *>();
+            for(auto *card:cards) if(card->metaObject()->indexOfProperty("appeared")>=0) {
+                QCOMPARE(card->opacity(),1.0);
+                QCOMPARE(card->scale(),1.0);
+            }
+        }
+        // Rapid requests must cancel obsolete loads and the last fade must finish.
+        for(int route:QList<int>{2,9,1,10,7,0}) window->setProperty("page",route);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QTRY_COMPARE(loader->opacity(),1.0);
+        QVERIFY(item(window->contentItem(),"balance"));
+        backend.setReducedMotion(true);
+        window->setProperty("page",2);
+        QTRY_VERIFY(window->property("viewReady").toBool());
+        QCOMPARE(loader->opacity(),1.0);
+        QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
