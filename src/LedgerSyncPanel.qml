@@ -9,7 +9,7 @@ LedgerCard {
     property var service: backend.sync
     readonly property var syncState: service.state
     implicitHeight: content.implicitHeight + 40
-    color: LedgerStyle.mint
+    color: LedgerStyle.surface
     ColumnLayout {
         id: content
         anchors.fill: parent
@@ -66,7 +66,7 @@ LedgerCard {
             visible: panel.syncState.error !== ""
             objectName: "localSyncError"
             text: qsTr("Sync error: %1").arg(panel.syncState.error)
-            color: LedgerStyle.red
+            color: LedgerStyle.ink
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             elide: Text.ElideNone
@@ -99,7 +99,7 @@ LedgerCard {
                 objectName: "localSyncShowQr"
                 text: panel.syncState.code ? qsTr("Refresh pairing QR") : qsTr("Show pairing QR")
                 enabled: address.count > 0 && !panel.syncState.approval
-                fill: LedgerStyle.yellow
+                fill: LedgerStyle.ink
                 onClicked: panel.service.host(address.currentText)
             }
         }
@@ -152,7 +152,7 @@ LedgerCard {
                 LedgerButton {
                     objectName: "localSyncApprove"
                     text: qsTr("Approve pairing")
-                    fill: LedgerStyle.yellow
+                    fill: LedgerStyle.ink
                     onClicked: panel.service.approve(true)
                 }
                 LedgerButton { text: qsTr("Decline"); onClicked: panel.service.approve(false) }
@@ -180,7 +180,7 @@ LedgerCard {
                 spacing: 8
                 LedgerButton {
                     text: qsTr("Use desktop changes")
-                    fill: LedgerStyle.yellow
+                    fill: LedgerStyle.ink
                     onClicked: panel.service.resolve(false)
                 }
                 LedgerButton { text: qsTr("Use phone changes"); onClicked: panel.service.resolve(true) }
@@ -191,7 +191,7 @@ LedgerCard {
             visible: panel.service.canScan && !panel.syncState.paired
             objectName: "localSyncScan"
             text: qsTr("Scan desktop QR")
-            fill: LedgerStyle.yellow
+            fill: LedgerStyle.ink
             onClicked: panel.service.scan()
         }
         ColumnLayout {
@@ -221,7 +221,7 @@ LedgerCard {
             wrapMode: Text.WrapAnywhere
             elide: Text.ElideNone
         }
-        LedgerLabel {
+        LedgerAmount {
             visible: panel.syncState.lastSync !== ""
             text: qsTr("Last synced: %1").arg(Qt.formatDateTime(new Date(panel.syncState.lastSync), Qt.locale().dateTimeFormat(Locale.ShortFormat)))
             font.pixelSize: 12
@@ -236,7 +236,7 @@ LedgerCard {
                 visible: panel.syncState.paired
                 text: panel.syncState.enabled ? qsTr("Sync now") : qsTr("Resume sync")
                 enabled: !panel.syncState.busy
-                fill: LedgerStyle.yellow
+                fill: LedgerStyle.ink
                 onClicked: panel.syncState.enabled ? panel.service.syncNow() : panel.service.resume()
             }
             LedgerButton {

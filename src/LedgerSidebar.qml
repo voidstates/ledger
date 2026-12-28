@@ -5,7 +5,13 @@ import QtQuick.Layouts
 Rectangle {
     id: sidebar
     required property var app
-    color: LedgerStyle.ink
+    color: LedgerStyle.paper
+    Rectangle {
+        anchors.right: parent.right
+        width: 1
+        height: parent.height
+        color: LedgerStyle.border
+    }
     ScrollView {
         anchors.fill: parent
         clip: true
@@ -13,199 +19,144 @@ Rectangle {
         Flickable {
             objectName: "sidebarFlick"
             contentWidth: width
-            contentHeight: Math.max(height, navigation.implicitHeight + 36)
+            contentHeight: Math.max(height, navigation.implicitHeight + 48)
             boundsBehavior: Flickable.StopAtBounds
             ColumnLayout {
-        id: navigation
-        x: 18
-        y: 18
-        width: parent.width - 36
-        height: Math.max(implicitHeight, parent.height - 36)
-        spacing: sidebar.height < 720 ? 6 : 10
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: sidebar.height < 720 ? 8 : 12
-            Layout.bottomMargin: sidebar.height < 720 ? 16 : 26
-            LedgerIcon {
-                name: "wallet"
-                Layout.preferredWidth: 42
-                Layout.preferredHeight: 42
-            }
-            LedgerLabel {
-                text: "ledger"
-                color: "#FFFFFF"
-                font.pixelSize: 32
-                font.weight: Font.ExtraBold
-                font.letterSpacing: -1
-            }
-            Item {
-                Layout.fillWidth: true
-            }
-        }
-        LedgerLabel {
-            text: qsTr("YOUR LITTLE MONEY WORLD")
-            color: "#B8B8C3"
-            font.pixelSize: 9
-            font.letterSpacing: 1.3
-            Layout.leftMargin: 10
-            Layout.bottomMargin: 10
-        }
-        Repeater {
-            model: [
-                {
-                    page: 0,
-                    label: qsTr("Home"),
-                    icon: "home"
-                },
-                {
-                    page: 2,
-                    label: qsTr("Monthly plan"),
-                    icon: "calendar"
-                },
-                {
-                    page: 1,
-                    label: qsTr("Transactions"),
-                    icon: "activity"
-                },
-                {
-                    page: 3,
-                    label: qsTr("Accounts"),
-                    icon: "wallet"
-                },
-                {
-                    page: 5,
-                    label: qsTr("Budgets & savings"),
-                    icon: "jar"
-                },
-                {
-                    page: 9,
-                    label: qsTr("Reports"),
-                    icon: "chart"
-                },
-                {
-                    page: 4,
-                    label: qsTr("Categories"),
-                    icon: "basket"
-                },
-                {
-                    page: 10,
-                    label: qsTr("Backup & workspaces"),
-                    icon: "lock"
+                id: navigation
+                x: 24
+                y: 24
+                width: parent.width - 48
+                height: Math.max(implicitHeight, parent.height - 48)
+                spacing: 6
+                DesktopBrand {
+                    Layout.bottomMargin: 26
                 }
-            ]
-            delegate: AbstractButton {
-                id: nav
-                required property var modelData
-                objectName: "desktopNav" + modelData.page
-                focusPolicy: Qt.StrongFocus
-                readonly property bool selected: sidebar.app.page === modelData.page || (modelData.page === 5 && [6, 7, 8].includes(sidebar.app.page))
-                Layout.fillWidth: true
-                implicitHeight: sidebar.height < 720 ? 44 : 50
-                Layout.minimumHeight: 44
-                Accessible.name: modelData.label
-                Accessible.role: Accessible.PageTab
-                Accessible.checked: selected
-                hoverEnabled: true
-                onClicked: {
-                    sidebar.app.page = modelData.page;
-                    sidebar.app.search = "";
-                }
-                background: Rectangle {
-                    Behavior on color { ColorAnimation { duration: LedgerStyle.motionFast } }
-                    radius: 16
-                    color: nav.selected ? LedgerStyle.yellow : nav.hovered ? "#29292F" : "transparent"
-                    border.width: nav.visualFocus ? 2 : 0
-                    border.color: LedgerStyle.paper
-                }
-                contentItem: RowLayout {
-                    spacing: 10
-                    LedgerIcon {
-                        name: nav.modelData.icon
-                        active: nav.selected
-                        Layout.preferredWidth: 29
-                        Layout.preferredHeight: 29
-                        Layout.leftMargin: 12
-                    }
-                    LedgerLabel {
-                        text: nav.modelData.label
-                        color: nav.selected ? LedgerStyle.ink : "#F2F3F7"
+                Repeater {
+                    model: [
+                        {
+                            page: 0,
+                            label: qsTr("Home"),
+                            icon: "home"
+                        },
+                        {
+                            page: 2,
+                            label: qsTr("Monthly plan"),
+                            icon: "calendar"
+                        },
+                        {
+                            page: 1,
+                            label: qsTr("Transactions"),
+                            icon: "activity"
+                        },
+                        {
+                            page: 3,
+                            label: qsTr("Accounts"),
+                            icon: "wallet"
+                        },
+                        {
+                            page: 7,
+                            label: qsTr("Bills & debt"),
+                            icon: "receipt"
+                        },
+                        {
+                            page: 5,
+                            label: qsTr("Budgets & goals"),
+                            icon: "savings"
+                        },
+                        {
+                            page: 9,
+                            label: qsTr("Reports"),
+                            icon: "chart"
+                        },
+                        {
+                            page: 10,
+                            label: qsTr("Settings"),
+                            icon: "settings"
+                        }
+                    ]
+                    delegate: AbstractButton {
+                        id: nav
+                        required property var modelData
+                        objectName: "desktopNav" + modelData.page
+                        readonly property bool selected: sidebar.app.page === modelData.page || modelData.page === 7 && sidebar.app.page === 8 || modelData.page === 5 && sidebar.app.page === 6 || modelData.page === 10 && sidebar.app.page === 4
                         Layout.fillWidth: true
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
-                        maximumLineCount: 2
-                        Layout.rightMargin: 7
+                        implicitHeight: 44
+                        Layout.minimumHeight: 44
+                        focusPolicy: Qt.StrongFocus
+                        hoverEnabled: true
+                        Accessible.name: modelData.label
+                        Accessible.role: Accessible.PageTab
+                        Accessible.checked: selected
+                        onClicked: sidebar.app.page = modelData.page
+                        background: Rectangle {
+                            radius: 24
+                            color: nav.selected ? LedgerStyle.ink : nav.hovered ? LedgerStyle.surface : "transparent"
+                            border.width: nav.visualFocus ? 2 : 0
+                            border.color: LedgerStyle.neon
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: LedgerStyle.motionFast
+                                }
+                            }
+                        }
+                        contentItem: RowLayout {
+                            spacing: 12
+                            DesktopIcon {
+                                name: nav.modelData.icon
+                                badge: false
+                                ink: nav.selected ? LedgerStyle.paper : LedgerStyle.muted
+                                Layout.preferredWidth: 20
+                                Layout.preferredHeight: 20
+                                Layout.leftMargin: 16
+                            }
+                            LedgerLabel {
+                                text: nav.modelData.label
+                                color: nav.selected ? LedgerStyle.paper : LedgerStyle.muted
+                                font.pixelSize: 14
+                                font.weight: Font.Bold
+                                Layout.fillWidth: true
+                            }
+                        }
                     }
-                }
-                ToolTip.visible: hovered
-                ToolTip.text: modelData.label
-            }
-        }
-        Item {
-            Layout.fillHeight: true
-        }
-        Rectangle {
-            visible: sidebar.height > 730
-            Layout.fillWidth: true
-            implicitHeight: 150
-            radius: 20
-            color: "#292B35"
-            LedgerMascot {
-                pose: "padlock"
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                width: 90
-                height: 86
-                opacity: 0.85
-            }
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 16
-                spacing: 7
-                LedgerLabel {
-                    text: qsTr("Only you.\nAlways yours.")
-                    color: "#FFFFFF"
-                    font.pixelSize: 18
-                    font.weight: Font.ExtraBold
-                    Layout.fillWidth: true
-                    elide: Text.ElideNone
                 }
                 Item {
                     Layout.fillHeight: true
+                    Layout.minimumHeight: 24
                 }
-                LedgerLabel {
-                    text: qsTr("Offline by design")
-                    color: "#D7DBE7"
-                    font.pixelSize: 10
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 70
+                    radius: 16
+                    color: LedgerStyle.surface
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 12
+                        Rectangle {
+                            implicitWidth: 9
+                            implicitHeight: 9
+                            radius: 5
+                            color: LedgerStyle.neon
+                            border.color: LedgerStyle.ink
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            LedgerLabel {
+                                text: sidebar.app.workspaceLabel
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                Layout.fillWidth: true
+                            }
+                            LedgerLabel {
+                                text: qsTr("Offline & private")
+                                font.pixelSize: 10
+                                color: LedgerStyle.muted
+                            }
+                        }
+                    }
                 }
             }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: 12
-            LedgerIcon {
-                name: "folder"
-                Layout.preferredWidth: 28
-                Layout.preferredHeight: 28
-            }
-            ColumnLayout {
-                spacing: 2
-                LedgerLabel {
-                    text: sidebar.app.workspaceLabel
-                    color: "#FFFFFF"
-                    font.pixelSize: 12
-                    font.weight: Font.Bold
-                    Layout.maximumWidth: 145
-                }
-                LedgerLabel {
-                    text: qsTr("Local workspace")
-                    color: "#B8B8C3"
-                    font.pixelSize: 10
-                }
-            }
-        }
-    }
         }
     }
 }

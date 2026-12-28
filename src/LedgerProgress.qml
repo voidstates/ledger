@@ -2,13 +2,19 @@ import QtQuick
 
 Rectangle {
     property real value: 0
-    property color tint: LedgerStyle.green
+    property color tint: LedgerStyle.neon
     implicitHeight: 10
     radius: height / 2
-    color: "#E2E4EC"
+    color: LedgerStyle.border
     Rectangle {
-        width: parent.width * Math.max(0, Math.min(1, parent.value))
-        Behavior on width { NumberAnimation { duration: LedgerStyle.motionNormal; easing.type: Easing.OutCubic } }
+        property real fraction: Math.max(0, Math.min(1, parent.value))
+        width: parent.width * fraction
+        Behavior on fraction {
+            NumberAnimation {
+                duration: LedgerStyle.motionNormal
+                easing.type: Easing.OutCubic
+            }
+        }
         height: parent.height
         radius: height / 2
         color: parent.tint

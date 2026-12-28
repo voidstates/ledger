@@ -5,8 +5,10 @@ import QtQuick.Layouts
 Control {
     id: picker
     required property var app
+    property bool compactCalendar: false
+    property string objectPrefix: ""
     property alias text: dateInput.text
-    implicitHeight: 54
+    implicitHeight: picker.compactCalendar ? 46 : 54
     function choose(value) {
         dateInput.text = Qt.formatDate(value, "yyyy-MM-dd");
         calendar.close();
@@ -16,23 +18,29 @@ Control {
     spacing: 8
     LedgerField {
         id: dateInput
-        objectName: "dateInput"
+        objectName: picker.objectPrefix + "dateInput"
+        font.family: LedgerStyle.mono
+        font.pixelSize: picker.compactCalendar ? 12 : 15
+        leftPadding: picker.compactCalendar ? 8 : 16
+        rightPadding: picker.compactCalendar ? 8 : 16
         Layout.fillWidth: true
         placeholderText: qsTr("YYYY-MM-DD")
         Accessible.name: qsTr("Date")
         maximumLength: 10
     }
     LedgerButton {
-        objectName: "chooseDate"
-        text: qsTr("Calendar")
-        fill: LedgerStyle.blue
-        implicitHeight: 54
+        objectName: picker.objectPrefix + "chooseDate"
+        text: picker.compactCalendar ? "▦" : qsTr("Calendar")
+        implicitWidth: picker.compactCalendar ? 44 : contentItem.implicitWidth + 32
+        Accessible.name: qsTr("Calendar")
+        fill: LedgerStyle.surface
+        implicitHeight: picker.compactCalendar ? 46 : 54
         onClicked: picker.showCalendar(Qt.inputMethod)
     }
     }
     Popup {
         id: calendar
-        objectName: "dateCalendar"
+        objectName: picker.objectPrefix + "dateCalendar"
         parent: Overlay.overlay
         width: Math.min(picker.app.width, 384)
         height: Math.min(calendarBody.implicitHeight + padding * 2, picker.app.usableHeight - 16)
@@ -87,7 +95,7 @@ Control {
             }
             MonthGrid {
                 id: days
-                objectName: "calendarGrid"
+                objectName: picker.objectPrefix + "calendarGrid"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 264
                 spacing: 0
@@ -97,7 +105,7 @@ Control {
                 delegate: AbstractButton {
                     id: day
                     required property var model
-                    objectName: "calendarDay" + Qt.formatDate(model.date, "yyyy-MM-dd")
+                    objectName: picker.objectPrefix + "calendarDay" + Qt.formatDate(model.date, "yyyy-MM-dd")
                     readonly property bool selected: picker.text === Qt.formatDate(model.date, "yyyy-MM-dd")
                     focusPolicy: Qt.StrongFocus
                     Accessible.name: model.date.toLocaleDateString(days.locale, Locale.LongFormat)
@@ -106,9 +114,9 @@ Control {
                     onClicked: picker.choose(model.date)
                     background: Rectangle {
                         radius: 13
-                        color: day.selected ? LedgerStyle.yellow : day.model.today ? LedgerStyle.blue : "transparent"
+                        color: day.selected ? LedgerStyle.neon : day.model.today ? LedgerStyle.surface : "transparent"
                         border.width: day.visualFocus ? 2 : 0
-                        border.color: LedgerStyle.violet
+                        border.color: LedgerStyle.ink
                     }
                     contentItem: LedgerLabel {
                         text: days.locale.toString(day.model.date, "d")
@@ -121,7 +129,7 @@ Control {
             }
             RowLayout {
                 Layout.fillWidth: true
-                LedgerButton { text: qsTr("Today"); fill: LedgerStyle.mint; onClicked: picker.choose(new Date()) }
+                LedgerButton { text: qsTr("Today"); fill: LedgerStyle.surface; onClicked: picker.choose(new Date()) }
                 Item { Layout.fillWidth: true }
                 LedgerButton { text: qsTr("Close"); onClicked: calendar.close() }
             }

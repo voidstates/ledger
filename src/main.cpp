@@ -28,7 +28,7 @@ int main(int argc, char *argv[]) {
     if(headless) qputenv("QT_QPA_PLATFORM","offscreen");
     QGuiApplication app(argc, argv);
     app.setApplicationName("ledger");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("0.4.1");
 
     // Matches the window to ledger.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -53,7 +53,7 @@ int main(int argc, char *argv[]) {
         const int ws=args.indexOf("--workspace");
         if(ws>=0 && ws+1<args.size()) ok=backend.selectWorkspace(args[ws+1]);
         if(command=="--help" || command=="--version") {
-            QTextStream(stdout) << "Ledger 0.2.0\nledger open | summary | list TABLE | add TABLE JSON | remove TABLE ID\nledger backup PATH | restore PATH | export PATH | import PATH\nledger workspace NAME | demo NAME | skill install\nAll data commands accept --workspace NAME and --json. Amounts in record JSON use integer cents.\n";
+            QTextStream(stdout) << "Ledger 0.4.1\nledger open | summary | list TABLE | add TABLE JSON | remove TABLE ID\nledger backup PATH | restore PATH | export PATH | import PATH\nledger workspace NAME | demo NAME | skill install\nAll data commands accept --workspace NAME and --json. Amounts in record JSON use integer cents.\n";
             return 0;
         }
         if(ok && !backend.error().isEmpty()) ok=false;

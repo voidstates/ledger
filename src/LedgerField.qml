@@ -10,18 +10,18 @@ TextField {
     leftPadding: 16
     rightPadding: 16
     color: LedgerStyle.ink
-    selectionColor: LedgerStyle.blue
+    selectionColor: LedgerStyle.surface
     selectedTextColor: LedgerStyle.ink
     placeholderTextColor: LedgerStyle.muted
     font.family: LedgerStyle.family
     font.pixelSize: 15
-    font.weight: Font.Medium
+    font.weight: Font.DemiBold
     selectByMouse: true
     Accessible.name: placeholderText
     background: Rectangle {
         radius: LedgerStyle.fieldRadius
-        color: LedgerStyle.paper
+        color: LedgerStyle.surface
         border.width: control.activeFocus ? 2.5 : 1
-        border.color: control.activeFocus ? LedgerStyle.violet : LedgerStyle.border
+        border.color: control.activeFocus ? LedgerStyle.ink : LedgerStyle.border
     }
 }
